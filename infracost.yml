@@ -1,0 +1,11 @@
+version: 0.1
+
+projects:
+  - path: infra/global
+    name: global
+  - path: infra/entornos/dev
+    name: dev
+  - path: infra/entornos/qa
+    name: qa
+  - path: infra/entornos/prod
+    name: prod

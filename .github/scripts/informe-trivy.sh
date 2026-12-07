@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+modulos=$(dirname "$0")
 definiciones='
+  include "severidades";
   def fallas: [.Results // [] | .[] | .Target as $archivo | .Misconfigurations // [] | .[] | . + {archivo: $archivo}];
-  def bloqueantes: [fallas[] | select(.Severity == "CRITICAL" or .Severity == "HIGH")];
-  def severidades: [
-    {clave: "CRITICAL", nombre: "Crítica"}, {clave: "HIGH", nombre: "Alta"},
-    {clave: "MEDIUM", nombre: "Media"}, {clave: "LOW", nombre: "Baja"}, {clave: "UNKNOWN", nombre: "Sin severidad"}
-  ];
+  def bloqueantes: [fallas[] | select(grave)];
 '
 
-jq -r "$definiciones"'
+jq -L "$modulos" -r "$definiciones"'
   fallas as $fallas
   | ($fallas | length) as $cantidad
   | (bloqueantes | length) as $graves
@@ -44,4 +42,4 @@ if [[ -n "$excepciones" ]]; then
   done <<< "$excepciones"
 fi
 
-[[ "$(jq "$definiciones"'bloqueantes | length' "$1")" -eq 0 ]]
+[[ "$(jq -L "$modulos" "$definiciones"'bloqueantes | length' "$1")" -eq 0 ]]
