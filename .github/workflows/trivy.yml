@@ -1,0 +1,49 @@
+name: Trivy
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  trivy:
+    name: Trivy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Analizar el Terraform
+        run: |
+          for formato in json sarif; do
+            docker run --rm -v "$PWD:/repo" -w /repo aquasec/trivy:0.77.0 config \
+              --quiet --disable-telemetry --misconfig-scanners terraform --skip-dirs node_modules \
+              --format "$formato" --output "resultados-trivy.$formato" .
+          done
+
+      - name: Marcar los problemas en el código del PR
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: resultados-trivy.sarif
+          category: trivy
+
+      - name: Comentar el resultado en el PR
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          .github/scripts/informe-trivy.sh resultados-trivy.json > comentario.md || true
+          .github/scripts/comentar-pr.sh trivy comentario.md
+
+      - name: Fallar si quedan problemas graves
+        run: |
+          if ! .github/scripts/informe-trivy.sh resultados-trivy.json > /dev/null; then
+            echo "::error::Trivy encontró problemas de severidad crítica o alta. El detalle está en el comentario del PR."
+            exit 1
+          fi
