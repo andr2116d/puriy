@@ -71,3 +71,11 @@ jobs:
       contents: read
       pull-requests: write
       security-events: write
+
+  trivy:
+    name: Trivy
+    uses: ./.github/workflows/trivy.yml
+    permissions:
+      contents: read
+      pull-requests: write
+      security-events: write
