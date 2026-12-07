@@ -1,8 +1,16 @@
 name: Commits
 
 on:
-  pull_request:
-    branches: [dev, qa, main]
+  workflow_call:
+    inputs:
+      desde:
+        description: Commit base del PR.
+        type: string
+        required: true
+      hasta:
+        description: Último commit del PR.
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -12,8 +20,10 @@ jobs:
     name: Commits
     runs-on: ubuntu-latest
     env:
-      DESDE: ${{ github.event.pull_request.base.sha }}
-      HASTA: ${{ github.event.pull_request.head.sha }}
+      DESDE: ${{ inputs.desde }}
+      HASTA: ${{ inputs.hasta }}
+      MINIMO_COMMITS: 3
+      MAXIMO_ARCHIVOS: 99
     steps:
       - uses: actions/checkout@v7
         with:
@@ -30,8 +40,31 @@ jobs:
         run: npx commitlint --from "$DESDE" --to "$HASTA" --verbose
 
       - name: Sin co-autoría
+        if: ${{ !cancelled() }}
         run: |
           if git log --format=%B "$DESDE..$HASTA" | grep -i -q '^co-authored-by:'; then
             echo "::error::Hay commits con Co-authored-by; los commits van sin co-autoría."
             exit 1
           fi
+
+      - name: Cantidad de commits
+        if: ${{ !cancelled() }}
+        run: |
+          cantidad=$(git rev-list --count --no-merges "$DESDE..$HASTA")
+          if [ "$cantidad" -lt "$MINIMO_COMMITS" ]; then
+            echo "::error::El PR tiene $cantidad commits y el mínimo es $MINIMO_COMMITS; el trabajo se parte en commits atómicos."
+            exit 1
+          fi
+
+      - name: Archivos por commit
+        if: ${{ !cancelled() }}
+        run: |
+          errores=0
+          for commit in $(git rev-list --no-merges "$DESDE..$HASTA"); do
+            archivos=$(git diff-tree --no-commit-id --name-only -r --root "$commit" | wc -l)
+            if [ "$archivos" -gt "$MAXIMO_ARCHIVOS" ]; then
+              echo "::error::El commit $(git log -1 --format='%h "%s"' "$commit") toca $archivos archivos y el máximo es $MAXIMO_ARCHIVOS."
+              errores=1
+            fi
+          done
+          exit "$errores"
