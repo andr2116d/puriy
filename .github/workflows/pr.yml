@@ -63,3 +63,19 @@ jobs:
     with:
       desde: ${{ github.event.pull_request.base.sha }}
       hasta: ${{ github.event.pull_request.head.sha }}
+
+  checkov:
+    name: Checkov
+    uses: ./.github/workflows/checkov.yml
+    permissions:
+      contents: read
+      pull-requests: write
+      security-events: write
+
+  trivy:
+    name: Trivy
+    uses: ./.github/workflows/trivy.yml
+    permissions:
+      contents: read
+      pull-requests: write
+      security-events: write
