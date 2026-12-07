@@ -1,0 +1,46 @@
+name: Merge automático
+
+on:
+  pull_request:
+    branches: [dev, qa]
+    types: [opened, reopened, ready_for_review, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-automatico-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  merge-automatico:
+    name: Merge automático
+    if: >-
+      !github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # El merge se hace con la app y no con el token por defecto, porque un merge hecho con ese token
+      # no dispara otros workflows, como el que borra la rama.
+      - uses: actions/create-github-app-token@v3
+        id: app
+        with:
+          client-id: ${{ vars.MERGE_AUTOMATICO_CLIENT_ID }}
+          private-key: ${{ secrets.MERGE_AUTOMATICO_LLAVE_PRIVADA }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Activar o desactivar el merge automático
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ github.event.pull_request.html_url }}
+        run: |
+          sensibles=$(gh pr diff "$PR" --name-only | .github/scripts/toca-zonas-sensibles.sh)
+          if [[ -n "$sensibles" ]]; then
+            echo "::notice::El PR toca zonas sensibles y espera la aprobación del dueño del repo: $(echo "$sensibles" | tr '\n' ' ')"
+            gh pr merge "$PR" --disable-auto || true
+            exit 0
+          fi
+          gh pr merge "$PR" --auto --merge
