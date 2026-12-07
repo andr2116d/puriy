@@ -1,0 +1,82 @@
+name: puriy
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: puriy
+      POSTGRES_USER: puriy
+      POSTGRES_PASSWORD: puriy
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - datos-postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U puriy -d puriy"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  migraciones:
+    image: ghcr.io/pressly/goose:v3.30.2
+    command: up
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: postgres://puriy:puriy@postgres:5432/puriy?sslmode=disable
+      GOOSE_MIGRATION_DIR: /migraciones
+    volumes:
+      - ./backend/migraciones:/migraciones:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  localstack:
+    image: localstack/localstack:2026.11.2
+    environment:
+      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:?falta LOCALSTACK_AUTH_TOKEN en el archivo .env}
+    ports:
+      - "127.0.0.1:4566:4566"
+      - "127.0.0.1:4510-4559:4510-4559"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4566/_localstack/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  infra-local:
+    image: hashicorp/terraform:1.17.3
+    working_dir: /infra/entornos/local
+    entrypoint: ["sh", "-c"]
+    # El estado se guarda en /tmp del contenedor porque LocalStack gratis arranca vacío en cada inicio.
+    command:
+      - terraform init -input=false -lockfile=readonly -backend-config=path=/tmp/terraform.tfstate && terraform apply -auto-approve -input=false
+    environment:
+      TF_DATA_DIR: /tmp/terraform
+      TF_PLUGIN_CACHE_DIR: /cache-terraform
+      AWS_ENDPOINT_URL: http://localstack:4566
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    volumes:
+      - ./infra:/infra:ro
+      - cache-terraform:/cache-terraform
+    depends_on:
+      localstack:
+        condition: service_healthy
+
+  api:
+    build: ./backend
+    environment:
+      PUERTO: "8080"
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      migraciones:
+        condition: service_completed_successfully
+      infra-local:
+        condition: service_completed_successfully
+
+volumes:
+  datos-postgres:
+  cache-terraform:

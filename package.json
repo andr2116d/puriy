@@ -1,0 +1,27 @@
+{
+  "name": "puriy",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "docker compose up --build --wait && npm run dev -w frontend",
+    "parar": "docker compose down",
+    "lint": "npm run lint -w frontend && npm run lint:backend && npm run lint:infra",
+    "lint:backend": "cd backend && gofmt -l . | (! grep .) && go vet ./... && golangci-lint run",
+    "lint:infra": "terraform fmt -check -recursive infra && cd infra && tflint --recursive --config=\"$PWD/.tflint.hcl\"",
+    "test": "npm run test -w frontend && npm run test:backend",
+    "test:backend": "cd backend && go test -race ./...",
+    "build": "npm run build -w frontend && cd backend && go build -o ./bin/ ./...",
+    "prepare": "husky"
+  },
+  "engines": {
+    "node": "^22.18.0 || >=24.12.0"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "husky": "^9.1.7"
+  }
+}

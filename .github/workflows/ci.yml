@@ -1,0 +1,98 @@
+name: Integración continua
+
+on:
+  pull_request:
+    branches: [dev, qa, main]
+  push:
+    branches: [dev, qa, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.mod
+
+      - name: Lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          working-directory: backend
+
+      - name: Pruebas
+        run: go test -race ./...
+
+      - name: Compilación
+        run: go build -o ./bin/ ./...
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Lint
+        run: npm run lint -w frontend
+
+      - name: Pruebas
+        run: npm run test -w frontend
+
+      - name: Compilación
+        run: npm run build -w frontend
+
+  infra:
+    name: Infraestructura
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.3
+
+      - name: Formato
+        run: terraform fmt -check -recursive infra
+
+      - name: Validación
+        run: |
+          for directorio in infra/global infra/entornos/*/; do
+            terraform -chdir="$directorio" init -backend=false -input=false -lockfile=readonly
+            terraform -chdir="$directorio" validate
+          done
+
+      - uses: terraform-linters/setup-tflint@v6
+        with:
+          tflint_version: v0.66.0
+
+      - name: TFLint
+        working-directory: infra
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          tflint --init
+          tflint --recursive --config="$PWD/.tflint.hcl"
+
+      - name: Checkov
+        run: docker run --rm -v "$PWD/infra:/tf" bridgecrew/checkov:3.4.14 -d /tf --compact --quiet
