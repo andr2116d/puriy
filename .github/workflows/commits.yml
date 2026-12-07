@@ -68,3 +68,7 @@ jobs:
             fi
           done
           exit "$errores"
+
+      - name: Archivos prohibidos
+        if: ${{ !cancelled() }}
+        run: .github/scripts/revisar-archivos.sh
