@@ -1,0 +1,24 @@
+name: Borrar rama
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [dev]
+
+permissions:
+  contents: write
+
+jobs:
+  borrar:
+    name: Borrar la rama del PR
+    if: >-
+      github.event.pull_request.merged
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && !contains(fromJSON('["dev", "qa", "main"]'), github.head_ref)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Borrar la rama
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RAMA: ${{ github.head_ref }}
+        run: gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$RAMA"
