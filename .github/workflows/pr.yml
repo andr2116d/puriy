@@ -88,3 +88,11 @@ jobs:
       pull-requests: write
     secrets:
       INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
+
+  imagen-api:
+    name: Imagen de la API
+    uses: ./.github/workflows/imagen-api.yml
+    permissions:
+      contents: read
+      pull-requests: write
+      security-events: write
