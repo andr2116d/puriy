@@ -11,8 +11,7 @@ definiciones='
 jq -r "$definiciones"'
   fallas as $fallas
   | ($fallas | length) as $cantidad
-  | "<!-- checkov -->",
-    if $cantidad == 0 then
+  | if $cantidad == 0 then
       "### Checkov no encontró problemas en la infraestructura"
     else
       "### Checkov encontró \($cantidad) \(if $cantidad == 1 then "problema" else "problemas" end) en la infraestructura",

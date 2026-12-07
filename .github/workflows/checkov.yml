@@ -37,13 +37,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           .github/scripts/informe-checkov.sh resultados-checkov/results_json.json > comentario.md || true
-          id=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
-            -q '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- checkov -->"))) | .id' | head -1)
-          if [[ -n "$id" ]]; then
-            gh api --method PATCH "repos/$GH_REPO/issues/comments/$id" -F body=@comentario.md > /dev/null
-          else
-            gh pr comment "$PR" --body-file comentario.md
-          fi
+          .github/scripts/comentar-pr.sh checkov comentario.md
 
       - name: Fallar si quedan problemas sin corregir
         run: |
