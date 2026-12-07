@@ -29,7 +29,7 @@ locals {
   arn_estados = "${aws_s3_bucket.estado.arn}/entornos"
 }
 
-# El proveedor de GitHub es uno solo por cuenta y lo usan otros proyectos, por eso se lee y no se crea.
+# El proveedor de GitHub es uno solo por cuenta, por eso se lee y no se crea.
 data "aws_iam_openid_connect_provider" "github" {
   url = "https://token.actions.githubusercontent.com"
 }
@@ -114,6 +114,7 @@ data "aws_iam_policy_document" "permisos_plan" {
 }
 
 resource "aws_iam_role" "plan" {
+  #checkov:skip=CKV_AWS_393:Checkov no reconoce el formato inmutable del sub de GitHub (dueño@id/repo@id), y el rol además exige el repo y su dueño por ID
   name                 = "${local.proyecto}-github-plan"
   description          = "Lo asume GitHub Actions para el plan de Terraform; solo lee el estado."
   assume_role_policy   = data.aws_iam_policy_document.confianza_github["plan"].json
@@ -165,6 +166,7 @@ data "aws_iam_policy_document" "permisos_despliegue" {
 }
 
 resource "aws_iam_role" "despliegue" {
+  #checkov:skip=CKV_AWS_393:Checkov no reconoce el formato inmutable del sub de GitHub (dueño@id/repo@id), y el rol además exige el repo y su dueño por ID
   for_each = local.ramas_por_entorno
 
   name                 = "${local.proyecto}-github-despliegue-${each.key}"
