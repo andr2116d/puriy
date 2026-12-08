@@ -28,6 +28,19 @@ PostgreSQL tiene dos usuarios, igual que en AWS. `puriy` es el dueño de las tab
 
 PostgreSQL crea esos usuarios solo la primera vez, cuando su volumen está vacío. Si el volumen es de antes de que existieran, las migraciones fallan porque falta el rol `rds_iam`; en ese caso se recrea todo con `docker compose down -v` y `npm run dev`. Ese comando borra también los datos de LocalStack y el estado de la infraestructura local, que se vuelven a crear al levantar.
 
+## Iniciar sesión en local
+
+Cognito de LocalStack arranca sin cuentas, así que para entrar en `http://localhost:5173/iniciar-sesion` primero se crea una. Con la contraseña marcada como permanente, Cognito no pide cambiarla al entrar:
+
+```sh
+docker compose exec localstack awslocal cognito-idp admin-create-user --region sa-east-1 \
+  --user-pool-id sa-east-1_PasajerosLocal --username ana@puriy.pe --message-action SUPPRESS
+docker compose exec localstack awslocal cognito-idp admin-set-user-password --region sa-east-1 \
+  --user-pool-id sa-east-1_PasajerosLocal --username ana@puriy.pe --password 'Puriy2026' --permanent
+```
+
+Una cuenta del personal se crea igual, pero en `sa-east-1_PersonalLocal`, y su rol sale del grupo donde se agrega (`agente-ventas`, `agente-embarque`, `supervisor` o `administracion`) con `admin-add-user-to-group`. El personal además entra con el código de una aplicación autenticadora, aunque LocalStack no deja registrarla desde la pantalla de inicio de sesión como sí lo hace AWS.
+
 ## Verificar
 
 ```sh
