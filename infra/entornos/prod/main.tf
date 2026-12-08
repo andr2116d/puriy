@@ -37,3 +37,11 @@ module "identidad" {
   duracion_sesion_horas         = 12
   proteccion_borrado_habilitada = true
 }
+
+module "proteccion" {
+  source = "../../modulos/proteccion"
+
+  proyecto            = local.proyecto
+  entorno             = local.entorno
+  retencion_logs_dias = 365
+}
