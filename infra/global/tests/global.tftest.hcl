@@ -357,11 +357,11 @@ run "cada_despliegue_solo_toca_la_base_de_su_entorno" {
         declaracion.resources == toset(["arn:aws:iam::123456789012:role/puriy-project-${entorno}-base-datos-monitoreo"]) &&
         anytrue([
           for condicion in declaracion.condition :
-          condicion.variable == "iam:PassedToService" && condicion.values == tolist(["monitoring.rds.amazonaws.com"])
+          condicion.variable == "iam:PassedToService" && condicion.values == tolist(["rds.amazonaws.com"])
         ])
       ])
     ])
-    error_message = "Solo el rol de monitoreo del entorno debe pasarse, y solo al monitoreo de RDS."
+    error_message = "Solo el rol de monitoreo del entorno debe pasarse, y solo a RDS, que es quien lo recibe al crear la base."
   }
 
   assert {
@@ -391,5 +391,32 @@ run "cada_despliegue_solo_toca_la_base_de_su_entorno" {
   assert {
     condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_base_datos) == 3
     error_message = "Cada despliegue debe tener la escritura de la base de su propio entorno."
+  }
+}
+
+run "ningun_rol_se_pasa_sin_decir_a_que_servicio" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in concat(data.aws_iam_policy_document.escritura_red_servicios[entorno].statement, data.aws_iam_policy_document.escritura_base_datos[entorno].statement) :
+        anytrue([
+          for condicion in declaracion.condition :
+          condicion.variable == "iam:PassedToService" && length(condicion.values) == 1 && !strcontains(condicion.values[0], "*")
+        ]) if contains(declaracion.actions, "iam:PassRole")
+      ]
+    ]))
+    error_message = "Cada rol que pasa el pipeline debe ir a un solo servicio, nombrado sin comodines; si no, podría pasarse a cualquiera."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in concat(data.aws_iam_policy_document.escritura_red_servicios[entorno].statement, data.aws_iam_policy_document.escritura_base_datos[entorno].statement) :
+        declaracion.actions == toset(["iam:PassRole"]) if contains(declaracion.actions, "iam:PassRole")
+      ]
+    ]))
+    error_message = "PassRole debe ir en su propia declaración, para que su condición no limite ni afloje otras acciones."
   }
 }

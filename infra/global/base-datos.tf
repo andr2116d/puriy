@@ -18,7 +18,7 @@ data "aws_iam_policy_document" "lectura_base_datos" {
   }
 }
 
-#trivy:ignore:AWS-0342 solo se pasa el rol de monitoreo del entorno, y solo al monitoreo de RDS
+#trivy:ignore:AWS-0342 solo se pasa el rol de monitoreo del entorno, y solo a RDS
 data "aws_iam_policy_document" "escritura_base_datos" {
   for_each = local.ramas_por_entorno
 
@@ -98,6 +98,8 @@ data "aws_iam_policy_document" "escritura_base_datos" {
     resources = ["${local.arn_logs}:log-group:/aws/rds/instance/${local.proyecto}-${each.key}/*"]
   }
 
+  # El rol lo asume el monitoreo de RDS, pero quien lo recibe al crear la base es RDS, y eso es lo
+  # que AWS revisa en el momento de pasarlo.
   statement {
     sid       = "PasarElRolDeMonitoreo"
     actions   = ["iam:PassRole"]
@@ -106,7 +108,7 @@ data "aws_iam_policy_document" "escritura_base_datos" {
     condition {
       test     = "StringEquals"
       variable = "iam:PassedToService"
-      values   = ["monitoring.rds.amazonaws.com"]
+      values   = ["rds.amazonaws.com"]
     }
   }
 }

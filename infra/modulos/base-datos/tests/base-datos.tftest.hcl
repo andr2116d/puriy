@@ -105,6 +105,11 @@ run "las_conexiones_exigen_tls" {
     condition     = anytrue([for p in aws_db_parameter_group.this.parameter : p.name == "rds.force_ssl" && p.value == "1"])
     error_message = "La base debe rechazar las conexiones sin TLS."
   }
+
+  assert {
+    condition     = anytrue([for p in aws_db_parameter_group.this.parameter : p.name == "rds.force_ssl" && p.apply_method == "pending-reboot"])
+    error_message = "Forzar TLS debe declararse como RDS lo guarda, al reiniciar; si no, cada plan intenta cambiarlo."
+  }
 }
 
 run "rds_crea_y_guarda_la_contrasena_del_administrador" {
