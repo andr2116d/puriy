@@ -1,10 +1,20 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/andr2116d/puriy/backend/internal/acceso/aplicacion"
+	"github.com/andr2116d/puriy/backend/internal/acceso/dominio"
 )
+
+type verificadorQueRechaza struct{}
+
+func (verificadorQueRechaza) Verificar(context.Context, string) (dominio.Identidad, error) {
+	return dominio.Identidad{}, dominio.ErrSinSesion
+}
 
 func TestRuteador(t *testing.T) {
 	pruebas := []struct {
@@ -17,12 +27,14 @@ func TestRuteador(t *testing.T) {
 		{nombre: "salud con método no permitido", metodo: http.MethodPost, ruta: "/api/salud", quiere: http.StatusMethodNotAllowed},
 		{nombre: "ruta inexistente", metodo: http.MethodGet, ruta: "/api/no-existe", quiere: http.StatusNotFound},
 		{nombre: "salud sin el prefijo api", metodo: http.MethodGet, ruta: "/salud", quiere: http.StatusNotFound},
+		{nombre: "sesión sin token", metodo: http.MethodGet, ruta: "/api/sesion", quiere: http.StatusUnauthorized},
 	}
+	autorizacion := aplicacion.NuevaAutorizacion(verificadorQueRechaza{})
 	for _, p := range pruebas {
 		t.Run(p.nombre, func(t *testing.T) {
 			respuesta := httptest.NewRecorder()
 
-			nuevoRuteador().ServeHTTP(respuesta, httptest.NewRequest(p.metodo, p.ruta, nil))
+			nuevoRuteador(autorizacion).ServeHTTP(respuesta, httptest.NewRequest(p.metodo, p.ruta, nil))
 
 			if respuesta.Code != p.quiere {
 				t.Errorf("%s %s = %d, quiere %d", p.metodo, p.ruta, respuesta.Code, p.quiere)
