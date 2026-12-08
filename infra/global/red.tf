@@ -79,6 +79,7 @@ data "aws_iam_policy_document" "lectura_red" {
       "route53resolver:GetFirewallDomainList",
       "route53resolver:GetFirewallRuleGroup",
       "route53resolver:GetFirewallRuleGroupAssociation",
+      "route53resolver:ListFirewallConfigs",
       "route53resolver:ListFirewallDomains",
       "route53resolver:ListFirewallRules",
       "route53resolver:ListTagsForResource",
