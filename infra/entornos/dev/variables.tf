@@ -11,7 +11,7 @@ variable "cuenta_id" {
 
 variable "region" {
   type        = string
-  description = "Región de AWS de este entorno, por defecto Ohio."
-  default     = "us-east-2"
+  description = "Región de AWS de este entorno, por defecto São Paulo."
+  default     = "sa-east-1"
   nullable    = false
 }

@@ -1,0 +1,53 @@
+name: Imagen de la API
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  imagen:
+    name: Imagen de la API
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Construir la imagen
+        run: docker build -t puriy-api:pr backend
+
+      - name: Escanear la imagen
+        run: |
+          trivy() {
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/salida" aquasec/trivy:0.77.0 "$@"
+          }
+          trivy image --quiet --disable-telemetry --scanners vuln \
+            --format json --output /salida/resultados-imagen.json puriy-api:pr
+          trivy convert --quiet --format sarif --output /salida/resultados-imagen.sarif /salida/resultados-imagen.json
+
+      - name: Marcar las vulnerabilidades en GitHub
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: resultados-imagen.sarif
+          category: imagen-api
+
+      - name: Comentar el resultado en el PR
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          .github/scripts/informe-imagen.sh resultados-imagen.json > comentario.md || true
+          .github/scripts/comentar-pr.sh imagen-api comentario.md
+
+      - name: Fallar si hay vulnerabilidades graves con arreglo
+        run: |
+          if ! .github/scripts/informe-imagen.sh resultados-imagen.json > /dev/null; then
+            echo "::error::La imagen de la API tiene vulnerabilidades críticas o altas con arreglo disponible. El detalle está en el comentario del PR."
+            exit 1
+          fi

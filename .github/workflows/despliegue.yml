@@ -1,0 +1,152 @@
+name: Despliegue
+
+on:
+  push:
+    branches: [dev, qa, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: despliegue-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  ENTORNO: ${{ github.ref_name == 'main' && 'prod' || github.ref_name }}
+  TF_VAR_cuenta_id: ${{ vars.CUENTA_AWS_ID }}
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      hay_cambios: ${{ steps.plan.outputs.hay_cambios }}
+      huella: ${{ steps.plan.outputs.huella }}
+      costo_dentro_del_limite: ${{ steps.costo.outputs.dentro_del_limite }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROL_PLAN_ARN }}
+          aws-region: sa-east-1
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: Planear el entorno
+        id: plan
+        run: |
+          directorio="infra/entornos/$ENTORNO"
+          terraform -chdir="$directorio" init -input=false -lockfile=readonly
+          set +e
+          terraform -chdir="$directorio" plan -input=false -detailed-exitcode -out=plan.tfplan
+          codigo=$?
+          set -e
+          if [[ $codigo -eq 1 ]]; then
+            exit 1
+          fi
+          echo "hay_cambios=$([[ $codigo -eq 2 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "huella=$(.github/scripts/huella-plan.sh "$directorio" plan.tfplan)" >> "$GITHUB_OUTPUT"
+          terraform -chdir="$directorio" show -json plan.tfplan > plan.json
+
+      - name: Revisar el plan con Checkov
+        if: steps.plan.outputs.hay_cambios == 'true'
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo bridgecrew/checkov:3.4.14 \
+            -f plan.json --framework terraform_plan --repo-root-for-plan-enrichment /repo --compact
+
+      - name: Instalar Infracost
+        if: steps.plan.outputs.hay_cambios == 'true'
+        run: |
+          archivo=infracost-linux-amd64.tar.gz
+          url=https://github.com/infracost/cli/releases/download/v2.22.1
+          curl -fsSL -o "$RUNNER_TEMP/$archivo" "$url/$archivo"
+          curl -fsSL -o "$RUNNER_TEMP/$archivo.sha256" "$url/$archivo.sha256"
+          (cd "$RUNNER_TEMP" && sha256sum -c "$archivo.sha256")
+          tar -xzf "$RUNNER_TEMP/$archivo" -C "$RUNNER_TEMP" infracost
+          sudo install "$RUNNER_TEMP/infracost" /usr/local/bin/infracost
+
+      - name: Traer la versión desplegada antes
+        if: steps.plan.outputs.hay_cambios == 'true' && github.event.before != '0000000000000000000000000000000000000000'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.before }}
+          path: anterior
+
+      - name: Revisar el aumento de costo
+        id: costo
+        if: steps.plan.outputs.hay_cambios == 'true'
+        env:
+          INFRACOST_CLI_AUTHENTICATION_TOKEN: ${{ secrets.INFRACOST_API_KEY }}
+          # Aumento mensual en dólares que se despliega sin aprobación; prod siempre la pide.
+          LIMITE_COSTO: ${{ github.ref_name == 'dev' && '20' || '50' }}
+        run: |
+          directorio="infra/entornos/$ENTORNO"
+          if [[ -d "anterior/$directorio" ]]; then
+            infracost scan "anterior/$directorio" --json > "$RUNNER_TEMP/costo-anterior.json"
+          else
+            : > "$RUNNER_TEMP/costo-anterior.json"
+          fi
+          infracost scan "$directorio" --json > "$RUNNER_TEMP/costo-nuevo.json"
+          if .github/scripts/revisar-costo.sh "$RUNNER_TEMP/costo-anterior.json" "$RUNNER_TEMP/costo-nuevo.json" "$LIMITE_COSTO" >> "$GITHUB_STEP_SUMMARY"; then
+            echo "dentro_del_limite=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "dentro_del_limite=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  aprobacion-costo:
+    name: Aprobación por costo
+    needs: plan
+    if: needs.plan.outputs.hay_cambios == 'true' && needs.plan.outputs.costo_dentro_del_limite == 'false' && github.ref_name != 'main'
+    runs-on: ubuntu-latest
+    environment: aprobacion-costo
+    steps:
+      - run: echo "El aumento de costo fue aprobado."
+
+  apply:
+    name: Apply
+    needs: [plan, aprobacion-costo]
+    if: >-
+      !cancelled()
+      && needs.plan.result == 'success'
+      && needs.plan.outputs.hay_cambios == 'true'
+      && contains(fromJSON('["success", "skipped"]'), needs.aprobacion-costo.result)
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'main' && 'prod' || github.ref_name }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROL_DESPLIEGUE_ARN }}
+          aws-region: sa-east-1
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: Planear de nuevo y comparar con lo revisado
+        env:
+          HUELLA_REVISADA: ${{ needs.plan.outputs.huella }}
+        run: |
+          directorio="infra/entornos/$ENTORNO"
+          terraform -chdir="$directorio" init -input=false -lockfile=readonly
+          terraform -chdir="$directorio" plan -input=false -out=plan.tfplan
+          huella=$(.github/scripts/huella-plan.sh "$directorio" plan.tfplan)
+          if [[ "$huella" != "$HUELLA_REVISADA" ]]; then
+            echo "::error::El plan cambió desde que se revisó, así que no se aplica. Hay que volver a correr el despliegue."
+            exit 1
+          fi
+
+      - name: Aplicar
+        run: terraform -chdir="infra/entornos/$ENTORNO" apply -input=false plan.tfplan

@@ -93,6 +93,3 @@ jobs:
         run: |
           tflint --init
           tflint --recursive --config="$PWD/.tflint.hcl"
-
-      - name: Checkov
-        run: docker run --rm -v "$PWD/infra:/tf" bridgecrew/checkov:3.4.14 -d /tf --compact --quiet

@@ -2,8 +2,9 @@ terraform {
   backend "s3" {
     bucket       = "puriy-project-terraform-estado"
     key          = "entornos/dev/terraform.tfstate"
-    region       = "us-east-2"
+    region       = "sa-east-1"
     encrypt      = true
+    kms_key_id   = "alias/puriy-project-terraform-estado"
     use_lockfile = true
   }
 }
