@@ -13,9 +13,9 @@ output "secreto_administrador_arn" {
   value       = module.base_datos.secreto_administrador_arn
 }
 
-output "cognito_user_pool_endpoints" {
+output "cognito_emisores" {
   description = "Emisor de los tokens de pasajeros y del personal, con el que la API revisa cada token."
-  value       = module.identidad.user_pool_endpoints
+  value       = module.identidad.emisores
 }
 
 output "cognito_cliente_ids" {

@@ -2,7 +2,8 @@ mock_provider "aws" {
   # El provider revisa que el ID tenga la forma región_código.
   mock_resource "aws_cognito_user_pool" {
     defaults = {
-      id = "sa-east-1_Prueba123"
+      id       = "sa-east-1_Prueba123"
+      endpoint = "cognito-idp.sa-east-1.amazonaws.com/sa-east-1_Prueba123"
     }
   }
 }
@@ -138,6 +139,20 @@ run "la_web_entra_sin_secreto_y_solo_con_los_flujos_que_usa" {
       toset(cliente.explicit_auth_flows) == toset(["ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"])
     ])
     error_message = "La web solo debe entrar con correo y contraseña y renovar su acceso."
+  }
+}
+
+run "la_api_recibe_el_emisor_tal_como_viene_en_el_token" {
+  command = apply
+
+  assert {
+    condition     = output.emisores["pasajeros"] == "https://cognito-idp.sa-east-1.amazonaws.com/sa-east-1_Prueba123"
+    error_message = "El emisor debe llevar https://, igual que el campo iss del token; el endpoint de Cognito viene sin él."
+  }
+
+  assert {
+    condition     = keys(output.emisores) == ["pasajeros", "personal"]
+    error_message = "Debe haber un emisor para pasajeros y otro para el personal."
   }
 }
 
