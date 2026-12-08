@@ -357,11 +357,11 @@ run "cada_despliegue_solo_toca_la_base_de_su_entorno" {
         declaracion.resources == toset(["arn:aws:iam::123456789012:role/puriy-project-${entorno}-base-datos-monitoreo"]) &&
         anytrue([
           for condicion in declaracion.condition :
-          condicion.variable == "iam:PassedToService" && condicion.values == tolist(["monitoring.rds.amazonaws.com"])
+          condicion.variable == "iam:PassedToService" && condicion.values == tolist(["rds.amazonaws.com"])
         ])
       ])
     ])
-    error_message = "Solo el rol de monitoreo del entorno debe pasarse, y solo al monitoreo de RDS."
+    error_message = "Solo el rol de monitoreo del entorno debe pasarse, y solo a RDS, que es quien lo recibe al crear la base."
   }
 
   assert {
