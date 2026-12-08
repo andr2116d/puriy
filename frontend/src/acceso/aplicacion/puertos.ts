@@ -13,6 +13,8 @@ export interface ProveedorIdentidad {
   confirmarCodigo(desafio: Desafio, codigo: string): Promise<Tokens>
   renovar(tokenRenovacion: string): Promise<Tokens>
   cerrarEnTodosLados(tokenAcceso: string): Promise<void>
+  enviarCodigoRecuperacion(correo: string): Promise<void>
+  cambiarContrasena(correo: string, codigo: string, nueva: string): Promise<void>
 }
 
 export interface ApiAcceso {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   CodigoInvalidoError,
+  ContrasenaDebilError,
   CredencialesInvalidasError,
   DemasiadosIntentosError,
   SesionVencidaError,
@@ -16,12 +17,14 @@ const ahora = Date.parse('2026-12-08T10:00:00Z')
 interface Cuenta {
   contrasena: string
   pideCodigo?: string
+  codigoRecuperacion?: string
 }
 
 class ProveedorEnMemoria implements ProveedorIdentidad {
   intentos: string[] = []
   cerradas: string[] = []
   renovacionesRevocadas = new Set<string>()
+  codigosEnviados: string[] = []
   caido = false
   private desafios = new Map<string, string>()
 
@@ -59,6 +62,17 @@ class ProveedorEnMemoria implements ProveedorIdentidad {
     this.cerradas.push(tokenAcceso)
   }
 
+  async enviarCodigoRecuperacion(correo: string): Promise<void> {
+    this.codigosEnviados.push(correo)
+  }
+
+  async cambiarContrasena(correo: string, codigo: string, nueva: string): Promise<void> {
+    if (nueva.length < 8) throw new ContrasenaDebilError()
+    const cuenta = this.cuentas[correo]
+    if (!cuenta || cuenta.codigoRecuperacion !== codigo) throw new CodigoInvalidoError()
+    cuenta.contrasena = nueva
+  }
+
   private tokensPara(correo: string): Tokens {
     return { acceso: `acceso-${this.nombre}-${correo}`, renovacion: `renovacion-${correo}`, venceEn: ahora + 3_600_000 }
   }
@@ -91,11 +105,11 @@ class AlmacenEnMemoria implements AlmacenSesion {
 function escenario({ errorPasajeros }: { errorPasajeros?: Error } = {}) {
   const pasajeros = new ProveedorEnMemoria(
     'pasajeros',
-    { 'ana@correo.pe': { contrasena: 'Viaje2026' } },
+    { 'ana@correo.pe': { contrasena: 'Viaje2026', codigoRecuperacion: '111111' } },
     errorPasajeros,
   )
   const personal = new ProveedorEnMemoria('personal', {
-    'sofia@puriy.pe': { contrasena: 'Turno2026', pideCodigo: '482913' },
+    'sofia@puriy.pe': { contrasena: 'Turno2026', pideCodigo: '482913', codigoRecuperacion: '222222' },
   })
   const api = new ApiEnMemoria({
     'acceso-pasajeros-ana@correo.pe': 'pasajero',
@@ -239,5 +253,52 @@ describe('cerrarSesion', () => {
     await acceso.cerrarSesion()
 
     expect(pasajeros.cerradas).toEqual([])
+  })
+})
+
+describe('enviarCodigoRecuperacion', () => {
+  it('lo pide en los dos grupos, sin decir en cuál está el correo', async () => {
+    const { acceso, pasajeros, personal } = escenario()
+
+    await acceso.enviarCodigoRecuperacion('sofia@puriy.pe')
+
+    expect(pasajeros.codigosEnviados).toEqual(['sofia@puriy.pe'])
+    expect(personal.codigosEnviados).toEqual(['sofia@puriy.pe'])
+  })
+})
+
+describe('cambiarContrasena', () => {
+  it('cambia la contraseña de una pasajera y cierra sus demás sesiones', async () => {
+    const { acceso, almacen, pasajeros } = escenario()
+
+    const resultado = await acceso.cambiarContrasena('ana@correo.pe', '111111', 'NuevoViaje1')
+
+    expect(resultado).toEqual({ tipo: 'listo' })
+    expect(pasajeros.cerradas).toEqual(['acceso-pasajeros-ana@correo.pe'])
+    expect(almacen.sesion).toBeNull()
+    await expect(acceso.iniciarSesion('ana@correo.pe', 'NuevoViaje1')).resolves.toMatchObject({ tipo: 'dentro' })
+  })
+
+  it('pide el código del autenticador al personal para cerrar sus demás sesiones', async () => {
+    const { acceso, almacen, personal } = escenario()
+
+    const resultado = await acceso.cambiarContrasena('sofia@puriy.pe', '222222', 'NuevoTurno1')
+    if (resultado.tipo !== 'pideCodigo') throw new Error('se esperaba el pedido de código')
+    await acceso.cerrarOtrasSesiones(resultado.desafio, '482913')
+
+    expect(personal.cerradas).toEqual(['acceso-personal-sofia@puriy.pe'])
+    expect(almacen.sesion).toBeNull()
+  })
+
+  it('rechaza un código que no es de ningún grupo', async () => {
+    const { acceso } = escenario()
+
+    await expect(acceso.cambiarContrasena('ana@correo.pe', '999999', 'NuevoViaje1')).rejects.toThrow(CodigoInvalidoError)
+  })
+
+  it('avisa que la contraseña nueva es débil', async () => {
+    const { acceso } = escenario()
+
+    await expect(acceso.cambiarContrasena('ana@correo.pe', '111111', 'corta')).rejects.toThrow(ContrasenaDebilError)
   })
 })

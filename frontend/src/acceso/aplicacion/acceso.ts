@@ -1,4 +1,4 @@
-import { CredencialesInvalidasError, SesionVencidaError } from '../dominio/errores'
+import { CodigoInvalidoError, CredencialesInvalidasError, SesionVencidaError } from '../dominio/errores'
 import type { Rol } from '../dominio/rol'
 import { debeRenovarse, type GrupoUsuarios, type Sesion, type Tokens } from '../dominio/sesion'
 import type { AlmacenSesion, ApiAcceso, Desafio, ProveedorIdentidad } from './puertos'
@@ -13,6 +13,8 @@ export interface DependenciasAcceso {
 export interface DesafioPendiente extends Desafio {
   grupo: GrupoUsuarios
 }
+
+export type ResultadoCambio = { tipo: 'listo' } | { tipo: 'pideCodigo'; desafio: DesafioPendiente }
 
 export type ResultadoInicio = { tipo: 'dentro'; rol: Rol } | { tipo: 'pideCodigo'; desafio: DesafioPendiente }
 
@@ -69,7 +71,47 @@ export function crearAcceso({ proveedores, api, almacen, ahora }: DependenciasAc
     almacen.borrar()
   }
 
-  return { iniciarSesion, confirmarCodigo, sesionVigente, cerrarSesion }
+  async function enviarCodigoRecuperacion(correo: string): Promise<void> {
+    await Promise.all(ordenDeBusqueda.map((grupo) => proveedores[grupo].enviarCodigoRecuperacion(correo)))
+  }
+
+  // Cognito no dice en qué grupo está el correo: el código solo sirve en el grupo donde se envió de verdad.
+  async function cambiarContrasena(correo: string, codigo: string, nueva: string): Promise<ResultadoCambio> {
+    for (const grupo of ordenDeBusqueda) {
+      try {
+        await proveedores[grupo].cambiarContrasena(correo, codigo, nueva)
+      } catch (error) {
+        if (error instanceof CodigoInvalidoError) continue
+        throw error
+      }
+      return cerrarSesionesTrasCambio(grupo, correo, nueva)
+    }
+    throw new CodigoInvalidoError()
+  }
+
+  async function cerrarSesionesTrasCambio(grupo: GrupoUsuarios, correo: string, nueva: string): Promise<ResultadoCambio> {
+    const paso = await proveedores[grupo].iniciar(correo, nueva)
+    if (paso.tipo === 'pideCodigo') {
+      return { tipo: 'pideCodigo', desafio: { ...paso.desafio, grupo } }
+    }
+    await proveedores[grupo].cerrarEnTodosLados(paso.tokens.acceso)
+    return { tipo: 'listo' }
+  }
+
+  async function cerrarOtrasSesiones(desafio: DesafioPendiente, codigo: string): Promise<void> {
+    const tokens = await proveedores[desafio.grupo].confirmarCodigo(desafio, codigo)
+    await proveedores[desafio.grupo].cerrarEnTodosLados(tokens.acceso)
+  }
+
+  return {
+    iniciarSesion,
+    confirmarCodigo,
+    sesionVigente,
+    cerrarSesion,
+    enviarCodigoRecuperacion,
+    cambiarContrasena,
+    cerrarOtrasSesiones,
+  }
 }
 
 export type Acceso = ReturnType<typeof crearAcceso>
