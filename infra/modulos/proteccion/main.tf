@@ -12,7 +12,7 @@ resource "aws_wafv2_web_acl" "this" {
   region = local.region
 
   name        = "${local.nombre}-web"
-  description = "Protege la web y la API de ${local.nombre} detrás de CloudFront."
+  description = "Protege la web y la API de ${local.nombre} en CloudFront."
   scope       = "CLOUDFRONT"
 
   default_action {
