@@ -3,9 +3,11 @@ set -euo pipefail
 
 definiciones='
   def resultados: if type == "array" then .[] else . end | .results // {};
-  def fallas: [resultados | .failed_checks // [] | .[]];
-  def excepciones: [resultados | .skipped_checks // [] | .[]];
   def ruta: .repo_file_path | ltrimstr("/");
+  # Un módulo se analiza una vez por cada entorno que lo usa; sin esto, cada hallazgo saldría repetido.
+  def unicos: unique_by([ruta, .resource, .check_id, .file_line_range]);
+  def fallas: [resultados | .failed_checks // [] | .[]] | unicos;
+  def excepciones: [resultados | .skipped_checks // [] | .[]] | unicos;
 '
 
 jq -r "$definiciones"'
