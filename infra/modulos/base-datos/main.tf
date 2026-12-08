@@ -38,6 +38,7 @@ resource "aws_db_parameter_group" "this" {
 
 resource "aws_db_instance" "this" {
   #checkov:skip=CKV_AWS_157:Multi-AZ se decide por entorno con una variable: prod lo activa, y dev y qa no porque duplica el costo
+  #checkov:skip=CKV_AWS_293:la protección contra borrado se decide por entorno con una variable: prod la activa, y dev y qa la apagan para poder rehacerse
 
   identifier     = local.nombre
   engine         = "postgres"
