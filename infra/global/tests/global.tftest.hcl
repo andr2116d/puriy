@@ -293,3 +293,103 @@ run "cada_despliegue_solo_crea_y_cambia_la_red_de_su_entorno" {
     error_message = "La política de la VPC solo debe tener permisos de EC2; el resto va en la de servicios."
   }
 }
+
+run "el_plan_solo_lee_la_base_de_datos" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_base_datos.statement : [
+        for accion in declaracion.actions :
+        !strcontains(accion, "*") && length(regexall("^[a-z0-9-]+:(Describe|Get|List)", accion)) > 0
+      ]
+    ]))
+    error_message = "La lectura de la base solo debe tener acciones Describe, Get o List, sin comodines."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_base_datos.statement : [
+        for recurso in declaracion.resources : startswith(recurso, "arn:aws:rds:sa-east-1:123456789012:")
+      ]
+    ]))
+    error_message = "La lectura de la base solo debe tocar RDS de esta cuenta y esta región."
+  }
+
+  assert {
+    condition     = contains(keys(aws_iam_role_policy_attachment.despliegue_lectura_base_datos), "dev") && aws_iam_role_policy_attachment.plan_lectura_base_datos.role == aws_iam_role.plan.name
+    error_message = "El plan y cada despliegue deben poder leer la base."
+  }
+}
+
+run "cada_despliegue_solo_toca_la_base_de_su_entorno" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_base_datos[entorno].statement : [
+          for accion in declaracion.actions : !strcontains(accion, "*")
+        ]
+      ]
+    ]))
+    error_message = "La escritura de la base no debe usar comodines en las acciones."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_base_datos[entorno].statement : [
+          for recurso in declaracion.resources :
+          strcontains(recurso, "puriy-project-${entorno}") || strcontains(recurso, ":og:default:")
+        ] if contains(["BaseDelEntorno", "LogsDeLaBase", "PasarElRolDeMonitoreo"], declaracion.sid)
+      ]
+    ]))
+    error_message = "La base, sus logs y su rol solo deben tocarse con el nombre del propio entorno."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] :
+      anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_base_datos[entorno].statement :
+        declaracion.actions == toset(["iam:PassRole"]) &&
+        declaracion.resources == toset(["arn:aws:iam::123456789012:role/puriy-project-${entorno}-base-datos-monitoreo"]) &&
+        anytrue([
+          for condicion in declaracion.condition :
+          condicion.variable == "iam:PassedToService" && condicion.values == tolist(["monitoring.rds.amazonaws.com"])
+        ])
+      ])
+    ])
+    error_message = "Solo el rol de monitoreo del entorno debe pasarse, y solo al monitoreo de RDS."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_base_datos[entorno].statement : [
+          anytrue([for condicion in declaracion.condition : condicion.variable == "aws:ResourceTag/Entorno" && condicion.values == tolist([entorno])]),
+          anytrue([for condicion in declaracion.condition : condicion.variable == "kms:ViaService"]),
+        ] if declaracion.sid == "UsarLaLlaveDesdeRds"
+      ]
+    ]))
+    error_message = "La llave solo debe usarse a través de RDS o Secrets Manager, y solo la del propio entorno."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_base_datos[entorno].statement : [
+          alltrue([for recurso in declaracion.resources : strcontains(recurso, ":secret:rds!")]),
+          anytrue([for condicion in declaracion.condition : condicion.variable == "aws:CalledVia" && condicion.values == tolist(["rds.amazonaws.com"])]),
+        ] if declaracion.sid == "SecretoQueCreaRds"
+      ]
+    ]))
+    error_message = "Los secretos solo deben crearse a través de RDS y con el nombre que él les pone."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_base_datos) == 3
+    error_message = "Cada despliegue debe tener la escritura de la base de su propio entorno."
+  }
+}

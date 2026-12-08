@@ -11,6 +11,7 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - datos-postgres:/var/lib/postgresql
+      - ./infra/entornos/local/postgres/inicio.sql:/docker-entrypoint-initdb.d/inicio.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U puriy -d puriy"]
       interval: 2s
