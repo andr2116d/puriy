@@ -420,3 +420,157 @@ run "ningun_rol_se_pasa_sin_decir_a_que_servicio" {
     error_message = "PassRole debe ir en su propia declaración, para que su condición no limite ni afloje otras acciones."
   }
 }
+run "el_plan_solo_lee_las_cuentas" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_identidad.statement : [
+        for accion in declaracion.actions :
+        !strcontains(accion, "*") && length(regexall("^cognito-idp:(Describe|Get|List)", accion)) > 0
+      ]
+    ]))
+    error_message = "La lectura de las cuentas solo debe tener acciones Describe, Get o List de Cognito, sin comodines."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_identidad.statement : [
+        for recurso in declaracion.resources : recurso == "arn:aws:cognito-idp:sa-east-1:123456789012:userpool/*"
+      ]
+    ]))
+    error_message = "La lectura de las cuentas solo debe tocar Cognito de esta cuenta y esta región."
+  }
+
+  assert {
+    condition     = contains(keys(aws_iam_role_policy_attachment.despliegue_lectura_identidad), "dev") && aws_iam_role_policy_attachment.plan_lectura_identidad.role == aws_iam_role.plan.name
+    error_message = "El plan y cada despliegue deben poder leer las cuentas."
+  }
+}
+
+run "cada_despliegue_solo_toca_las_cuentas_de_su_entorno" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_identidad[entorno].statement : [
+          for accion in declaracion.actions : startswith(accion, "cognito-idp:") && !strcontains(accion, "*")
+        ]
+      ]
+    ]))
+    error_message = "La escritura de las cuentas solo debe tener acciones de Cognito, sin comodines."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_identidad[entorno].statement : [
+          anytrue([
+            for condicion in declaracion.condition :
+            contains(["aws:RequestTag/Entorno", "aws:ResourceTag/Entorno"], condicion.variable) && condicion.values == tolist([entorno])
+          ])
+        ]
+      ]
+    ]))
+    error_message = "Cada despliegue solo debe crear o cambiar cuentas con la etiqueta de su propio entorno."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_identidad[entorno].statement :
+        declaracion.resources == toset(["*"]) ? declaracion.actions == toset(["cognito-idp:CreateUserPool"]) : true
+      ]
+    ]))
+    error_message = "Solo crear un grupo de usuarios puede ir sin recurso, porque AWS no lo permite limitar."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_identidad) == 3
+    error_message = "Cada despliegue debe tener la escritura de las cuentas de su propio entorno."
+  }
+}
+
+run "el_plan_solo_lee_el_waf" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_proteccion.statement : [
+        for accion in declaracion.actions :
+        !strcontains(accion, "*") && length(regexall("^[a-z0-9-]+:(Describe|Get|List)", accion)) > 0
+      ]
+    ]))
+    error_message = "La lectura del WAF solo debe tener acciones Describe, Get o List, sin comodines."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_proteccion.statement : [
+        for recurso in declaracion.resources : strcontains(recurso, ":us-east-1:123456789012:")
+      ]
+    ]))
+    error_message = "La lectura del WAF solo debe tocar us-east-1 de esta cuenta."
+  }
+
+  assert {
+    condition     = contains(keys(aws_iam_role_policy_attachment.despliegue_lectura_proteccion), "dev") && aws_iam_role_policy_attachment.plan_lectura_proteccion.role == aws_iam_role.plan.name
+    error_message = "El plan y cada despliegue deben poder leer el WAF."
+  }
+}
+
+run "cada_despliegue_solo_toca_el_waf_de_su_entorno" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_proteccion[entorno].statement : [
+          for accion in declaracion.actions : !strcontains(accion, "*")
+        ]
+      ]
+    ]))
+    error_message = "La escritura del WAF no debe usar comodines en las acciones."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_proteccion[entorno].statement : [
+          for recurso in declaracion.resources : strcontains(recurso, "puriy-project-${entorno}")
+        ] if contains(["WafDelEntorno", "LogsDelWaf", "AliasDelWaf"], declaracion.sid)
+      ]
+    ]))
+    error_message = "El WAF, sus logs y el alias de su llave solo deben tocarse con el nombre del propio entorno."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_proteccion[entorno].statement :
+        anytrue([
+          for condicion in declaracion.condition :
+          contains(["aws:RequestTag/Entorno", "aws:ResourceTag/Entorno"], condicion.variable) && condicion.values == tolist([entorno])
+        ]) if contains(["CrearLlaveDelWafConSuEtiqueta", "LlaveDelWaf"], declaracion.sid)
+      ]
+    ]))
+    error_message = "La llave de los registros solo debe crearse o cambiarse con la etiqueta del propio entorno."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_proteccion[entorno].statement : [
+          for recurso in declaracion.resources : recurso == "*" || strcontains(recurso, ":us-east-1:123456789012:")
+        ]
+      ]
+    ]))
+    error_message = "La escritura del WAF solo debe tocar us-east-1 de esta cuenta."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_proteccion) == 3
+    error_message = "Cada despliegue debe tener la escritura del WAF de su propio entorno."
+  }
+}

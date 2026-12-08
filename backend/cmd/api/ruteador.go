@@ -1,10 +1,16 @@
 package main
 
-import "net/http"
+import (
+	"net/http"
 
-func nuevoRuteador() http.Handler {
+	"github.com/andr2116d/puriy/backend/internal/acceso/aplicacion"
+	"github.com/andr2116d/puriy/backend/internal/acceso/httpapi"
+)
+
+func nuevoRuteador(autorizacion *aplicacion.Autorizacion) http.Handler {
 	ruteador := http.NewServeMux()
 	ruteador.HandleFunc("GET /api/salud", salud)
+	httpapi.Registrar(ruteador, autorizacion)
 	return ruteador
 }
 

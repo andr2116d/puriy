@@ -28,3 +28,20 @@ module "base_datos" {
   multi_az                      = true
   proteccion_borrado_habilitada = true
 }
+
+module "identidad" {
+  source = "../../modulos/identidad"
+
+  proyecto                      = local.proyecto
+  entorno                       = local.entorno
+  duracion_sesion_horas         = 12
+  proteccion_borrado_habilitada = true
+}
+
+module "proteccion" {
+  source = "../../modulos/proteccion"
+
+  proyecto            = local.proyecto
+  entorno             = local.entorno
+  retencion_logs_dias = 365
+}
