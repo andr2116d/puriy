@@ -40,7 +40,8 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4566/_localstack/health')"]
+      # Sin la licencia activa no hay Cognito ni AppSync, así que el entorno no se da por listo.
+      test: ["CMD", "python3", "-c", "import json, urllib.request; urllib.request.urlopen('http://localhost:4566/_localstack/health'); assert json.load(urllib.request.urlopen('http://localhost:4566/_localstack/info'))['is_license_activated']"]
       interval: 5s
       timeout: 5s
       retries: 20
