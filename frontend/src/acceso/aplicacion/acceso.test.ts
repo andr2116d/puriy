@@ -6,8 +6,9 @@ import {
   CredencialesInvalidasError,
   DemasiadosIntentosError,
   SesionVencidaError,
+  SinPermisoError,
 } from '../dominio/errores'
-import type { Rol } from '../dominio/rol'
+import type { Panel, Rol } from '../dominio/rol'
 import type { Sesion, Tokens } from '../dominio/sesion'
 import { crearAcceso } from './acceso'
 import type { AlmacenSesion, ApiAcceso, Desafio, PasoInicio, ProveedorIdentidad } from './puertos'
@@ -80,6 +81,11 @@ class ProveedorEnMemoria implements ProveedorIdentidad {
 
 class ApiEnMemoria implements ApiAcceso {
   constructor(private roles: Record<string, Rol>) {}
+
+  async nombrePanel(panel: Panel, tokenAcceso: string): Promise<string> {
+    if (tokenAcceso === 'acceso-guardado' && panel === 'mis-viajes') return 'Mis viajes'
+    throw new SinPermisoError()
+  }
 
   async rolDe(tokenAcceso: string): Promise<Rol> {
     const rol = this.roles[tokenAcceso]
@@ -300,5 +306,27 @@ describe('cambiarContrasena', () => {
     const { acceso } = escenario()
 
     await expect(acceso.cambiarContrasena('ana@correo.pe', '111111', 'corta')).rejects.toThrow(ContrasenaDebilError)
+  })
+})
+
+describe('abrirPanel', () => {
+  it('trae el panel con el acceso de la sesión', async () => {
+    const { acceso, almacen } = escenario()
+    almacen.sesion = sesionGuardada(30)
+
+    expect(await acceso.abrirPanel('mis-viajes')).toBe('Mis viajes')
+  })
+
+  it('respeta lo que la API decide sobre el permiso', async () => {
+    const { acceso, almacen } = escenario()
+    almacen.sesion = sesionGuardada(30)
+
+    await expect(acceso.abrirPanel('venta-terminal')).rejects.toThrow(SinPermisoError)
+  })
+
+  it('pide iniciar sesión si no la hay', async () => {
+    const { acceso } = escenario()
+
+    await expect(acceso.abrirPanel('mis-viajes')).rejects.toThrow(SesionVencidaError)
   })
 })

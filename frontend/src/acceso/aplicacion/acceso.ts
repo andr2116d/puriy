@@ -1,5 +1,5 @@
 import { CodigoInvalidoError, CredencialesInvalidasError, SesionVencidaError } from '../dominio/errores'
-import type { Rol } from '../dominio/rol'
+import type { Panel, Rol } from '../dominio/rol'
 import { debeRenovarse, type GrupoUsuarios, type Sesion, type Tokens } from '../dominio/sesion'
 import type { AlmacenSesion, ApiAcceso, Desafio, ProveedorIdentidad } from './puertos'
 
@@ -103,6 +103,12 @@ export function crearAcceso({ proveedores, api, almacen, ahora }: DependenciasAc
     await proveedores[desafio.grupo].cerrarEnTodosLados(tokens.acceso)
   }
 
+  async function abrirPanel(panel: Panel): Promise<string> {
+    const sesion = await sesionVigente()
+    if (!sesion) throw new SesionVencidaError()
+    return api.nombrePanel(panel, sesion.acceso)
+  }
+
   return {
     iniciarSesion,
     confirmarCodigo,
@@ -111,6 +117,7 @@ export function crearAcceso({ proveedores, api, almacen, ahora }: DependenciasAc
     enviarCodigoRecuperacion,
     cambiarContrasena,
     cerrarOtrasSesiones,
+    abrirPanel,
   }
 }
 

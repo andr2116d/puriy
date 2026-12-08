@@ -1,4 +1,4 @@
-import type { Rol } from '../dominio/rol'
+import type { Panel, Rol } from '../dominio/rol'
 import type { Sesion, Tokens } from '../dominio/sesion'
 
 export interface Desafio {
@@ -19,6 +19,7 @@ export interface ProveedorIdentidad {
 
 export interface ApiAcceso {
   rolDe(tokenAcceso: string): Promise<Rol>
+  nombrePanel(panel: Panel, tokenAcceso: string): Promise<string>
 }
 
 export interface AlmacenSesion {
