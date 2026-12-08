@@ -8,7 +8,7 @@ Plataforma de venta de pasajes de bus interprovincial, pensada para que un mismo
 - Node.js 24
 - Go 1.27
 - Terraform 1.17, TFLint y golangci-lint, para el lint completo
-- Token gratuito de [LocalStack](https://app.localstack.cloud), que simula AWS en local
+- Token de [LocalStack](https://app.localstack.cloud) con licencia de pago, que simula AWS en local con Cognito, AppSync y los demás servicios que usa Puriy
 
 ## Levantar en local
 
