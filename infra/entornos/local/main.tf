@@ -30,3 +30,11 @@ module "identidad" {
     personal  = { user_pool = "${var.region}_PersonalLocal", cliente = "personallocal" }
   }
 }
+
+module "proteccion" {
+  source = "../../modulos/proteccion"
+
+  proyecto            = local.proyecto
+  entorno             = local.entorno
+  retencion_logs_dias = 30
+}
