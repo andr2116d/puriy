@@ -222,3 +222,105 @@ run "rechaza_un_entorno_desconocido" {
 
   expect_failures = [var.entorno]
 }
+
+run "prod_queda_en_dos_zonas_y_protegida_contra_borrado" {
+  command = apply
+
+  variables {
+    entorno                       = "prod"
+    multi_az                      = true
+    proteccion_borrado_habilitada = true
+    retencion_respaldos_dias      = 35
+  }
+
+  assert {
+    condition     = aws_db_instance.this.multi_az
+    error_message = "En prod la base debe tener una copia en espera en otra zona."
+  }
+
+  assert {
+    condition     = aws_db_instance.this.deletion_protection
+    error_message = "En prod la base no debe poder borrarse sin quitar antes la protección."
+  }
+
+  assert {
+    condition     = aws_db_instance.this.backup_retention_period == 35
+    error_message = "La base debe guardar los respaldos los días que recibe el módulo."
+  }
+}
+
+run "al_borrarse_deja_un_snapshot_final_con_nombre_propio" {
+  command = apply
+
+  assert {
+    condition     = !aws_db_instance.this.skip_final_snapshot
+    error_message = "Borrar la base debe dejar un snapshot final."
+  }
+
+  assert {
+    condition     = startswith(aws_db_instance.this.final_snapshot_identifier, "puriy-project-dev-")
+    error_message = "El snapshot final debe llevar el nombre del proyecto y del entorno."
+  }
+
+  assert {
+    condition     = aws_db_instance.this.copy_tags_to_snapshot
+    error_message = "Los snapshots deben llevar las etiquetas de la base para saber de qué entorno son."
+  }
+}
+
+run "la_llave_sobrevive_a_la_base_para_abrir_el_snapshot_final" {
+  command = apply
+
+  assert {
+    condition     = aws_kms_key.this.deletion_window_in_days == 30
+    error_message = "La llave debe esperar el máximo antes de borrarse, porque sin ella el snapshot final no se puede abrir."
+  }
+}
+
+run "un_grupo_permitido_repetido_crea_una_sola_regla" {
+  command = apply
+
+  variables {
+    grupos_permitidos_ids = ["sg-0aaaaaaaaaaaaaaaa", "sg-0aaaaaaaaaaaaaaaa"]
+  }
+
+  assert {
+    condition     = length(aws_vpc_security_group_ingress_rule.postgres) == 1
+    error_message = "Un grupo repetido no debe crear dos reglas iguales."
+  }
+}
+
+run "acepta_los_limites_justos" {
+  command = plan
+
+  variables {
+    version_motor            = "18.1"
+    almacenamiento_gb        = 20
+    retencion_respaldos_dias = 1
+  }
+
+  assert {
+    condition     = aws_db_instance.this.engine_version == "18.1" && aws_db_instance.this.allocated_storage == 20 && aws_db_instance.this.backup_retention_period == 1
+    error_message = "Una versión menor de 18, 20 GB de disco y 1 día de respaldos deben aceptarse tal cual."
+  }
+}
+
+run "rechaza_una_version_que_solo_empieza_con_18" {
+  command = plan
+
+  variables {
+    version_motor = "180"
+  }
+
+  expect_failures = [var.version_motor]
+}
+
+run "rechaza_mas_respaldos_de_los_que_permite_rds" {
+  command = plan
+
+  variables {
+    retencion_respaldos_dias = 36
+  }
+
+  expect_failures = [var.retencion_respaldos_dias]
+}
