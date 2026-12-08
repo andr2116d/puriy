@@ -50,3 +50,10 @@ npm run build
 ```
 
 Son los mismos chequeos que corre GitHub en cada PR.
+
+GitHub además revisa la infraestructura con Checkov, junto con las revisiones propias de Puriy que están en `.github/checkov`, como la que impide que un permiso del pipeline le ponga la etiqueta de su entorno a lo de otro. Para correrlo igual en local:
+
+```sh
+docker run --rm -v "$PWD:/repo" -w /repo bridgecrew/checkov:3.4.14 \
+  -d infra --framework terraform --external-checks-dir .github/checkov --compact --quiet
+```
