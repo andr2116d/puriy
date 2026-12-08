@@ -561,6 +561,19 @@ run "cada_despliegue_solo_toca_el_waf_de_su_entorno" {
   assert {
     condition = alltrue(flatten([
       for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_proteccion[entorno].statement :
+        anytrue([
+          for condicion in declaracion.condition :
+          condicion.test == "Null" && condicion.variable == "aws:ResourceTag/Entorno" && condicion.values == tolist(["true"])
+        ]) if contains(declaracion.actions, "kms:TagResource") && declaracion.resources == toset(["*"])
+      ]
+    ]))
+    error_message = "Etiquetar sin recurso solo debe servir para una llave que nace, sin etiqueta de entorno; si no, una llave de otro entorno podría pasar a este."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
         for declaracion in data.aws_iam_policy_document.escritura_proteccion[entorno].statement : [
           for recurso in declaracion.resources : recurso == "*" || strcontains(recurso, ":us-east-1:123456789012:")
         ]

@@ -55,6 +55,15 @@ run "el_waf_protege_cloudfront_desde_us_east_1" {
   }
 }
 
+run "la_descripcion_cumple_lo_que_acepta_waf" {
+  command = plan
+
+  assert {
+    condition     = can(regex("^[\\w+=:#@/\\-,.][\\w+=:#@/\\-,.\\s]+[\\w+=:#@/\\-,.]$", aws_wafv2_web_acl.this.description))
+    error_message = "WAF solo acepta letras sin tilde, números, espacios y algunos signos en la descripción; con una tilde rechaza crear el WAF."
+  }
+}
+
 run "limita_los_pedidos_a_la_api_por_ip" {
   command = plan
 

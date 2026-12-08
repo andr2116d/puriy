@@ -9,8 +9,13 @@ output "user_pool_arns" {
 }
 
 output "user_pool_endpoints" {
-  description = "Emisor de los tokens de cada grupo de usuarios, por nombre. La API lo usa para leer las llaves públicas y revisar la firma."
+  description = "Endpoint de cada grupo de usuarios, por nombre, tal como lo da AWS: sin https://."
   value       = { for nombre, grupo in aws_cognito_user_pool.this : nombre => grupo.endpoint }
+}
+
+output "emisores" {
+  description = "Emisor de los tokens de cada grupo de usuarios, por nombre, igual que el campo iss del token. La API lo usa para reconocer el token y bajar sus llaves públicas."
+  value       = { for nombre, grupo in aws_cognito_user_pool.this : nombre => "https://${grupo.endpoint}" }
 }
 
 output "cliente_ids" {
