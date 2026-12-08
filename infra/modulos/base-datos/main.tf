@@ -21,9 +21,11 @@ resource "aws_db_parameter_group" "this" {
   description = "Parámetros de PostgreSQL 18 de ${local.nombre}."
   family      = "postgres18"
 
+  # RDS guarda este parámetro para aplicarse al reiniciar, aunque la base lo toma al crearse.
   parameter {
-    name  = "rds.force_ssl"
-    value = "1"
+    name         = "rds.force_ssl"
+    value        = "1"
+    apply_method = "pending-reboot"
   }
 
   tags = {
