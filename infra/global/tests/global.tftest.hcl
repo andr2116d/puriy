@@ -220,6 +220,14 @@ run "el_plan_solo_lee_la_red" {
     ])
     error_message = "Solo las acciones que AWS no deja limitar por recurso pueden usar todos los recursos."
   }
+
+  assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.lectura_red.statement :
+      contains(declaracion.actions, "route53resolver:ListFirewallConfigs")
+    ])
+    error_message = "La lectura de la red debe poder listar la configuración del filtro de DNS, porque Terraform la lee así."
+  }
 }
 
 run "cada_despliegue_solo_crea_y_cambia_la_red_de_su_entorno" {
