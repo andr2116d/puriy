@@ -18,8 +18,16 @@ services:
       retries: 30
 
   migraciones:
-    image: ghcr.io/pressly/goose:v3.30.2
-    command: up
+    # La imagen de goose no trae shell; esta capa le agrega uno para poder terminar bien cuando
+    # todavía no hay ninguna migración.
+    build:
+      dockerfile_inline: |
+        FROM ghcr.io/pressly/goose:v3.30.2 AS goose
+        FROM busybox:1.37
+        COPY --from=goose /usr/local/bin/goose /usr/local/bin/goose
+    entrypoint: ["sh", "-c"]
+    command:
+      - if ls /migraciones/*.sql > /dev/null 2>&1; then exec goose up; fi; echo "Todavía no hay migraciones."
     environment:
       GOOSE_DRIVER: postgres
       GOOSE_DBSTRING: postgres://puriy:puriy@postgres:5432/puriy?sslmode=disable
