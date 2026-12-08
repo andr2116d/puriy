@@ -13,3 +13,12 @@ module "red" {
   nat_habilitado    = false
   dominios_externos = ["api.culqi.com"]
 }
+
+module "identidad" {
+  source = "../../modulos/identidad"
+
+  proyecto                      = local.proyecto
+  entorno                       = local.entorno
+  duracion_sesion_horas         = 12
+  proteccion_borrado_habilitada = false
+}
