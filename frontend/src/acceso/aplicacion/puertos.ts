@@ -11,6 +11,8 @@ export type PasoInicio = { tipo: 'listo'; tokens: Tokens } | { tipo: 'pideCodigo
 export interface ProveedorIdentidad {
   iniciar(correo: string, contrasena: string): Promise<PasoInicio>
   confirmarCodigo(desafio: Desafio, codigo: string): Promise<Tokens>
+  renovar(tokenRenovacion: string): Promise<Tokens>
+  cerrarEnTodosLados(tokenAcceso: string): Promise<void>
 }
 
 export interface ApiAcceso {

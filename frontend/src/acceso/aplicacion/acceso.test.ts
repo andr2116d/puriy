@@ -4,6 +4,7 @@ import {
   CodigoInvalidoError,
   CredencialesInvalidasError,
   DemasiadosIntentosError,
+  SesionVencidaError,
 } from '../dominio/errores'
 import type { Rol } from '../dominio/rol'
 import type { Sesion, Tokens } from '../dominio/sesion'
@@ -19,6 +20,9 @@ interface Cuenta {
 
 class ProveedorEnMemoria implements ProveedorIdentidad {
   intentos: string[] = []
+  cerradas: string[] = []
+  renovacionesRevocadas = new Set<string>()
+  caido = false
   private desafios = new Map<string, string>()
 
   constructor(
@@ -43,6 +47,16 @@ class ProveedorEnMemoria implements ProveedorIdentidad {
   async confirmarCodigo(desafio: Desafio, codigo: string): Promise<Tokens> {
     if (this.desafios.get(desafio.sesion) !== codigo) throw new CodigoInvalidoError()
     return this.tokensPara(desafio.usuario)
+  }
+
+  async renovar(tokenRenovacion: string): Promise<Tokens> {
+    if (this.caido) throw new Error('Cognito no responde')
+    if (this.renovacionesRevocadas.has(tokenRenovacion)) throw new SesionVencidaError()
+    return { acceso: `renovado-${tokenRenovacion}`, renovacion: tokenRenovacion, venceEn: ahora + 3_600_000 }
+  }
+
+  async cerrarEnTodosLados(tokenAcceso: string): Promise<void> {
+    this.cerradas.push(tokenAcceso)
   }
 
   private tokensPara(correo: string): Tokens {
@@ -145,5 +159,85 @@ describe('confirmarCodigo', () => {
 
     await expect(acceso.confirmarCodigo(paso.desafio, '000000')).rejects.toThrow(CodigoInvalidoError)
     expect(almacen.sesion).toBeNull()
+  })
+})
+
+function sesionGuardada(minutosParaVencer: number): Sesion {
+  return {
+    grupo: 'pasajeros',
+    rol: 'pasajero',
+    acceso: 'acceso-guardado',
+    renovacion: 'renovacion-guardada',
+    venceEn: ahora + minutosParaVencer * 60_000,
+  }
+}
+
+describe('sesionVigente', () => {
+  it('no hay sesión si nadie inició', async () => {
+    const { acceso } = escenario()
+
+    expect(await acceso.sesionVigente()).toBeNull()
+  })
+
+  it('devuelve la sesión guardada mientras el acceso dure', async () => {
+    const { acceso, almacen } = escenario()
+    almacen.sesion = sesionGuardada(30)
+
+    expect(await acceso.sesionVigente()).toEqual(sesionGuardada(30))
+  })
+
+  it('renueva sola un acceso que está por vencer y la guarda', async () => {
+    const { acceso, almacen } = escenario()
+    almacen.sesion = sesionGuardada(-61)
+
+    const sesion = await acceso.sesionVigente()
+
+    expect(sesion).toMatchObject({ acceso: 'renovado-renovacion-guardada', rol: 'pasajero', venceEn: ahora + 3_600_000 })
+    expect(almacen.sesion).toEqual(sesion)
+  })
+
+  it('olvida la sesión cuando ya no se puede renovar', async () => {
+    const { acceso, almacen, pasajeros } = escenario()
+    almacen.sesion = sesionGuardada(-61)
+    pasajeros.renovacionesRevocadas.add('renovacion-guardada')
+
+    expect(await acceso.sesionVigente()).toBeNull()
+    expect(almacen.sesion).toBeNull()
+  })
+
+  it('sigue con el acceso que aún sirve si Cognito no responde al renovar', async () => {
+    const { acceso, almacen, pasajeros } = escenario()
+    almacen.sesion = sesionGuardada(0.5)
+    pasajeros.caido = true
+
+    expect(await acceso.sesionVigente()).toEqual(sesionGuardada(0.5))
+  })
+
+  it('no da por buena una sesión vencida si Cognito no responde', async () => {
+    const { acceso, almacen, pasajeros } = escenario()
+    almacen.sesion = sesionGuardada(-1)
+    pasajeros.caido = true
+
+    expect(await acceso.sesionVigente()).toBeNull()
+  })
+})
+
+describe('cerrarSesion', () => {
+  it('cierra la sesión en todos lados y la olvida en este navegador', async () => {
+    const { acceso, almacen, pasajeros } = escenario()
+    almacen.sesion = sesionGuardada(30)
+
+    await acceso.cerrarSesion()
+
+    expect(pasajeros.cerradas).toEqual(['acceso-guardado'])
+    expect(almacen.sesion).toBeNull()
+  })
+
+  it('no hace nada si no había sesión', async () => {
+    const { acceso, pasajeros } = escenario()
+
+    await acceso.cerrarSesion()
+
+    expect(pasajeros.cerradas).toEqual([])
   })
 })

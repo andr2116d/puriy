@@ -1,6 +1,6 @@
-import { CredencialesInvalidasError } from '../dominio/errores'
+import { CredencialesInvalidasError, SesionVencidaError } from '../dominio/errores'
 import type { Rol } from '../dominio/rol'
-import type { GrupoUsuarios, Tokens } from '../dominio/sesion'
+import { debeRenovarse, type GrupoUsuarios, type Sesion, type Tokens } from '../dominio/sesion'
 import type { AlmacenSesion, ApiAcceso, Desafio, ProveedorIdentidad } from './puertos'
 
 export interface DependenciasAcceso {
@@ -20,7 +20,7 @@ export type ResultadoInicio = { tipo: 'dentro'; rol: Rol } | { tipo: 'pideCodigo
 // prueba primero en el de pasajeros, que es donde está casi todo el mundo.
 const ordenDeBusqueda: GrupoUsuarios[] = ['pasajeros', 'personal']
 
-export function crearAcceso({ proveedores, api, almacen }: DependenciasAcceso) {
+export function crearAcceso({ proveedores, api, almacen, ahora }: DependenciasAcceso) {
   async function abrir(grupo: GrupoUsuarios, tokens: Tokens): Promise<ResultadoInicio> {
     const rol = await api.rolDe(tokens.acceso)
     almacen.guardar({ ...tokens, grupo, rol })
@@ -47,7 +47,29 @@ export function crearAcceso({ proveedores, api, almacen }: DependenciasAcceso) {
     return abrir(desafio.grupo, tokens)
   }
 
-  return { iniciarSesion, confirmarCodigo }
+  async function sesionVigente(): Promise<Sesion | null> {
+    const sesion = almacen.leer()
+    if (!sesion || !debeRenovarse(sesion, ahora())) return sesion
+    try {
+      const renovada = { ...sesion, ...(await proveedores[sesion.grupo].renovar(sesion.renovacion)) }
+      almacen.guardar(renovada)
+      return renovada
+    } catch (error) {
+      // Si Cognito tarda, quien ya tiene un acceso que todavía sirve sigue usándolo.
+      if (!(error instanceof SesionVencidaError) && sesion.venceEn > ahora()) return sesion
+      almacen.borrar()
+      return null
+    }
+  }
+
+  async function cerrarSesion(): Promise<void> {
+    const sesion = await sesionVigente()
+    if (!sesion) return
+    await proveedores[sesion.grupo].cerrarEnTodosLados(sesion.acceso)
+    almacen.borrar()
+  }
+
+  return { iniciarSesion, confirmarCodigo, sesionVigente, cerrarSesion }
 }
 
 export type Acceso = ReturnType<typeof crearAcceso>
