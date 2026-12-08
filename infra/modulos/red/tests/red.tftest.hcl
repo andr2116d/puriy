@@ -192,12 +192,17 @@ run "solo_se_resuelven_aws_y_los_dominios_permitidos" {
   command = apply
 
   assert {
-    condition     = contains(aws_route53_resolver_firewall_domain_list.permitidos.domains, "api.culqi.com") && contains(aws_route53_resolver_firewall_domain_list.permitidos.domains, "*.amazonaws.com")
+    condition     = contains(aws_route53_resolver_firewall_domain_list.permitidos.domains, "api.culqi.com.") && contains(aws_route53_resolver_firewall_domain_list.permitidos.domains, "*.amazonaws.com.")
     error_message = "La lista permitida debe tener los servicios de AWS y los dominios externos que se pasan."
   }
 
   assert {
-    condition     = aws_route53_resolver_firewall_domain_list.todos.domains == toset(["*"])
+    condition     = alltrue([for dominio in aws_route53_resolver_firewall_domain_list.permitidos.domains : endswith(dominio, ".")])
+    error_message = "Los dominios deben terminar en punto, como los guarda AWS; si no, cada despliegue los vuelve a cambiar."
+  }
+
+  assert {
+    condition     = aws_route53_resolver_firewall_domain_list.todos.domains == toset(["*."])
     error_message = "La segunda lista debe cubrir todos los dominios."
   }
 

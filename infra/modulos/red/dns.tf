@@ -2,13 +2,17 @@ locals {
   # Los servicios de AWS se resuelven siempre, porque sin ellos nada funciona; los nombres internos de
   # la VPC terminan en .internal.
   dominios_aws = ["amazonaws.com", "*.amazonaws.com", "*.api.aws", "*.internal"]
+
+  # AWS guarda cada dominio con punto final; escritos igual, Terraform no los vuelve a cambiar en cada
+  # despliegue.
+  dominios_permitidos = [for dominio in concat(local.dominios_aws, var.dominios_externos) : trimsuffix(dominio, ".") == dominio ? "${dominio}." : dominio]
 }
 
 # El filtro de DNS hace que, aunque algo dentro de la red quede comprometido, no pueda mandar datos a
 # un dominio cualquiera: solo se resuelven AWS y los dominios externos que se piden.
 resource "aws_route53_resolver_firewall_domain_list" "permitidos" {
   name    = "${local.nombre}-permitidos"
-  domains = concat(local.dominios_aws, var.dominios_externos)
+  domains = local.dominios_permitidos
 
   tags = {
     Name = "${local.nombre}-permitidos"
@@ -17,7 +21,7 @@ resource "aws_route53_resolver_firewall_domain_list" "permitidos" {
 
 resource "aws_route53_resolver_firewall_domain_list" "todos" {
   name    = "${local.nombre}-todos"
-  domains = ["*"]
+  domains = ["*."]
 
   tags = {
     Name = "${local.nombre}-todos"
