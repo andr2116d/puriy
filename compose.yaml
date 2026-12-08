@@ -31,7 +31,7 @@ services:
         condition: service_healthy
 
   localstack:
-    image: localstack/localstack:2026.11.2
+    image: localstack/localstack-pro:2026.11.2
     environment:
       LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:?falta LOCALSTACK_AUTH_TOKEN en el archivo .env}
     ports:
