@@ -1,3 +1,5 @@
+# tflint-ignore-file: aws_cognito_user_pool_client_invalid_name # LocalStack fija el ID del cliente con un nombre que lleva ":", que AWS no acepta
+
 locals {
   proyecto = "puriy-project"
   entorno  = "local"
@@ -21,4 +23,10 @@ module "identidad" {
   entorno                       = local.entorno
   duracion_sesion_horas         = 12
   proteccion_borrado_habilitada = false
+
+  # Los mismos IDs que usan la API y la web en compose.yaml.
+  ids_fijos = {
+    pasajeros = { user_pool = "${var.region}_PasajerosLocal", cliente = "pasajeroslocal" }
+    personal  = { user_pool = "${var.region}_PersonalLocal", cliente = "personallocal" }
+  }
 }
