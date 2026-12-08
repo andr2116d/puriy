@@ -14,3 +14,17 @@ module "red" {
   nat_por_zona      = true
   dominios_externos = ["api.culqi.com"]
 }
+
+module "base_datos" {
+  source = "../../modulos/base-datos"
+
+  proyecto                      = local.proyecto
+  entorno                       = local.entorno
+  vpc_id                        = module.red.vpc_id
+  subred_ids                    = module.red.subred_datos_ids
+  clase_instancia               = "db.t4g.small"
+  almacenamiento_gb             = 20
+  retencion_respaldos_dias      = 35
+  multi_az                      = true
+  proteccion_borrado_habilitada = true
+}
