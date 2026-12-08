@@ -37,6 +37,12 @@ variable "zonas" {
   }
 }
 
+variable "nat_habilitado" {
+  type        = bool
+  description = "Si las subredes privadas salen a internet por un NAT. Se apaga mientras nada en la red lo necesite, porque el NAT cobra por hora aunque no pase tráfico."
+  nullable    = false
+}
+
 variable "nat_por_zona" {
   type        = bool
   description = "Si cada zona tiene su propio NAT. Con uno solo cuesta menos, aunque si cae su zona las subredes privadas se quedan sin salida."

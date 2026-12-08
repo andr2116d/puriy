@@ -40,6 +40,7 @@ mock_provider "aws" {
 }
 
 variables {
+  nat_habilitado    = true
   proyecto          = "puriy-project"
   entorno           = "dev"
   cidr              = "10.10.0.0/16"
@@ -110,6 +111,29 @@ run "un_solo_nat_si_no_es_por_zona" {
   assert {
     condition     = alltrue([for ruta in aws_route.privada_salida : ruta.nat_gateway_id == aws_nat_gateway.this["sa-east-1a"].id])
     error_message = "Todas las subredes privadas deben salir por el único NAT."
+  }
+}
+
+run "sin_nat_las_subredes_privadas_no_salen_a_internet" {
+  command = apply
+
+  variables {
+    nat_habilitado = false
+  }
+
+  assert {
+    condition     = length(aws_nat_gateway.this) == 0 && length(aws_eip.nat) == 0
+    error_message = "Sin NAT no debe haber NAT ni IP pública que pagar."
+  }
+
+  assert {
+    condition     = length(aws_route.privada_salida) == 0
+    error_message = "Sin NAT las subredes privadas no deben tener ruta hacia afuera."
+  }
+
+  assert {
+    condition     = output.nat_public_ips == []
+    error_message = "Sin NAT no hay IP de salida que registrar."
   }
 }
 

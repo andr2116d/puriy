@@ -10,5 +10,6 @@ module "red" {
   entorno           = local.entorno
   cidr              = "10.20.0.0/16"
   zonas             = ["${var.region}a", "${var.region}b"]
+  nat_habilitado    = false
   dominios_externos = ["api.culqi.com"]
 }

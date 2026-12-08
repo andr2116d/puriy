@@ -3,8 +3,8 @@ locals {
   zonas  = { for indice, zona in var.zonas : zona => indice }
 
   # Sin NAT por zona, todas las subredes privadas salen por el NAT de la primera zona.
-  zonas_con_nat = var.nat_por_zona ? local.zonas : { (var.zonas[0]) = 0 }
-  nat_de_zona   = { for zona in var.zonas : zona => var.nat_por_zona ? zona : var.zonas[0] }
+  zonas_con_nat = !var.nat_habilitado ? {} : var.nat_por_zona ? local.zonas : { (var.zonas[0]) = 0 }
+  nat_de_zona   = var.nat_habilitado ? { for zona in var.zonas : zona => var.nat_por_zona ? zona : var.zonas[0] } : {}
 }
 
 data "aws_caller_identity" "this" {}
@@ -128,11 +128,11 @@ resource "aws_route_table" "privada" {
 }
 
 resource "aws_route" "privada_salida" {
-  for_each = local.zonas
+  for_each = local.nat_de_zona
 
   route_table_id         = aws_route_table.privada[each.key].id
   destination_cidr_block = "0.0.0.0/0"
-  nat_gateway_id         = aws_nat_gateway.this[local.nat_de_zona[each.key]].id
+  nat_gateway_id         = aws_nat_gateway.this[each.value].id
 }
 
 resource "aws_route_table_association" "privada" {
