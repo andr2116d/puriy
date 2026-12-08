@@ -1,9 +1,22 @@
 # Con el provider simulado, apply no crea nada en AWS: solo inventa los ID para poder compararlos.
 mock_provider "aws" {
+  # El simulador inventa texto al azar como JSON de las políticas; el provider exige un JSON válido.
+  mock_data "aws_iam_policy_document" {
+    defaults = {
+      json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
+    }
+  }
+
   # El provider revisa que estos atributos sean ARN de verdad.
   mock_resource "aws_kms_key" {
     defaults = {
       arn = "arn:aws:kms:sa-east-1:123456789012:key/00000000-0000-0000-0000-000000000000"
+    }
+  }
+
+  mock_resource "aws_iam_role" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:role/puriy-project-dev-base-datos-monitoreo"
     }
   }
 
@@ -131,6 +144,39 @@ run "los_logs_van_cifrados_a_cloudwatch" {
   }
 }
 
+run "el_rendimiento_de_las_consultas_se_mide_y_queda_cifrado" {
+  command = apply
+
+  assert {
+    condition     = aws_db_instance.this.performance_insights_enabled
+    error_message = "La base debe medir qué consultas la cargan con Performance Insights."
+  }
+
+  assert {
+    condition     = aws_db_instance.this.performance_insights_kms_key_id == aws_kms_key.this.arn
+    error_message = "Las mediciones de Performance Insights deben cifrarse con la llave del módulo."
+  }
+
+  assert {
+    condition     = aws_db_instance.this.performance_insights_retention_period == 7
+    error_message = "Performance Insights debe guardar 7 días, el plazo que no se cobra."
+  }
+}
+
+run "el_monitoreo_mejorado_mide_cada_minuto_con_su_propio_rol" {
+  command = apply
+
+  assert {
+    condition     = aws_db_instance.this.monitoring_interval == 60
+    error_message = "El monitoreo mejorado debe medir el sistema operativo de la base cada minuto."
+  }
+
+  assert {
+    condition     = aws_db_instance.this.monitoring_role_arn == aws_iam_role.monitoreo.arn
+    error_message = "El monitoreo mejorado debe usar el rol del módulo."
+  }
+}
+
 run "nadie_entra_mientras_no_haya_grupos_permitidos" {
   command = apply
 
@@ -221,6 +267,52 @@ run "rechaza_un_entorno_desconocido" {
   }
 
   expect_failures = [var.entorno]
+}
+
+run "solo_el_monitoreo_de_rds_de_esta_base_asume_su_rol" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for declaracion in data.aws_iam_policy_document.confianza_monitoreo.statement :
+      declaracion.actions == toset(["sts:AssumeRole"]) && alltrue([
+        for principal in declaracion.principals : principal.type == "Service" && principal.identifiers == toset(["monitoring.rds.amazonaws.com"])
+      ])
+    ])
+    error_message = "El rol de monitoreo solo debe poder asumirlo el servicio de monitoreo de RDS."
+  }
+
+  assert {
+    condition = anytrue(flatten([
+      for declaracion in data.aws_iam_policy_document.confianza_monitoreo.statement : [
+        for condicion in declaracion.condition :
+        condicion.variable == "aws:SourceArn" && condicion.values == tolist(["arn:aws:rds:${data.aws_region.this.region}:${data.aws_caller_identity.this.account_id}:db:puriy-project-dev"])
+      ]
+    ]))
+    error_message = "El rol de monitoreo solo debe asumirse en nombre de esta base, no de otra de la cuenta."
+  }
+}
+
+run "el_rol_de_monitoreo_solo_escribe_sus_metricas" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.permisos_monitoreo.statement : [
+        for accion in declaracion.actions : startswith(accion, "logs:") && !strcontains(accion, "*")
+      ]
+    ]))
+    error_message = "El rol de monitoreo solo debe tener acciones de CloudWatch Logs, sin comodines."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.permisos_monitoreo.statement : [
+        for recurso in declaracion.resources : strcontains(recurso, ":log-group:RDSOSMetrics")
+      ]
+    ]))
+    error_message = "El rol de monitoreo solo debe escribir en el grupo de logs de las métricas de RDS."
+  }
 }
 
 run "prod_queda_en_dos_zonas_y_protegida_contra_borrado" {
