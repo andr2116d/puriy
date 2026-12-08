@@ -82,6 +82,14 @@ jobs:
             terraform -chdir="$directorio" validate
           done
 
+      # Las pruebas usan el provider simulado: no necesitan credenciales ni crean nada en AWS.
+      - name: Pruebas
+        run: |
+          for directorio in infra/global infra/modulos/*/; do
+            terraform -chdir="$directorio" init -backend=false -input=false
+            terraform -chdir="$directorio" test
+          done
+
       - uses: terraform-linters/setup-tflint@v6
         with:
           tflint_version: v0.66.0

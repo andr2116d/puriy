@@ -18,8 +18,16 @@ services:
       retries: 30
 
   migraciones:
-    image: ghcr.io/pressly/goose:v3.30.2
-    command: up
+    # La imagen de goose no trae shell; esta capa le agrega uno para poder terminar bien cuando
+    # todavía no hay ninguna migración.
+    build:
+      dockerfile_inline: |
+        FROM ghcr.io/pressly/goose:v3.30.2 AS goose
+        FROM busybox:1.37
+        COPY --from=goose /usr/local/bin/goose /usr/local/bin/goose
+    entrypoint: ["sh", "-c"]
+    command:
+      - if ls /migraciones/*.sql > /dev/null 2>&1; then exec goose up; fi; echo "Todavía no hay migraciones."
     environment:
       GOOSE_DRIVER: postgres
       GOOSE_DBSTRING: postgres://puriy:puriy@postgres:5432/puriy?sslmode=disable
@@ -31,16 +39,19 @@ services:
         condition: service_healthy
 
   localstack:
-    image: localstack/localstack:2026.11.2
+    image: localstack/localstack-pro:2026.11.2
     environment:
       LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:?falta LOCALSTACK_AUTH_TOKEN en el archivo .env}
+      PERSISTENCE: "1"
     ports:
       - "127.0.0.1:4566:4566"
       - "127.0.0.1:4510-4559:4510-4559"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - datos-localstack:/var/lib/localstack
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4566/_localstack/health')"]
+      # Sin la licencia activa no hay Cognito ni AppSync, así que el entorno no se da por listo.
+      test: ["CMD", "python3", "-c", "import json, urllib.request; urllib.request.urlopen('http://localhost:4566/_localstack/health'); assert json.load(urllib.request.urlopen('http://localhost:4566/_localstack/info'))['is_license_activated']"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -49,9 +60,10 @@ services:
     image: hashicorp/terraform:1.17.3
     working_dir: /infra/entornos/local
     entrypoint: ["sh", "-c"]
-    # El estado se guarda en /tmp del contenedor porque LocalStack gratis arranca vacío en cada inicio.
+    # El estado vive en un volumen, igual que los datos de LocalStack, para que los dos sigan de acuerdo
+    # entre una corrida y otra.
     command:
-      - terraform init -input=false -lockfile=readonly -backend-config=path=/tmp/terraform.tfstate && terraform apply -auto-approve -input=false
+      - terraform init -input=false -lockfile=readonly -backend-config=path=/estado/terraform.tfstate && terraform apply -auto-approve -input=false
     environment:
       TF_DATA_DIR: /tmp/terraform
       TF_PLUGIN_CACHE_DIR: /cache-terraform
@@ -61,6 +73,7 @@ services:
     volumes:
       - ./infra:/infra:ro
       - cache-terraform:/cache-terraform
+      - estado-infra-local:/estado
     depends_on:
       localstack:
         condition: service_healthy
@@ -80,3 +93,5 @@ services:
 volumes:
   datos-postgres:
   cache-terraform:
+  datos-localstack:
+  estado-infra-local:
