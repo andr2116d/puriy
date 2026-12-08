@@ -130,3 +130,95 @@ run "los_logs_van_cifrados_a_cloudwatch" {
     error_message = "Los logs de la base deben cifrarse con la llave del módulo."
   }
 }
+
+run "nadie_entra_mientras_no_haya_grupos_permitidos" {
+  command = apply
+
+  assert {
+    condition     = length(aws_vpc_security_group_ingress_rule.postgres) == 0
+    error_message = "Sin grupos permitidos, la base no debe aceptar ninguna conexión."
+  }
+}
+
+run "solo_los_grupos_permitidos_entran_y_solo_a_postgresql" {
+  command = apply
+
+  variables {
+    grupos_permitidos_ids = ["sg-0aaaaaaaaaaaaaaaa", "sg-0bbbbbbbbbbbbbbbb"]
+  }
+
+  assert {
+    condition     = toset([for r in aws_vpc_security_group_ingress_rule.postgres : r.referenced_security_group_id]) == toset(var.grupos_permitidos_ids)
+    error_message = "Debe haber una regla de entrada por cada grupo permitido, y ninguna más."
+  }
+
+  assert {
+    condition     = alltrue([for r in aws_vpc_security_group_ingress_rule.postgres : r.ip_protocol == "tcp" && r.from_port == 5432 && r.to_port == 5432])
+    error_message = "Los grupos permitidos solo deben poder llegar al puerto de PostgreSQL."
+  }
+
+  assert {
+    condition     = alltrue([for r in aws_vpc_security_group_ingress_rule.postgres : r.cidr_ipv4 == null && r.cidr_ipv6 == null])
+    error_message = "La entrada debe abrirse por grupo de seguridad, nunca por rango de direcciones."
+  }
+}
+
+run "rechaza_una_version_distinta_de_18" {
+  command = plan
+
+  variables {
+    version_motor = "17.6"
+  }
+
+  expect_failures = [var.version_motor]
+}
+
+run "rechaza_una_sola_subred" {
+  command = plan
+
+  variables {
+    subred_ids = ["subnet-0123456789abcdef0"]
+  }
+
+  expect_failures = [var.subred_ids]
+}
+
+run "rechaza_la_base_sin_respaldos" {
+  command = plan
+
+  variables {
+    retencion_respaldos_dias = 0
+  }
+
+  expect_failures = [var.retencion_respaldos_dias]
+}
+
+run "rechaza_un_disco_menor_a_20_gb" {
+  command = plan
+
+  variables {
+    almacenamiento_gb = 10
+  }
+
+  expect_failures = [var.almacenamiento_gb]
+}
+
+run "rechaza_una_clase_que_no_es_de_rds" {
+  command = plan
+
+  variables {
+    clase_instancia = "t4g.micro"
+  }
+
+  expect_failures = [var.clase_instancia]
+}
+
+run "rechaza_un_entorno_desconocido" {
+  command = plan
+
+  variables {
+    entorno = "staging"
+  }
+
+  expect_failures = [var.entorno]
+}
