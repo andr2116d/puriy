@@ -25,3 +25,7 @@ export class SesionVencidaError extends Error {
 export class SinPermisoError extends Error {
   override name = 'SinPermisoError'
 }
+
+export class CuentaSinActivarError extends Error {
+  override name = 'CuentaSinActivarError'
+}
