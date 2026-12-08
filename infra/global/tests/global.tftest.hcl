@@ -286,6 +286,19 @@ run "cada_despliegue_solo_crea_y_cambia_la_red_de_su_entorno" {
   assert {
     condition = alltrue(flatten([
       for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_red_servicios[entorno].statement :
+        anytrue([
+          for condicion in declaracion.condition :
+          condicion.test == "Null" && condicion.variable == "aws:ResourceTag/Entorno" && condicion.values == tolist(["true"])
+        ]) if contains(declaracion.actions, "kms:TagResource") && declaracion.resources == toset(["*"])
+      ]
+    ]))
+    error_message = "Etiquetar sin recurso solo debe servir para una llave que nace, sin etiqueta de entorno; si no, una llave de otro entorno podría pasar a este."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
         length(data.aws_iam_policy_document.escritura_red[entorno].statement) > 0,
         alltrue([for declaracion in data.aws_iam_policy_document.escritura_red[entorno].statement : startswith(declaracion.sid, "Ec2")]),
       ]
