@@ -196,3 +196,66 @@ run "rechaza_una_sesion_sin_duracion" {
 
   expect_failures = [var.duracion_sesion_horas]
 }
+
+run "sin_ids_fijos_aws_elige_los_ids" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for grupo in aws_cognito_user_pool.this : !contains(keys(grupo.tags), "_custom_id_")
+    ])
+    error_message = "Fuera de local, el ID del grupo de usuarios debe elegirlo AWS."
+  }
+
+  assert {
+    condition     = aws_cognito_user_pool_client.this["personal"].name == "puriy-project-dev-personal-web"
+    error_message = "Fuera de local, el cliente debe llevar su nombre normal."
+  }
+}
+
+run "en_local_los_ids_son_fijos" {
+  command = plan
+
+  variables {
+    entorno = "local"
+    ids_fijos = {
+      pasajeros = { user_pool = "sa-east-1_PasajerosLocal", cliente = "pasajeroslocal" }
+      personal  = { user_pool = "sa-east-1_PersonalLocal", cliente = "personallocal" }
+    }
+  }
+
+  assert {
+    condition     = aws_cognito_user_pool.this["personal"].tags["_custom_id_"] == "sa-east-1_PersonalLocal"
+    error_message = "En local, el grupo de usuarios debe pedir a LocalStack el ID fijo."
+  }
+
+  assert {
+    condition     = aws_cognito_user_pool_client.this["pasajeros"].name == "_custom_id_:pasajeroslocal"
+    error_message = "En local, el cliente debe pedir a LocalStack el ID fijo con su nombre."
+  }
+}
+
+run "rechaza_ids_fijos_fuera_de_local" {
+  command = plan
+
+  variables {
+    ids_fijos = {
+      pasajeros = { user_pool = "sa-east-1_PasajerosLocal", cliente = "pasajeroslocal" }
+    }
+  }
+
+  expect_failures = [var.ids_fijos]
+}
+
+run "rechaza_un_id_fijo_sin_region" {
+  command = plan
+
+  variables {
+    entorno = "local"
+    ids_fijos = {
+      pasajeros = { user_pool = "PasajerosLocal", cliente = "pasajeroslocal" }
+    }
+  }
+
+  expect_failures = [var.ids_fijos]
+}

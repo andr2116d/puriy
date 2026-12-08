@@ -56,15 +56,16 @@ resource "aws_cognito_user_pool" "this" {
     }
   }
 
-  tags = {
-    Name = "${var.proyecto}-${var.entorno}-${each.key}"
-  }
+  tags = merge(
+    { Name = "${var.proyecto}-${var.entorno}-${each.key}" },
+    contains(keys(var.ids_fijos), each.key) ? { _custom_id_ = var.ids_fijos[each.key].user_pool } : {},
+  )
 }
 
 resource "aws_cognito_user_pool_client" "this" {
   for_each = local.grupos_usuarios
 
-  name                          = "${var.proyecto}-${var.entorno}-${each.key}-web"
+  name                          = contains(keys(var.ids_fijos), each.key) ? "_custom_id_:${var.ids_fijos[each.key].cliente}" : "${var.proyecto}-${var.entorno}-${each.key}-web"
   user_pool_id                  = aws_cognito_user_pool.this[each.key].id
   generate_secret               = false
   prevent_user_existence_errors = "ENABLED"
