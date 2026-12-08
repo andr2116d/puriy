@@ -1,6 +1,10 @@
 mock_provider "aws" {
-  # Los ARN y demás valores calculados se inventan desde el plan, así las pruebas pueden revisar las políticas.
-  override_during = plan
+  # El provider revisa que el ARN de una política sea un ARN de verdad.
+  mock_resource "aws_iam_policy" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:policy/puriy-project-github-red"
+    }
+  }
 
   # El simulador inventa texto al azar como JSON de las políticas; el provider exige un JSON válido.
   mock_data "aws_iam_policy_document" {
@@ -193,5 +197,91 @@ run "cada_rol_de_despliegue_solo_toca_su_entorno_desde_su_rama" {
   assert {
     condition     = length(aws_iam_role.despliegue) == 3
     error_message = "Debe haber un rol de despliegue por entorno: dev, qa y prod."
+  }
+}
+
+run "el_plan_solo_lee_la_red" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_red.statement : [
+        for accion in declaracion.actions :
+        !strcontains(accion, "*") && length(regexall("^[a-z0-9-]+:(Describe|Get|List)", accion)) > 0
+      ]
+    ]))
+    error_message = "La lectura de la red solo debe tener acciones Describe, Get o List, sin comodines."
+  }
+
+  assert {
+    condition = alltrue([
+      for declaracion in data.aws_iam_policy_document.lectura_red.statement :
+      !contains(declaracion.resources, "*") || contains(["DescribirLaRed", "ListarAliasDeLlaves"], declaracion.sid)
+    ])
+    error_message = "Solo las acciones que AWS no deja limitar por recurso pueden usar todos los recursos."
+  }
+}
+
+run "cada_despliegue_solo_crea_y_cambia_la_red_de_su_entorno" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in concat(data.aws_iam_policy_document.escritura_red[entorno].statement, data.aws_iam_policy_document.escritura_red_servicios[entorno].statement) : [
+          for accion in declaracion.actions : !strcontains(accion, "*")
+        ]
+      ]
+    ]))
+    error_message = "La escritura de la red no debe usar comodines en las acciones."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_red[entorno].statement :
+        anytrue([
+          for condicion in declaracion.condition :
+          endswith(condicion.variable, "/Entorno") && condicion.values == tolist([entorno])
+        ]) if startswith(declaracion.sid, "Ec2")
+      ]
+    ]))
+    error_message = "Cada cambio de EC2 debe exigir la etiqueta Entorno del propio entorno."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_red_servicios[entorno].statement : [
+          for recurso in declaracion.resources :
+          strcontains(recurso, "puriy-project-${entorno}-") || strcontains(recurso, "/puriy-project/${entorno}/")
+        ] if contains(["RolesDelEntorno", "PasarRolesAlRegistroDeTrafico", "LogsDelEntorno", "AliasDelEntorno"], declaracion.sid)
+      ]
+    ]))
+    error_message = "Los roles, los logs y los alias solo deben tocarse con el prefijo del propio entorno."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] :
+      anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_red_servicios[entorno].statement :
+        declaracion.actions == toset(["iam:PassRole"]) && anytrue([
+          for condicion in declaracion.condition :
+          condicion.variable == "iam:PassedToService" && condicion.values == tolist(["vpc-flow-logs.amazonaws.com"])
+        ])
+      ])
+    ])
+    error_message = "Los roles solo deben pasarse al servicio de registros del tráfico."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        length(data.aws_iam_policy_document.escritura_red[entorno].statement) > 0,
+        alltrue([for declaracion in data.aws_iam_policy_document.escritura_red[entorno].statement : startswith(declaracion.sid, "Ec2")]),
+      ]
+    ]))
+    error_message = "La política de la VPC solo debe tener permisos de EC2; el resto va en la de servicios."
   }
 }

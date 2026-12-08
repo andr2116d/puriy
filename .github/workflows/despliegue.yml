@@ -87,16 +87,21 @@ jobs:
           # Aumento mensual en dólares que se despliega sin aprobación; prod siempre la pide.
           LIMITE_COSTO: ${{ github.ref_name == 'dev' && '20' || '50' }}
         run: |
-          directorio="infra/entornos/$ENTORNO"
-          if [[ -d "anterior/$directorio" ]]; then
-            infracost scan "anterior/$directorio" --json > "$RUNNER_TEMP/costo-anterior.json"
+          # Se escanea desde la raíz con infracost.yml, porque escaneando solo la carpeta del entorno
+          # Infracost no alcanza los módulos que están fuera de ella.
+          if [[ -f anterior/infracost.yml ]]; then
+            infracost scan anterior --json > "$RUNNER_TEMP/costo-anterior.json"
           else
             : > "$RUNNER_TEMP/costo-anterior.json"
           fi
-          infracost scan "$directorio" --json > "$RUNNER_TEMP/costo-nuevo.json"
-          if .github/scripts/revisar-costo.sh "$RUNNER_TEMP/costo-anterior.json" "$RUNNER_TEMP/costo-nuevo.json" "$LIMITE_COSTO" >> "$GITHUB_STEP_SUMMARY"; then
+          infracost scan . --json > "$RUNNER_TEMP/costo-nuevo.json"
+          if .github/scripts/revisar-costo.sh "$RUNNER_TEMP/costo-anterior.json" "$RUNNER_TEMP/costo-nuevo.json" "$ENTORNO" "$LIMITE_COSTO" >> "$GITHUB_STEP_SUMMARY"; then
             echo "dentro_del_limite=true" >> "$GITHUB_OUTPUT"
           else
+            codigo=$?
+            if [[ $codigo -ne 1 ]]; then
+              exit "$codigo"
+            fi
             echo "dentro_del_limite=false" >> "$GITHUB_OUTPUT"
           fi
 
