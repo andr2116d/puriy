@@ -22,6 +22,12 @@ El token de LocalStack va en `.env`. `npm run dev` levanta PostgreSQL, aplica la
 
 `npm run parar` detiene todo.
 
+## Base de datos local
+
+PostgreSQL tiene dos usuarios, igual que en AWS. `puriy` es el dueño de las tablas y con él corren las migraciones. `puriy_api`, con contraseña `puriy_api`, es el que usa la API: puede leer y escribir filas, pero no crear, cambiar ni borrar tablas. En AWS ese mismo usuario entra con un token de IAM en lugar de contraseña.
+
+PostgreSQL crea esos usuarios solo la primera vez, cuando su volumen está vacío. Si el volumen es de antes de que existieran, las migraciones fallan porque falta el rol `rds_iam`; en ese caso se recrea todo con `docker compose down -v` y `npm run dev`. Ese comando borra también los datos de LocalStack y el estado de la infraestructura local, que se vuelven a crear al levantar.
+
 ## Verificar
 
 ```sh
