@@ -22,6 +22,7 @@ locals {
 }
 
 data "aws_iam_policy_document" "lectura_red" {
+  #checkov:skip=CKV_AWS_356:EC2 no deja limitar sus acciones Describe por recurso, ni KMS la de listar alias
   # EC2 no deja limitar las acciones Describe por recurso: o se dan sobre todo o no se dan.
   statement {
     sid = "DescribirLaRed"
@@ -201,6 +202,7 @@ data "aws_iam_policy_document" "escritura_red" {
 }
 
 # Va aparte de EC2 porque una política administrada no puede pasar de 6144 caracteres.
+#trivy:ignore:AWS-0342 los roles solo se pasan al registro del tráfico y con el prefijo del entorno
 data "aws_iam_policy_document" "escritura_red_servicios" {
   for_each = local.ramas_por_entorno
 
