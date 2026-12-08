@@ -23,7 +23,7 @@ module "base_datos" {
   subred_ids                    = module.red.subred_datos_ids
   clase_instancia               = "db.t4g.micro"
   almacenamiento_gb             = 20
-  retencion_respaldos_dias      = 1
+  retencion_respaldos_dias      = 7
   multi_az                      = false
   proteccion_borrado_habilitada = false
 }
