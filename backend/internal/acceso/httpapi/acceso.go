@@ -55,16 +55,20 @@ func tokenDe(r *http.Request) string {
 // Registrar agrega las rutas de acceso al ruteador.
 func Registrar(ruteador *http.ServeMux, autorizacion *aplicacion.Autorizacion) {
 	ruteador.Handle("GET /api/sesion", Exigir(autorizacion, dominio.TodosLosRoles()...)(http.HandlerFunc(sesion)))
+	registrarPaneles(ruteador, autorizacion)
 }
 
 func sesion(w http.ResponseWriter, r *http.Request) {
 	identidad, _ := IdentidadDe(r.Context())
-	w.Header().Set("Content-Type", "application/json")
-	respuesta := struct {
+	responderJSON(w, r, struct {
 		UsuarioID string `json:"usuarioId"`
 		Rol       string `json:"rol"`
-	}{UsuarioID: identidad.UsuarioID, Rol: identidad.Rol.String()}
-	if err := json.NewEncoder(w).Encode(respuesta); err != nil {
-		slog.ErrorContext(r.Context(), "falló la respuesta de la sesión", "error", err)
+	}{UsuarioID: identidad.UsuarioID, Rol: identidad.Rol.String()})
+}
+
+func responderJSON(w http.ResponseWriter, r *http.Request, cuerpo any) {
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(cuerpo); err != nil {
+		slog.ErrorContext(r.Context(), "falló la respuesta", "ruta", r.URL.Path, "error", err)
 	}
 }

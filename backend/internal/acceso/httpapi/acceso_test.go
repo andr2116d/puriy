@@ -170,3 +170,50 @@ func TestSesion(t *testing.T) {
 		}
 	})
 }
+
+func TestPaneles(t *testing.T) {
+	pruebas := []struct {
+		nombre      string
+		token       string
+		ruta        string
+		quiere      int
+		quierePanel string
+	}{
+		{nombre: "pasajera en mis viajes", token: "token-pasajera", ruta: "/api/paneles/mis-viajes", quiere: http.StatusOK, quierePanel: "Mis viajes"},
+		{nombre: "agente de ventas en la venta en terminal", token: "token-vendedora", ruta: "/api/paneles/venta-terminal", quiere: http.StatusOK, quierePanel: "Venta en terminal"},
+		{nombre: "supervisor en el resumen", token: "token-supervisor", ruta: "/api/paneles/resumen", quiere: http.StatusOK, quierePanel: "Resumen"},
+		{nombre: "pasajera en la venta en terminal", token: "token-pasajera", ruta: "/api/paneles/venta-terminal", quiere: http.StatusForbidden},
+		{nombre: "pasajera en el embarque", token: "token-pasajera", ruta: "/api/paneles/embarque", quiere: http.StatusForbidden},
+		{nombre: "pasajera en el resumen", token: "token-pasajera", ruta: "/api/paneles/resumen", quiere: http.StatusForbidden},
+		{nombre: "agente de ventas en el resumen", token: "token-vendedora", ruta: "/api/paneles/resumen", quiere: http.StatusForbidden},
+		{nombre: "personal en mis viajes", token: "token-supervisor", ruta: "/api/paneles/mis-viajes", quiere: http.StatusForbidden},
+		{nombre: "sin token", ruta: "/api/paneles/mis-viajes", quiere: http.StatusUnauthorized},
+	}
+	ruteador := http.NewServeMux()
+	httpapi.Registrar(ruteador, nuevaAutorizacion())
+	for _, p := range pruebas {
+		t.Run(p.nombre, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, p.ruta, nil)
+			if p.token != "" {
+				r.Header.Set("Authorization", "Bearer "+p.token)
+			}
+			respuesta := httptest.NewRecorder()
+
+			ruteador.ServeHTTP(respuesta, r)
+
+			if respuesta.Code != p.quiere {
+				t.Fatalf("GET %s con %q = %d, quiere %d", p.ruta, p.token, respuesta.Code, p.quiere)
+			}
+			if p.quiere != http.StatusOK {
+				return
+			}
+			var obtenido map[string]string
+			if err := json.NewDecoder(respuesta.Body).Decode(&obtenido); err != nil {
+				t.Fatalf("leer respuesta: %v", err)
+			}
+			if diff := cmp.Diff(map[string]string{"panel": p.quierePanel}, obtenido); diff != "" {
+				t.Errorf("GET %s (-quiere +obtenido):\n%s", p.ruta, diff)
+			}
+		})
+	}
+}
