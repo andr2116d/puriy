@@ -10,17 +10,16 @@ import CodigoAutenticador from './CodigoAutenticador.vue'
 import InicioSesionFormulario from './InicioSesionFormulario.vue'
 import MarcoAcceso from './MarcoAcceso.vue'
 import { useAcceso } from './llaveAcceso'
-import { mensajeDeError } from './mensajes'
 import { useSesionStore } from './sesionStore'
+import { useEnvio } from './useEnvio'
 
 const acceso = useAcceso()
 const ruta = useRoute()
 const ruteador = useRouter()
 const sesion = useSesionStore()
 
+const { enviando, error, ejecutar } = useEnvio()
 const desafio = ref<DesafioPendiente | null>(null)
-const enviando = ref(false)
-const error = ref('')
 
 const pideCodigo = computed(() => desafio.value !== null)
 const titulo = computed(() => (pideCodigo.value ? 'Ingresa tu código' : 'Iniciar sesión'))
@@ -30,24 +29,21 @@ const descripcion = computed(() =>
     : 'Entra con tu correo para ver tus viajes o tu panel de trabajo.',
 )
 
-async function intentar(paso: () => Promise<ResultadoInicio>) {
-  if (enviando.value) return
-  enviando.value = true
-  error.value = ''
-  try {
-    const resultado = await paso()
-    if (resultado.tipo === 'pideCodigo') {
-      desafio.value = resultado.desafio
-      return
-    }
-    sesion.rol = resultado.rol
-    await ruteador.replace(destinoSeguro(ruta.query.volver) ?? { name: panelDe(resultado.rol) })
-  } catch (causa) {
-    error.value = mensajeDeError(causa)
-    if (causa instanceof CodigoVencidoError) desafio.value = null
-  } finally {
-    enviando.value = false
-  }
+function intentar(paso: () => Promise<ResultadoInicio>) {
+  return ejecutar(
+    async () => {
+      const resultado = await paso()
+      if (resultado.tipo === 'pideCodigo') {
+        desafio.value = resultado.desafio
+        return
+      }
+      sesion.rol = resultado.rol
+      await ruteador.replace(destinoSeguro(ruta.query.volver) ?? { name: panelDe(resultado.rol) })
+    },
+    (causa) => {
+      if (causa instanceof CodigoVencidoError) desafio.value = null
+    },
+  )
 }
 
 function iniciar(correo: string, contrasena: string) {

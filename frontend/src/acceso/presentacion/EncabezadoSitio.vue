@@ -1,34 +1,25 @@
 <script setup lang="ts">
-import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 
 import { panelDe } from '../dominio/rol'
 import { useAcceso } from './llaveAcceso'
-import { mensajeDeError } from './mensajes'
 import { useSesionStore } from './sesionStore'
+import { useEnvio } from './useEnvio'
 
 const acceso = useAcceso()
 const ruta = useRoute()
 const ruteador = useRouter()
 const { rol } = storeToRefs(useSesionStore())
 
-const cerrando = ref(false)
-const error = ref('')
+const { enviando: cerrando, error, ejecutar } = useEnvio()
 
-async function cerrarSesion() {
-  if (cerrando.value) return
-  cerrando.value = true
-  error.value = ''
-  try {
+function cerrarSesion() {
+  return ejecutar(async () => {
     await acceso.cerrarSesion()
     rol.value = null
     await ruteador.push({ name: 'iniciar-sesion' })
-  } catch (causa) {
-    error.value = mensajeDeError(causa)
-  } finally {
-    cerrando.value = false
-  }
+  })
 }
 </script>
 
