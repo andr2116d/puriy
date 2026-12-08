@@ -106,7 +106,12 @@ export function crearAcceso({ proveedores, api, almacen, ahora }: DependenciasAc
   async function abrirPanel(panel: Panel): Promise<string> {
     const sesion = await sesionVigente()
     if (!sesion) throw new SesionVencidaError()
-    return api.nombrePanel(panel, sesion.acceso)
+    try {
+      return await api.nombrePanel(panel, sesion.acceso)
+    } catch (error) {
+      if (error instanceof SesionVencidaError) almacen.borrar()
+      throw error
+    }
   }
 
   return {

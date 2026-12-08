@@ -83,6 +83,7 @@ class ApiEnMemoria implements ApiAcceso {
   constructor(private roles: Record<string, Rol>) {}
 
   async nombrePanel(panel: Panel, tokenAcceso: string): Promise<string> {
+    if (tokenAcceso === 'acceso-revocado') throw new SesionVencidaError()
     if (tokenAcceso === 'acceso-guardado' && panel === 'mis-viajes') return 'Mis viajes'
     throw new SinPermisoError()
   }
@@ -322,6 +323,14 @@ describe('abrirPanel', () => {
     almacen.sesion = sesionGuardada(30)
 
     await expect(acceso.abrirPanel('venta-terminal')).rejects.toThrow(SinPermisoError)
+  })
+
+  it('olvida la sesión si la API ya no la acepta', async () => {
+    const { acceso, almacen } = escenario()
+    almacen.sesion = { ...sesionGuardada(30), acceso: 'acceso-revocado' }
+
+    await expect(acceso.abrirPanel('mis-viajes')).rejects.toThrow(SesionVencidaError)
+    expect(almacen.sesion).toBeNull()
   })
 
   it('pide iniciar sesión si no la hay', async () => {
