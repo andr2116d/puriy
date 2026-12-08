@@ -21,14 +21,14 @@ function enderezar() {
 
 <template>
   <div
-    class="relative h-72 perspective-[1100px] sm:h-[460px]"
+    class="relative h-36 perspective-[1100px] sm:h-[460px]"
     aria-hidden="true"
   >
     <div class="absolute top-4 right-0 left-24 hidden justify-between text-[8px] tracking-[0.13em] text-niebla sm:flex">
       08°06′ S &nbsp; 79°02′ O <span class="tracking-[0.2em]">EL NORTE TE ESPERA</span>
     </div>
     <div class="absolute -top-4 -right-14 size-[400px] rounded-full border border-white/5 sm:-right-10" />
-    <div class="absolute top-6 right-2 size-52 animate-amanecer rounded-full bg-amanecer sm:top-16 sm:size-72" />
+    <div class="absolute top-0 right-2 size-32 animate-amanecer rounded-full bg-amanecer sm:top-16 sm:right-2 sm:size-72" />
     <svg
       class="absolute inset-0 size-full"
       viewBox="0 0 620 640"
@@ -53,7 +53,7 @@ function enderezar() {
         stroke-dasharray="8 12"
       />
     </svg>
-    <p class="absolute top-10 left-0 z-10 flex -rotate-5 items-center gap-2 rounded-md border border-white/10 bg-ruta px-3 py-2.5 text-[10px] text-arena sm:top-20 sm:left-4">
+    <p class="absolute top-12 left-0 z-10 flex -rotate-5 items-center gap-2 rounded-md border border-white/10 bg-ruta px-3 py-2.5 text-[10px] text-arena sm:top-12 sm:left-4">
       <span class="size-1.5 rounded-full bg-ambar" />
       Cierras los ojos. Cambias de ciudad.
     </p>
@@ -109,7 +109,7 @@ function enderezar() {
         </div>
       </article>
     </div>
-    <p class="absolute right-0 bottom-0 z-10 flex animate-flotar items-center gap-3 rounded-md bg-white/5 px-4 py-3 text-xs text-niebla backdrop-blur sm:right-6 sm:bottom-6">
+    <p class="absolute right-0 bottom-0 z-10 hidden animate-flotar items-center sm:flex gap-3 rounded-md bg-white/5 px-4 py-3 text-xs text-niebla backdrop-blur sm:right-6 sm:bottom-6">
       <span class="text-xl text-ambar">☀</span>
       <span>Y al despertar…<strong class="block text-sm font-medium text-arena">ya estás más cerca.</strong></span>
     </p>
