@@ -6,7 +6,12 @@ import tailwindcss from '@tailwindcss/vite'
 import vueDevTools from 'vite-plugin-vue-devtools'
 
 export default defineConfig({
-  plugins: [vue(), tailwindcss(), vueDevTools()],
+  plugins: [
+    // Las rutas que empiezan con «/» son archivos de public/ y se sirven tal cual, sin importarlas.
+    vue({ template: { transformAssetUrls: { includeAbsolute: false } } }),
+    tailwindcss(),
+    vueDevTools(),
+  ],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
