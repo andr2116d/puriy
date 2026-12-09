@@ -28,6 +28,14 @@ PostgreSQL tiene dos usuarios, igual que en AWS. `puriy` es el dueño de las tab
 
 PostgreSQL crea esos usuarios solo la primera vez, cuando su volumen está vacío. Si el volumen es de antes de que existieran, las migraciones fallan porque falta el rol `rds_iam`; en ese caso se recrea todo con `docker compose down -v` y `npm run dev`. Ese comando borra también los datos de LocalStack y el estado de la infraestructura local, que se vuelven a crear al levantar.
 
+## Migraciones
+
+Las migraciones son archivos de goose en `backend/migraciones`, numerados seguidos (`00002_crear_tabla_rutas.sql`), con su `-- +goose Up` y su `-- +goose Down`. Viajan dentro de la imagen de la API, así que se aplican solas: en local al levantar con `npm run dev`, y en AWS en cada tarea nueva, antes de que arranque la API.
+
+En AWS, cada tarea de ECS corre primero el contenedor de migraciones con el usuario administrador y la API arranca solo si terminó bien; si una migración falla, el despliegue no sigue y ECS vuelve a la versión anterior. Varias tareas pueden arrancar a la vez sin aplicar dos veces lo mismo, porque goose toma un candado en la base. Mientras dura un despliegue, la versión anterior de la API sigue atendiendo con la base ya migrada, por eso un cambio que borra o renombra una columna se hace en dos pasos: primero se deja de usar y en otra migración se borra.
+
+Una migración ya fusionada en `dev` nunca se edita: para cambiar algo se crea otra. Las tablas que se crean le dan permisos a `puriy_api` solas, por la primera migración.
+
 ## Iniciar sesión en local
 
 Cognito de LocalStack arranca sin cuentas, así que para entrar en `http://localhost:5173/iniciar-sesion` primero se crea una. Con la contraseña marcada como permanente, Cognito no pide cambiarla al entrar:
