@@ -68,9 +68,10 @@ module "api" {
   zona_id                       = data.aws_route53_zone.puriy.zone_id
   imagen                        = "${data.aws_ecr_repository.api.repository_url}:${var.imagen_api_etiqueta}"
   repositorio_imagen_arn        = data.aws_ecr_repository.api.arn
-  cpu                           = 512
-  memoria_mb                    = 1024
+  cpu                           = 256
+  memoria_mb                    = 512
   tareas                        = 2
+  spot_habilitado               = false
   retencion_logs_dias           = 365
   proteccion_borrado_habilitada = true
 

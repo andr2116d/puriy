@@ -71,6 +71,7 @@ module "api" {
   cpu                           = 256
   memoria_mb                    = 512
   tareas                        = 1
+  spot_habilitado               = true
   retencion_logs_dias           = 30
   proteccion_borrado_habilitada = false
 
