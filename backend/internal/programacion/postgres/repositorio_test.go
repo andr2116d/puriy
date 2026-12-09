@@ -22,7 +22,7 @@ import (
 // salidas, que empiezan mañana a las 20:00 de Lima.
 func baseCargada(t *testing.T) (*pgxpool.Pool, *postgres.Repositorio, func() time.Time) {
 	t.Helper()
-	pool := basedatosprueba.NuevaBaseMigrada(t)
+	pool := basedatosprueba.Migrada(t).API
 	repositorio := postgres.NuevoRepositorio(pool)
 	ahora := time.Now
 	if _, err := aplicacion.NuevaCargaInicial(repositorio, ahora).Cargar(t.Context(), "admin-1"); err != nil {
@@ -61,7 +61,7 @@ func TestCargarDatosIniciales(t *testing.T) {
 }
 
 func TestCargarDatosInicialesALaVez(t *testing.T) {
-	pool := basedatosprueba.NuevaBaseMigrada(t)
+	pool := basedatosprueba.Migrada(t).API
 	repositorio := postgres.NuevoRepositorio(pool)
 	var (
 		wg         sync.WaitGroup
@@ -145,7 +145,7 @@ func TestCambiarBus(t *testing.T) {
 }
 
 func TestProgramarRepetidas(t *testing.T) {
-	pool := basedatosprueba.NuevaBaseMigrada(t)
+	pool := basedatosprueba.Migrada(t).API
 	repositorio := postgres.NuevoRepositorio(pool)
 	lima := time.FixedZone("Lima", -5*60*60)
 	ahora := time.Now().In(lima)
@@ -210,14 +210,17 @@ func TestCancelarConVentas(t *testing.T) {
 		}
 	}
 
-	var tipo string
-	var contenido map[string]any
-	if err := pool.QueryRow(t.Context(), "SELECT tipo, contenido FROM eventos_por_publicar").Scan(&tipo, &contenido); err != nil {
+	var tema, tipo, grupo string
+	var datos map[string]any
+	if err := pool.QueryRow(t.Context(), "SELECT tema, tipo, grupo, datos FROM eventos").Scan(&tema, &tipo, &grupo, &datos); err != nil {
 		t.Fatalf("leer el evento: %v (quiere uno solo aunque se canceló dos veces)", err)
 	}
-	if tipo != "SalidaModificada" || contenido["salidaId"] != float64(salida) || contenido["motivo"] != "cancelada" {
-		evento, _ := json.Marshal(contenido)
-		t.Errorf("evento = %s %s, quiere SalidaModificada de la salida %d cancelada", tipo, evento, salida)
+	if tema != "salidas" || tipo != "SalidaModificada" || grupo != strconv.FormatInt(salida, 10) {
+		t.Errorf("evento = %s/%s del grupo %s, quiere salidas/SalidaModificada del grupo %d", tema, tipo, grupo, salida)
+	}
+	if datos["salidaId"] != float64(salida) || datos["motivo"] != "cancelada" {
+		evento, _ := json.Marshal(datos)
+		t.Errorf("datos = %s, quiere la salida %d cancelada", evento, salida)
 	}
 }
 

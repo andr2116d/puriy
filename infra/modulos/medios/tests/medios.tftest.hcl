@@ -53,8 +53,8 @@ run "las_fotos_quedan_en_un_bucket_privado_cifrado_y_versionado" {
   command = apply
 
   assert {
-    condition     = aws_s3_bucket.this.bucket == "puriy-project-dev-medios" && aws_s3_bucket_versioning.this.versioning_configuration[0].status == "Enabled"
-    error_message = "El bucket debe llamarse con el prefijo del entorno y guardar versiones, para recuperar una foto pisada."
+    condition     = aws_s3_bucket.this.bucket == "puriy-project-dev-medios-123456789012" && aws_s3_bucket_versioning.this.versioning_configuration[0].status == "Enabled"
+    error_message = "El bucket debe llamarse con el prefijo del entorno y la cuenta, porque su nombre es único en todo AWS, y guardar versiones para recuperar una foto pisada."
   }
 
   assert {
@@ -182,12 +182,25 @@ run "entrega_los_permisos_exactos_de_la_funcion" {
   command = apply
 
   assert {
-    condition = output.permisos_redimensionar == [
-      { sid = "LeerLasFotosOriginales", actions = ["s3:GetObject"], resources = ["arn:aws:s3:::puriy-project-dev-medios/originales/*"] },
-      { sid = "GuardarLosTamanios", actions = ["s3:PutObject"], resources = ["arn:aws:s3:::puriy-project-dev-medios/fotos/*"] },
-      { sid = "UsarLaLlaveDeLasFotos", actions = ["kms:Decrypt", "kms:GenerateDataKey"], resources = [aws_kms_key.this.arn] },
+    condition     = output.permisos_redimensionar_json == data.aws_iam_policy_document.redimensionar.json
+    error_message = "El módulo debe entregar los permisos de la función como política, que es lo que pide el módulo funcion."
+  }
+
+  assert {
+    condition = [for d in data.aws_iam_policy_document.redimensionar.statement : { sid = d.sid, actions = d.actions, resources = d.resources }] == [
+      { sid = "LeerLasFotosOriginales", actions = toset(["s3:GetObject"]), resources = toset(["arn:aws:s3:::puriy-project-dev-medios/originales/*"]) },
+      { sid = "GuardarLosTamanios", actions = toset(["s3:PutObject"]), resources = toset(["arn:aws:s3:::puriy-project-dev-medios/fotos/*"]) },
+      { sid = "UsarLaLlaveDeLasFotos", actions = toset(["kms:Decrypt", "kms:GenerateDataKey"]), resources = toset([aws_kms_key.this.arn]) },
     ]
     error_message = "La función solo debe poder leer los originales, escribir en fotos/ y usar la llave del bucket."
+  }
+
+  assert {
+    condition = anytrue([
+      for d in data.aws_iam_policy_document.redimensionar.statement :
+      d.sid == "UsarLaLlaveDeLasFotos" && anytrue([for c in d.condition : c.variable == "kms:ViaService" && toset(c.values) == toset(["s3.sa-east-1.amazonaws.com"])])
+    ])
+    error_message = "La función solo debe usar la llave de las fotos a través de S3."
   }
 }
 

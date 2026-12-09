@@ -23,23 +23,7 @@ output "distribucion_arn" {
   value       = aws_cloudfront_distribution.this.arn
 }
 
-output "permisos_redimensionar" {
-  description = "Permisos exactos que necesita la función que crea los tamaños: leer los originales, escribir en fotos/ y usar la llave del bucket."
-  value = [
-    {
-      sid       = "LeerLasFotosOriginales"
-      actions   = ["s3:GetObject"]
-      resources = ["${aws_s3_bucket.this.arn}/${local.prefijo_originales}*"]
-    },
-    {
-      sid       = "GuardarLosTamanios"
-      actions   = ["s3:PutObject"]
-      resources = ["${aws_s3_bucket.this.arn}/${local.prefijo_publico}*"]
-    },
-    {
-      sid       = "UsarLaLlaveDeLasFotos"
-      actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
-      resources = [aws_kms_key.this.arn]
-    },
-  ]
+output "permisos_redimensionar_json" {
+  description = "Política con lo justo que necesita la función que crea los tamaños: leer los originales, escribir en fotos/ y usar la llave del bucket a través de S3."
+  value       = data.aws_iam_policy_document.redimensionar.json
 }

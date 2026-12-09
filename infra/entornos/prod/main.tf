@@ -1,6 +1,7 @@
 locals {
   proyecto = "puriy-project"
   entorno  = "prod"
+  dominio  = "puriy.andr2116d.online"
 }
 
 # La zona y el repositorio de la imagen viven en global y los comparten los tres entornos.
@@ -32,7 +33,7 @@ module "base_datos" {
   entorno                       = local.entorno
   vpc_id                        = module.red.vpc_id
   subred_ids                    = module.red.subred_datos_ids
-  grupos_permitidos_ids         = [module.api.grupo_seguridad_tareas_id]
+  grupos_permitidos_ids         = { api = module.api.grupo_seguridad_tareas_id }
   clase_instancia               = "db.t4g.small"
   almacenamiento_gb             = 20
   retencion_respaldos_dias      = 35
@@ -65,9 +66,9 @@ module "api" {
   vpc_id                        = module.red.vpc_id
   vpc_cidr_block                = module.red.vpc_cidr_block
   subred_ids                    = module.red.subred_privada_ids
-  dominio                       = "api.puriy.andr2116d.online"
+  dominio                       = "api.${local.dominio}"
   zona_id                       = data.aws_route53_zone.puriy.zone_id
-  imagen                        = "${data.aws_ecr_repository.api.repository_url}:${var.backend_etiqueta}"
+  imagen                        = "${data.aws_ecr_repository.api.repository_url}:${var.etiqueta_backend}"
   repositorio_imagen_arn        = data.aws_ecr_repository.api.arn
   cpu                           = 256
   memoria_mb                    = 512
@@ -76,6 +77,7 @@ module "api" {
   retencion_logs_dias           = 365
   proteccion_borrado_habilitada = true
   salida_internet_habilitada    = true
+  grupos_permitidos_ids         = { cloudfront = module.frontend.grupo_seguridad_cloudfront_id }
 
   base_datos = {
     host                      = module.base_datos.db_instance_address
@@ -96,6 +98,27 @@ module "api" {
   }
 }
 
+module "frontend" {
+  source = "../../modulos/frontend"
+
+  proyecto        = local.proyecto
+  entorno         = local.entorno
+  dominio         = local.dominio
+  zona_id         = data.aws_route53_zone.puriy.zone_id
+  web_acl_arn     = module.proteccion.web_acl_arn
+  vpc_id          = module.red.vpc_id
+  balanceador_arn = module.api.balanceador_arn
+  dominio_api     = module.api.certificado_domain_name
+
+  configuracion = {
+    cognito = {
+      region            = var.region
+      cliente_pasajeros = module.identidad.cliente_ids["pasajeros"]
+      cliente_personal  = module.identidad.cliente_ids["personal"]
+    }
+  }
+}
+
 module "medios" {
   source = "../../modulos/medios"
 
@@ -104,7 +127,7 @@ module "medios" {
   web_acl_arn               = module.proteccion.web_acl_arn
   funcion_redimensionar_arn = module.redimensionar_foto.lambda_function_arn
   rol_subida_name           = module.api.rol_tarea_name
-  origenes_permitidos       = ["https://puriy.andr2116d.online"]
+  origenes_permitidos       = ["https://${local.dominio}"]
 }
 
 module "redimensionar_foto" {
@@ -114,15 +137,28 @@ module "redimensionar_foto" {
   entorno                = local.entorno
   nombre                 = "redimensionar-foto"
   descripcion            = "Crea los tamaños de cada foto nueva de un bus."
-  codigo_bucket          = "${local.proyecto}-artefactos"
-  codigo_clave           = "funciones/redimensionar-foto/${var.backend_etiqueta}.zip"
   memoria_mb             = 1024
   tiempo_limite_segundos = 60
   retencion_logs_dias    = 365
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/redimensionar-foto/${var.etiqueta_backend}.zip"
+  }
+  # La política se conoce recién al aplicar, porque nombra el bucket y la llave nuevos; format la
+  # marca como texto desde el plan, así el módulo sabe que debe crearla.
+  permisos_json = format("%s", module.medios.permisos_redimensionar_json)
 
   variables_entorno = {
     BUCKET_MEDIOS = module.medios.bucket_id
   }
+}
 
-  permisos = module.medios.permisos_redimensionar
+# El trabajador del núcleo publica aquí SalidaModificada. Las colas llegan con quienes avisan a los
+# pasajeros; mientras tanto el tema ya existe, así el evento no queda trabado detrás de los demás.
+module "salidas" {
+  source = "../../modulos/mensajeria"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  tema     = "salidas"
 }

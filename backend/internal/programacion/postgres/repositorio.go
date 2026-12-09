@@ -6,12 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	eventosdominio "github.com/andr2116d/puriy/backend/internal/eventos/dominio"
+	eventospostgres "github.com/andr2116d/puriy/backend/internal/eventos/postgres"
 	"github.com/andr2116d/puriy/backend/internal/programacion/aplicacion"
 	"github.com/andr2116d/puriy/backend/internal/programacion/dominio"
 )
@@ -236,8 +239,12 @@ func (t *transaccion) GuardarSalidaModificada(ctx context.Context, evento aplica
 	if err != nil {
 		return fmt.Errorf("armar el evento: %w", err)
 	}
-	_, err = t.tx.Exec(ctx, "INSERT INTO eventos_por_publicar (tipo, contenido) VALUES ('SalidaModificada', $1)", texto)
-	return err
+	// El grupo es la salida, así los avisos de una misma salida llegan en el orden en que pasaron.
+	nuevo, err := eventosdominio.Nuevo("salidas", "SalidaModificada", strconv.FormatInt(evento.SalidaID, 10), texto)
+	if err != nil {
+		return err
+	}
+	return eventospostgres.Guardar(ctx, t.tx, nuevo)
 }
 
 func (t *transaccion) HayRutas(ctx context.Context) (bool, error) {

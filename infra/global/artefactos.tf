@@ -16,36 +16,48 @@ data "aws_iam_policy_document" "llave_artefactos" {
 }
 
 resource "aws_kms_key" "artefactos" {
-  description             = "Cifra los zips de las funciones de Puriy."
+  description             = "Cifra los zip de las Lambdas que construye el pipeline de Puriy."
   enable_key_rotation     = true
   deletion_window_in_days = 30
   policy                  = data.aws_iam_policy_document.llave_artefactos.json
 
   tags = {
-    Name = local.bucket_artefactos
+    Name = "${local.proyecto}-artefactos"
   }
 }
 
 resource "aws_kms_alias" "artefactos" {
-  name          = "alias/${local.bucket_artefactos}"
+  name          = "alias/${local.proyecto}-artefactos"
   target_key_id = aws_kms_key.artefactos.key_id
 }
 
-# Un solo bucket para los tres entornos: el zip se compila una vez en dev y qa y prod despliegan
-# exactamente el mismo, igual que la imagen de la API.
-#trivy:ignore:AWS-0089 solo el pipeline sube y lee los zips, y IAM ya controla ese acceso
+# Un solo bucket para los tres entornos, igual que la imagen de la API: el zip que pasó por dev es
+# exactamente el que llega a qa y prod.
+#trivy:ignore:AWS-0089 los accesos a los artefactos ya los controla IAM, y un bucket solo para estos logs no se justifica
 resource "aws_s3_bucket" "artefactos" {
-  #checkov:skip=CKV_AWS_18:solo el pipeline sube y lee los zips, y IAM ya controla ese acceso
-  #checkov:skip=CKV_AWS_144:un zip perdido se vuelve a compilar desde el mismo commit, así que no necesita copia en otra región
-  #checkov:skip=CKV2_AWS_62:nada necesita reaccionar a un zip nuevo; el pipeline despliega la función después de subirlo
-  bucket = local.bucket_artefactos
+  #checkov:skip=CKV_AWS_18:los accesos a los artefactos ya los controla IAM, y un bucket solo para estos logs no se justifica
+  #checkov:skip=CKV_AWS_144:cada artefacto se vuelve a construir desde el repo; no hace falta una copia en otra región
+  #checkov:skip=CKV2_AWS_62:nada necesita reaccionar cuando el pipeline sube un artefacto
+  bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
 
   tags = {
-    Name = local.bucket_artefactos
+    Name = "${local.proyecto}-artefactos"
   }
+}
 
-  lifecycle {
-    prevent_destroy = true
+resource "aws_s3_bucket_public_access_block" "artefactos" {
+  bucket                  = aws_s3_bucket.artefactos.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_ownership_controls" "artefactos" {
+  bucket = aws_s3_bucket.artefactos.id
+
+  rule {
+    object_ownership = "BucketOwnerEnforced"
   }
 }
 
@@ -70,27 +82,6 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "artefactos" {
   }
 }
 
-resource "aws_s3_bucket_public_access_block" "artefactos" {
-  bucket                  = aws_s3_bucket.artefactos.id
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
-}
-
-resource "aws_s3_bucket_ownership_controls" "artefactos" {
-  bucket = aws_s3_bucket.artefactos.id
-
-  rule {
-    object_ownership = "BucketOwnerEnforced"
-  }
-}
-
-resource "aws_s3_bucket_policy" "artefactos" {
-  bucket = aws_s3_bucket.artefactos.id
-  policy = data.aws_iam_policy_document.solo_tls["artefactos"].json
-}
-
 resource "aws_s3_bucket_lifecycle_configuration" "artefactos" {
   bucket = aws_s3_bucket.artefactos.id
 
@@ -101,11 +92,40 @@ resource "aws_s3_bucket_lifecycle_configuration" "artefactos" {
     filter {}
 
     noncurrent_version_expiration {
-      noncurrent_days = 90
+      noncurrent_days = 30
     }
 
     abort_incomplete_multipart_upload {
       days_after_initiation = 7
     }
   }
+
+  depends_on = [aws_s3_bucket_versioning.artefactos]
+}
+
+data "aws_iam_policy_document" "bucket_artefactos" {
+  statement {
+    sid       = "SoloConTls"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.artefactos.arn, "${aws_s3_bucket.artefactos.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "artefactos" {
+  bucket = aws_s3_bucket.artefactos.id
+  policy = data.aws_iam_policy_document.bucket_artefactos.json
+
+  depends_on = [aws_s3_bucket_public_access_block.artefactos]
 }

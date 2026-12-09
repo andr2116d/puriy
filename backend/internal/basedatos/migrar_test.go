@@ -11,7 +11,7 @@ import (
 
 func TestMigrar(t *testing.T) {
 	t.Run("aplica las migraciones y la API queda con su rol", func(t *testing.T) {
-		pool := basedatosprueba.NuevaBase(t)
+		pool := basedatosprueba.ComoRDS(t)
 
 		aplicadas, err := basedatos.Migrar(t.Context(), pool, migraciones.Archivos)
 		if err != nil {
@@ -30,7 +30,7 @@ func TestMigrar(t *testing.T) {
 	})
 
 	t.Run("correrlas dos veces no aplica nada la segunda", func(t *testing.T) {
-		pool := basedatosprueba.NuevaBase(t)
+		pool := basedatosprueba.ComoRDS(t)
 		if _, err := basedatos.Migrar(t.Context(), pool, migraciones.Archivos); err != nil {
 			t.Fatalf("primer Migrar() = %v, quiere nil", err)
 		}
@@ -42,7 +42,7 @@ func TestMigrar(t *testing.T) {
 	})
 
 	t.Run("dos tareas que arrancan a la vez no las aplican dos veces", func(t *testing.T) {
-		pool := basedatosprueba.NuevaBase(t)
+		pool := basedatosprueba.ComoRDS(t)
 		var (
 			wg         sync.WaitGroup
 			mu         sync.Mutex

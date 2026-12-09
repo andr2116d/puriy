@@ -352,16 +352,6 @@ data "aws_iam_policy_document" "escritura_red_servicios" {
   }
 }
 
-resource "aws_iam_policy" "lectura_red" {
-  name        = "${local.proyecto}-github-leer-red"
-  description = "Lectura de la red de todos los entornos, para el plan y para refrescar antes de desplegar."
-  policy      = data.aws_iam_policy_document.lectura_red.json
-
-  tags = {
-    Name = "${local.proyecto}-github-leer-red"
-  }
-}
-
 resource "aws_iam_policy" "escritura_red" {
   for_each = local.ramas_por_entorno
 
@@ -384,18 +374,6 @@ resource "aws_iam_policy" "escritura_red_servicios" {
   tags = {
     Name = "${local.proyecto}-github-red-servicios-${each.key}"
   }
-}
-
-resource "aws_iam_role_policy_attachment" "plan_lectura_red" {
-  role       = aws_iam_role.plan.name
-  policy_arn = aws_iam_policy.lectura_red.arn
-}
-
-resource "aws_iam_role_policy_attachment" "despliegue_lectura_red" {
-  for_each = local.ramas_por_entorno
-
-  role       = aws_iam_role.despliegue[each.key].name
-  policy_arn = aws_iam_policy.lectura_red.arn
 }
 
 resource "aws_iam_role_policy_attachment" "despliegue_escritura_red" {

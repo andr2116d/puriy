@@ -29,6 +29,6 @@ output "repositorio_api_url" {
 }
 
 output "bucket_artefactos_id" {
-  description = "Bucket de los zips de las funciones, compartido por los tres entornos. El pipeline sube aquí cada zip nuevo."
+  description = "Bucket donde el pipeline sube los zip de las Lambdas, compartido por los tres entornos."
   value       = aws_s3_bucket.artefactos.id
 }

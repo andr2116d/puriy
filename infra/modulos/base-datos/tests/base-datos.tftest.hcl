@@ -195,11 +195,11 @@ run "solo_los_grupos_permitidos_entran_y_solo_a_postgresql" {
   command = apply
 
   variables {
-    grupos_permitidos_ids = ["sg-0aaaaaaaaaaaaaaaa", "sg-0bbbbbbbbbbbbbbbb"]
+    grupos_permitidos_ids = { api = "sg-0aaaaaaaaaaaaaaaa", trabajador = "sg-0bbbbbbbbbbbbbbbb" }
   }
 
   assert {
-    condition     = toset([for r in aws_vpc_security_group_ingress_rule.postgres : r.referenced_security_group_id]) == toset(var.grupos_permitidos_ids)
+    condition     = toset([for r in aws_vpc_security_group_ingress_rule.postgres : r.referenced_security_group_id]) == toset(values(var.grupos_permitidos_ids))
     error_message = "Debe haber una regla de entrada por cada grupo permitido, y ninguna más."
   }
 
@@ -374,17 +374,24 @@ run "la_llave_sobrevive_a_la_base_para_abrir_el_snapshot_final" {
   }
 }
 
-run "un_grupo_permitido_repetido_crea_una_sola_regla" {
-  command = apply
+run "rechaza_un_grupo_permitido_con_dos_nombres" {
+  command = plan
 
   variables {
-    grupos_permitidos_ids = ["sg-0aaaaaaaaaaaaaaaa", "sg-0aaaaaaaaaaaaaaaa"]
+    grupos_permitidos_ids = { api = "sg-0aaaaaaaaaaaaaaaa", otra = "sg-0aaaaaaaaaaaaaaaa" }
   }
 
-  assert {
-    condition     = length(aws_vpc_security_group_ingress_rule.postgres) == 1
-    error_message = "Un grupo repetido no debe crear dos reglas iguales."
+  expect_failures = [var.grupos_permitidos_ids]
+}
+
+run "rechaza_un_nombre_de_grupo_con_mayusculas" {
+  command = plan
+
+  variables {
+    grupos_permitidos_ids = { Api = "sg-0aaaaaaaaaaaaaaaa" }
   }
+
+  expect_failures = [var.grupos_permitidos_ids]
 }
 
 run "acepta_los_limites_justos" {

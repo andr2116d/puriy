@@ -86,14 +86,12 @@ resource "aws_s3_bucket_ownership_controls" "estado" {
   }
 }
 
-data "aws_iam_policy_document" "solo_tls" {
-  for_each = local.buckets_privados
-
+data "aws_iam_policy_document" "bucket_estado" {
   statement {
     sid       = "SoloConexionesCifradas"
     effect    = "Deny"
     actions   = ["s3:*"]
-    resources = [each.value, "${each.value}/*"]
+    resources = [aws_s3_bucket.estado.arn, "${aws_s3_bucket.estado.arn}/*"]
 
     principals {
       type        = "*"
@@ -111,7 +109,7 @@ data "aws_iam_policy_document" "solo_tls" {
     sid       = "SoloTLSModerno"
     effect    = "Deny"
     actions   = ["s3:*"]
-    resources = [each.value, "${each.value}/*"]
+    resources = [aws_s3_bucket.estado.arn, "${aws_s3_bucket.estado.arn}/*"]
 
     principals {
       type        = "*"
@@ -128,7 +126,7 @@ data "aws_iam_policy_document" "solo_tls" {
 
 resource "aws_s3_bucket_policy" "estado" {
   bucket = aws_s3_bucket.estado.id
-  policy = data.aws_iam_policy_document.solo_tls["estado"].json
+  policy = data.aws_iam_policy_document.bucket_estado.json
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "estado" {

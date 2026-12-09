@@ -16,13 +16,13 @@ variable "region" {
   nullable    = false
 }
 
-variable "backend_etiqueta" {
+variable "etiqueta_backend" {
   type        = string
-  description = "Hash de la carpeta backend, que etiqueta la imagen de la API en ECR y los zips de las funciones. El pipeline lo saca del contenido de la carpeta, así el mismo código siempre tiene la misma etiqueta en los tres entornos."
+  description = "Etiqueta de la imagen de la API y de los zip de las Lambdas. El pipeline la saca del contenido de la carpeta backend, así el mismo código siempre tiene la misma etiqueta en los tres entornos."
   nullable    = false
 
   validation {
-    condition     = can(regex("^([0-9a-f]{40}|[0-9a-f]{64})$", var.backend_etiqueta))
+    condition     = can(regex("^([0-9a-f]{40}|[0-9a-f]{64})$", var.etiqueta_backend))
     error_message = "La etiqueta debe ser el hash de git de la carpeta backend, con 40 o 64 caracteres hexadecimales."
   }
 }

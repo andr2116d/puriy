@@ -6,7 +6,7 @@ variable "proyecto" {
 
 variable "entorno" {
   type        = string
-  description = "Entorno donde se despliega: local, dev, qa o prod. En local la función corre en LocalStack."
+  description = "Entorno donde se despliega: dev, qa o prod. En local las Lambdas corren en LocalStack con el mismo módulo."
   nullable    = false
 
   validation {
@@ -17,92 +17,115 @@ variable "entorno" {
 
 variable "nombre" {
   type        = string
-  description = "Nombre corto de la función, el mismo de su carpeta en backend/cmd, como redimensionar-foto."
+  description = "Nombre corto de la Lambda, como redimensionar-foto; el nombre en AWS le agrega el proyecto y el entorno."
   nullable    = false
 
   validation {
-    condition     = can(regex("^[a-z][a-z0-9-]{2,39}$", var.nombre))
-    error_message = "El nombre debe ir en minúsculas, con números o guiones, empezar con una letra y tener entre 3 y 40 caracteres."
+    condition     = can(regex("^[a-z][a-z0-9-]{2,40}$", var.nombre))
+    error_message = "El nombre debe ir en minúsculas, con guiones y sin espacios, entre 3 y 41 caracteres."
   }
 }
 
 variable "descripcion" {
   type        = string
-  description = "Qué hace la función, tal como se ve en la consola de AWS."
+  description = "Qué hace la Lambda, en una oración."
   nullable    = false
 }
 
-variable "codigo_bucket" {
-  type        = string
-  description = "Bucket de artefactos donde el pipeline deja el zip de cada función."
-  nullable    = false
-}
-
-variable "codigo_clave" {
-  type        = string
-  description = "Ruta del zip dentro del bucket de artefactos. Lleva el hash del backend, así cada versión del código tiene su propio zip."
+variable "codigo" {
+  type = object({
+    bucket = string
+    clave  = string
+  })
+  description = "Zip con el binario bootstrap en el bucket de artefactos. El pipeline lo construye una vez y los tres entornos usan el mismo."
   nullable    = false
 
   validation {
-    condition     = endswith(var.codigo_clave, ".zip")
-    error_message = "La clave debe apuntar a un zip, porque Lambda solo recibe el binario bootstrap dentro de uno."
+    condition     = startswith(var.codigo.clave, "lambdas/") && endswith(var.codigo.clave, ".zip")
+    error_message = "El código debe ser un zip dentro de la carpeta lambdas/ del bucket de artefactos."
   }
+}
+
+variable "permisos_json" {
+  type        = string
+  description = "Política con lo que hace la Lambda en AWS, con las acciones y los ARN exactos. Sin permisos propios, null."
+  default     = null
+}
+
+variable "variables_entorno" {
+  type        = map(string)
+  description = "Variables de entorno de la Lambda. No van secretos: esos se leen de Secrets Manager."
+  default     = {}
+  nullable    = false
 }
 
 variable "memoria_mb" {
   type        = number
-  description = "Memoria de la función en MB. Lambda le da más CPU mientras más memoria tiene."
-  default     = 128
+  description = "Memoria de la Lambda en MB; la CPU crece con ella."
+  default     = 256
   nullable    = false
 
   validation {
-    condition     = var.memoria_mb >= 128 && var.memoria_mb <= 10240 && floor(var.memoria_mb) == var.memoria_mb
-    error_message = "La memoria debe ser un número entero entre 128 y 10240 MB, lo que acepta Lambda."
+    condition     = var.memoria_mb >= 128 && var.memoria_mb <= 10240
+    error_message = "La memoria debe estar entre 128 y 10240 MB, lo que acepta Lambda."
   }
 }
 
 variable "tiempo_limite_segundos" {
   type        = number
-  description = "Segundos que la función puede tardar antes de que Lambda la corte."
+  description = "Segundos que puede durar una invocación antes de que Lambda la corte."
   default     = 30
   nullable    = false
 
   validation {
-    condition     = var.tiempo_limite_segundos >= 1 && var.tiempo_limite_segundos <= 900 && floor(var.tiempo_limite_segundos) == var.tiempo_limite_segundos
-    error_message = "El tiempo límite debe estar entre 1 y 900 segundos, lo que acepta Lambda."
+    condition     = var.tiempo_limite_segundos >= 1 && var.tiempo_limite_segundos <= 900
+    error_message = "El tiempo límite debe estar entre 1 y 900 segundos, el máximo de Lambda."
   }
 }
 
-variable "variables_entorno" {
-  type        = map(string)
-  description = "Variables de entorno de la función, como el bucket donde trabaja. Van cifradas, aunque los secretos igual se leen de Secrets Manager."
-  default     = {}
-  nullable    = false
-}
-
-variable "permisos" {
-  type = list(object({
-    sid       = string
-    actions   = list(string)
-    resources = list(string)
-  }))
-  description = "Permisos que la función necesita además de escribir sus logs y su cola de errores, con las acciones y los ARN exactos."
-  default     = []
+variable "concurrencia_maxima" {
+  type        = number
+  description = "Invocaciones que pueden correr a la vez; con -1 no hay límite propio. Sirve para no ahogar a un servicio externo o a la base."
+  default     = -1
   nullable    = false
 
   validation {
-    condition     = alltrue([for permiso in var.permisos : alltrue([for accion in permiso.actions : !endswith(accion, "*")]) && !contains(permiso.resources, "*")])
-    error_message = "Los permisos no pueden usar comodines en las acciones ni * como recurso."
+    condition     = var.concurrencia_maxima == -1 || var.concurrencia_maxima >= 1
+    error_message = "La concurrencia debe ser -1 o al menos 1."
   }
+}
+
+variable "red" {
+  type = object({
+    subred_ids         = list(string)
+    grupo_seguridad_id = string
+  })
+  description = "Subredes privadas y grupo de seguridad, si la Lambda necesita llegar a la base o a otro recurso de la VPC. Sin red, null."
+  default     = null
 }
 
 variable "retencion_logs_dias" {
   type        = number
-  description = "Días que se guardan los logs de la función."
+  description = "Días que se guardan los logs de la Lambda."
   nullable    = false
 
   validation {
     condition     = contains([1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, 3653], var.retencion_logs_dias)
     error_message = "La retención debe ser uno de los valores que acepta CloudWatch Logs."
+  }
+}
+
+variable "invocadores" {
+  type = map(object({
+    servicio   = string
+    origen_arn = string
+  }))
+  description = "Servicios que pueden llamar a la Lambda por su cuenta, como S3 al subir una foto o Cognito al confirmar una cuenta, cada uno solo desde su recurso. Una cola SQS no va aquí: la Lambda la lee con su propio rol."
+  default     = {}
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for invocador in values(var.invocadores) : endswith(invocador.servicio, ".amazonaws.com") && startswith(invocador.origen_arn, "arn:aws:")])
+    error_message = "Cada invocador debe ser un servicio de AWS (como s3.amazonaws.com) con el ARN exacto de su recurso."
   }
 }

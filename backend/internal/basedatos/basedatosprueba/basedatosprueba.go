@@ -1,5 +1,5 @@
-// Package basedatosprueba levanta para las pruebas un PostgreSQL 18 que se comporta como el RDS de
-// Puriy, con los mismos usuarios y las migraciones de la API.
+// Package basedatosprueba levanta para las pruebas de integración un PostgreSQL 18 como el de RDS,
+// con el rol rds_iam y el usuario de la API que crea el entorno local.
 package basedatosprueba
 
 import (
@@ -15,9 +15,46 @@ import (
 	"github.com/andr2116d/puriy/backend/migraciones"
 )
 
-// NuevaBase levanta un PostgreSQL 18 vacío, con el rol rds_iam que en RDS ya existe, y devuelve un
-// pool del usuario dueño de las tablas. La prueba se salta con -short porque necesita Docker.
-func NuevaBase(t *testing.T) *pgxpool.Pool {
+// Base tiene dos entradas a la misma base: la del administrador, que corre las migraciones, y la de
+// la API, con los mismos permisos que tiene en AWS.
+type Base struct {
+	Administrador *pgxpool.Pool
+	API           *pgxpool.Pool
+}
+
+// ComoRDS levanta la base vacía, sin migraciones, y devuelve la entrada del administrador.
+func ComoRDS(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool, _ := levantar(t)
+	return pool
+}
+
+// Migrada levanta la base con todas las migraciones aplicadas.
+func Migrada(t *testing.T) Base {
+	t.Helper()
+	administrador, contenedor := levantar(t)
+	if _, err := basedatos.Migrar(t.Context(), administrador, migraciones.Archivos); err != nil {
+		t.Fatalf("aplicar las migraciones: %v", err)
+	}
+	cadena, err := contenedor.ConnectionString(t.Context(), "sslmode=disable")
+	if err != nil {
+		t.Fatalf("leer la conexión de PostgreSQL: %v", err)
+	}
+	opciones, err := pgxpool.ParseConfig(cadena)
+	if err != nil {
+		t.Fatalf("leer la configuración de la API: %v", err)
+	}
+	opciones.ConnConfig.User = "puriy_api"
+	opciones.ConnConfig.Password = "puriy_api"
+	api, err := pgxpool.NewWithConfig(t.Context(), opciones)
+	if err != nil {
+		t.Fatalf("abrir el pool de la API: %v", err)
+	}
+	t.Cleanup(api.Close)
+	return Base{Administrador: administrador, API: api}
+}
+
+func levantar(t *testing.T) (*pgxpool.Pool, *tcpostgres.PostgresContainer) {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("requiere Docker")
@@ -43,31 +80,11 @@ func NuevaBase(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("abrir el pool: %v", err)
 	}
 	t.Cleanup(pool.Close)
-	return pool
+	return pool, contenedor
 }
 
-// NuevaBaseMigrada levanta la base con todas las migraciones aplicadas por su dueño y devuelve un
-// pool del usuario puriy_api, el mismo con que entra la API, así cada prueba también revisa sus
-// permisos.
-func NuevaBaseMigrada(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	duenio := NuevaBase(t)
-	if _, err := basedatos.Migrar(t.Context(), duenio, migraciones.Archivos); err != nil {
-		t.Fatalf("migrar la base: %v", err)
-	}
-	config := duenio.Config()
-	config.ConnConfig.User = "puriy_api"
-	config.ConnConfig.Password = "puriy_api"
-	api, err := pgxpool.NewWithConfig(t.Context(), config)
-	if err != nil {
-		t.Fatalf("abrir el pool de puriy_api: %v", err)
-	}
-	t.Cleanup(api.Close)
-	return api
-}
-
-// El script vive en la infraestructura local; se busca desde este archivo porque cada prueba corre
-// en la carpeta de su propio paquete.
+// scriptDeInicio ubica el script del entorno local desde este archivo, porque cada paquete corre
+// sus pruebas desde su propia carpeta.
 func scriptDeInicio(t *testing.T) string {
 	t.Helper()
 	_, archivo, _, ok := runtime.Caller(0)

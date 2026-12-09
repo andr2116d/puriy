@@ -11,19 +11,17 @@ import { llaveAcceso } from './acceso/presentacion/llaveAcceso'
 import { crearProgramacion } from './programacion/aplicacion/programacion'
 import { crearApiProgramacion } from './programacion/infraestructura/apiProgramacion'
 import { llaveProgramacion } from './programacion/presentacion/llaveProgramacion'
+import { cargarConfiguracion } from './configuracion'
 import { crearRuteador } from './router'
 
-const entorno = import.meta.env
-const cliente = new CognitoIdentityProviderClient({
-  region: entorno.VITE_COGNITO_REGION,
-  endpoint: entorno.VITE_COGNITO_ENDPOINT || undefined,
-})
+const { cognito } = await cargarConfiguracion()
+const cliente = new CognitoIdentityProviderClient({ region: cognito.region, endpoint: cognito.endpoint })
 const ahora = () => Date.now()
 
 const acceso = crearAcceso({
   proveedores: {
-    pasajeros: crearProveedorCognito({ cliente, clienteId: entorno.VITE_COGNITO_CLIENTE_PASAJEROS, ahora }),
-    personal: crearProveedorCognito({ cliente, clienteId: entorno.VITE_COGNITO_CLIENTE_PERSONAL, ahora }),
+    pasajeros: crearProveedorCognito({ cliente, clienteId: cognito.clientePasajeros, ahora }),
+    personal: crearProveedorCognito({ cliente, clienteId: cognito.clientePersonal, ahora }),
   },
   api: crearApiAcceso(),
   almacen: crearAlmacenNavegador(localStorage),

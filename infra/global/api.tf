@@ -277,16 +277,6 @@ data "aws_iam_policy_document" "escritura_api" {
   }
 }
 
-resource "aws_iam_policy" "lectura_api" {
-  name        = "${local.proyecto}-github-leer-api"
-  description = "Lectura de la API de todos los entornos, para el plan y para refrescar antes de desplegar."
-  policy      = data.aws_iam_policy_document.lectura_api.json
-
-  tags = {
-    Name = "${local.proyecto}-github-leer-api"
-  }
-}
-
 resource "aws_iam_policy" "escritura_api" {
   for_each = local.ramas_por_entorno
 
@@ -297,18 +287,6 @@ resource "aws_iam_policy" "escritura_api" {
   tags = {
     Name = "${local.proyecto}-github-api-${each.key}"
   }
-}
-
-resource "aws_iam_role_policy_attachment" "plan_lectura_api" {
-  role       = aws_iam_role.plan.name
-  policy_arn = aws_iam_policy.lectura_api.arn
-}
-
-resource "aws_iam_role_policy_attachment" "despliegue_lectura_api" {
-  for_each = local.ramas_por_entorno
-
-  role       = aws_iam_role.despliegue[each.key].name
-  policy_arn = aws_iam_policy.lectura_api.arn
 }
 
 resource "aws_iam_role_policy_attachment" "despliegue_escritura_api" {

@@ -35,6 +35,6 @@ resource "aws_s3_bucket_versioning" "artefactos" {
 
 resource "aws_s3_object" "redimensionar_foto" {
   bucket = aws_s3_bucket.artefactos.id
-  key    = "funciones/redimensionar-foto/${filemd5("${var.carpeta_funciones}/redimensionar-foto.zip")}.zip"
+  key    = "lambdas/redimensionar-foto/${filemd5("${var.carpeta_funciones}/redimensionar-foto.zip")}.zip"
   source = "${var.carpeta_funciones}/redimensionar-foto.zip"
 }

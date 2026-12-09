@@ -19,7 +19,7 @@ const (
 )
 
 func TestTerminales(t *testing.T) {
-	pool := basedatosprueba.NuevaBaseMigrada(t)
+	pool := basedatosprueba.Migrada(t).API
 
 	t.Run("no repite el nombre", func(t *testing.T) {
 		ejecutarSinError(t, pool, "INSERT INTO terminales (nombre, ciudad) VALUES ('Terminal Trujillo', 'Trujillo')")
@@ -35,7 +35,7 @@ func TestTerminales(t *testing.T) {
 }
 
 func TestRutas(t *testing.T) {
-	pool := basedatosprueba.NuevaBaseMigrada(t)
+	pool := basedatosprueba.Migrada(t).API
 	lima := insertarConID(t, pool, "INSERT INTO terminales (nombre, ciudad) VALUES ('Terminal Lima', 'Lima') RETURNING id")
 	trujillo := insertarConID(t, pool, "INSERT INTO terminales (nombre, ciudad) VALUES ('Terminal Trujillo', 'Trujillo') RETURNING id")
 	ruta := insertarConID(t, pool, "INSERT INTO rutas (nombre) VALUES ('Lima - Trujillo') RETURNING id")
@@ -65,7 +65,7 @@ func TestRutas(t *testing.T) {
 }
 
 func TestBuses(t *testing.T) {
-	pool := basedatosprueba.NuevaBaseMigrada(t)
+	pool := basedatosprueba.Migrada(t).API
 	bus := insertarConID(t, pool, "INSERT INTO buses (placa, comodidades) VALUES ('ABC-123', '{wifi,baño}') RETURNING id")
 	ejecutarSinError(t, pool, "INSERT INTO pisos (bus_id, numero, tipo_asiento) VALUES ($1, 1, 'Cama 160°')", bus)
 	ejecutarSinError(t, pool, "INSERT INTO asientos (bus_id, numero, piso, fila, columna) VALUES ($1, 1, 1, 1, 1)", bus)
@@ -102,7 +102,7 @@ func TestBuses(t *testing.T) {
 }
 
 func TestSalidas(t *testing.T) {
-	pool := basedatosprueba.NuevaBaseMigrada(t)
+	pool := basedatosprueba.Migrada(t).API
 	ruta := insertarConID(t, pool, "INSERT INTO rutas (nombre) VALUES ('Lima - Tumbes') RETURNING id")
 	bus := insertarConID(t, pool, "INSERT INTO buses (placa) VALUES ('ABC-123') RETURNING id")
 	salida := insertarConID(t, pool, "INSERT INTO salidas (ruta_id, bus_id, sale_en, llega_en) VALUES ($1, $2, '2027-01-10 20:00-05', '2027-01-11 12:00-05') RETURNING id", ruta, bus)
@@ -146,7 +146,7 @@ func TestSalidas(t *testing.T) {
 }
 
 func TestAsientosVendidos(t *testing.T) {
-	pool := basedatosprueba.NuevaBaseMigrada(t)
+	pool := basedatosprueba.Migrada(t).API
 	ruta := insertarConID(t, pool, "INSERT INTO rutas (nombre) VALUES ('Lima - Tumbes') RETURNING id")
 	bus := insertarConID(t, pool, "INSERT INTO buses (placa) VALUES ('ABC-123') RETURNING id")
 	salida := insertarConID(t, pool, "INSERT INTO salidas (ruta_id, bus_id, sale_en, llega_en) VALUES ($1, $2, '2027-01-10 20:00-05', '2027-01-11 12:00-05') RETURNING id", ruta, bus)
@@ -169,7 +169,7 @@ func TestAsientosVendidos(t *testing.T) {
 }
 
 func TestCambios(t *testing.T) {
-	pool := basedatosprueba.NuevaBaseMigrada(t)
+	pool := basedatosprueba.Migrada(t).API
 	cambio := insertarConID(t, pool, "INSERT INTO cambios (entidad, entidad_id, accion, hecho_por, detalle) VALUES ('salida', 1, 'cambiar_bus', 'admin@puriy.pe', '{\"bus\": 2}') RETURNING id")
 
 	t.Run("la API no puede corregir un cambio ya registrado", func(t *testing.T) {
@@ -184,21 +184,6 @@ func TestCambios(t *testing.T) {
 
 	t.Run("cada cambio dice quién lo hizo", func(t *testing.T) {
 		err := ejecutar(t, pool, "INSERT INTO cambios (entidad, entidad_id, accion, hecho_por) VALUES ('ruta', 1, 'crear', '')")
-		quiereCodigo(t, err, codigoRestriccion)
-	})
-}
-
-func TestEventosPorPublicar(t *testing.T) {
-	pool := basedatosprueba.NuevaBaseMigrada(t)
-
-	t.Run("un evento se guarda pendiente y se marca al publicarlo", func(t *testing.T) {
-		evento := insertarConID(t, pool, "INSERT INTO eventos_por_publicar (tipo, contenido) VALUES ('SalidaModificada', '{\"salida\": 1}') RETURNING id")
-
-		ejecutarSinError(t, pool, "UPDATE eventos_por_publicar SET publicado_en = now() WHERE id = $1", evento)
-	})
-
-	t.Run("un evento tiene tipo", func(t *testing.T) {
-		err := ejecutar(t, pool, "INSERT INTO eventos_por_publicar (tipo, contenido) VALUES ('', '{}')")
 		quiereCodigo(t, err, codigoRestriccion)
 	})
 }
