@@ -1167,11 +1167,12 @@ run "cada_despliegue_solo_toca_los_temas_de_su_entorno" {
     condition = alltrue([
       for entorno in ["dev", "qa", "prod"] : alltrue([
         for declaracion in data.aws_iam_policy_document.escritura_mensajeria[entorno].statement :
-        anytrue([for condicion in declaracion.condition : condicion.variable == "sns:Endpoint" && condicion.values == tolist(["arn:aws:sqs:sa-east-1:123456789012:puriy-project-${entorno}-*"])])
+        anytrue([for condicion in declaracion.condition : condicion.test == "StringLike" && condicion.variable == "sns:Endpoint" && condicion.values == tolist(["arn:aws:sqs:sa-east-1:123456789012:puriy-project-${entorno}-*"])])
+        && anytrue([for condicion in declaracion.condition : condicion.test == "StringEquals" && condicion.variable == "sns:Protocol" && condicion.values == tolist(["sqs"])])
         if contains(declaracion.actions, "sns:Subscribe")
       ])
     ])
-    error_message = "Cada entorno solo debe suscribir a sus temas sus propias colas."
+    error_message = "Cada entorno solo debe suscribir a sus temas sus propias colas, y solo como colas de SQS."
   }
 
   assert {

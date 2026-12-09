@@ -26,9 +26,16 @@ data "aws_iam_policy_document" "escritura_mensajeria" {
     resources = ["${local.arn_sns}:${local.proyecto}-${each.key}-*"]
 
     condition {
-      test     = "ArnLike"
+      test     = "StringLike"
       variable = "sns:Endpoint"
       values   = ["${local.arn_sqs}:${local.proyecto}-${each.key}-*"]
+    }
+
+    # Sin el protocolo, el mismo texto podría valer como destino de otro tipo de suscripción.
+    condition {
+      test     = "StringEquals"
+      variable = "sns:Protocol"
+      values   = ["sqs"]
     }
   }
 }
