@@ -138,6 +138,25 @@ El valor de un secreto no pasa por Terraform: lo pone una persona en la consola 
 
 Si una historia necesita un servicio que no está en la tabla, su permiso se agrega en `infra/global`, que se aplica a mano antes de mergear el PR.
 
+## Respaldos
+
+AWS Backup copia la base de prod todos los días y la guarda 35 días, y la de los domingos 185 días. Cada copia va también a us-east-1, para recuperar la base si São Paulo cae. Dev guarda solo copias diarias por 7 días, para probar el mecanismo, y qa no tiene, porque se rehace.
+
+Los planes viven en `infra/global/respaldo.tf` y no en cada entorno, porque AWS no deja limitarlos por entorno: si los creara el pipeline, dev podría borrar los de prod. Cada plan elige la base de su entorno por la etiqueta `Entorno`, así empieza a copiarla apenas existe.
+
+Para recuperar la base, se busca la copia en la bóveda y se restaura en una base nueva, sin tocar la que está en uso:
+
+```sh
+aws backup list-recovery-points-by-backup-vault --region sa-east-1 \
+  --backup-vault-name puriy-project-prod-respaldo \
+  --query 'RecoveryPoints[].[CreationDate,RecoveryPointArn]' --output table
+aws rds restore-db-instance-from-db-snapshot --region sa-east-1 \
+  --db-instance-identifier puriy-project-prod-recuperada \
+  --db-snapshot-identifier <instantánea awsbackup:job-... de la copia elegida>
+```
+
+Si São Paulo no responde, se hace lo mismo en us-east-1 con la bóveda `puriy-project-prod-respaldo-copia`.
+
 ## Iniciar sesión en local
 
 Cognito de LocalStack arranca sin cuentas, así que para entrar en `http://localhost:5173/iniciar-sesion` primero se crea una. Con la contraseña marcada como permanente, Cognito no pide cambiarla al entrar:
