@@ -188,6 +188,32 @@ func TestCambios(t *testing.T) {
 	})
 }
 
+func TestTerminalesDeSalida(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	norte := insertarConID(t, pool, "INSERT INTO terminales (nombre, ciudad) VALUES ('Terminal Lima Norte', 'Lima') RETURNING id")
+	ruta := insertarConID(t, pool, "INSERT INTO rutas (nombre) VALUES ('Lima - Tumbes') RETURNING id")
+	bus := insertarConID(t, pool, "INSERT INTO buses (placa) VALUES ('ABC-123') RETURNING id")
+	salida := insertarConID(t, pool, "INSERT INTO salidas (ruta_id, bus_id, sale_en, llega_en) VALUES ($1, $2, '2027-01-10 20:00-05', '2027-01-11 12:00-05') RETURNING id", ruta, bus)
+	const cambiar = "INSERT INTO terminales_de_salida (salida_id, orden, terminal_id) VALUES ($1, $2, $3)"
+
+	t.Run("una parada de la salida tiene una sola terminal", func(t *testing.T) {
+		ejecutarSinError(t, pool, cambiar, salida, 1, norte)
+
+		err := ejecutar(t, pool, cambiar, salida, 1, norte)
+		quiereCodigo(t, err, codigoRepetido)
+	})
+
+	t.Run("la terminal existe", func(t *testing.T) {
+		err := ejecutar(t, pool, cambiar, salida, 2, 999)
+		quiereCodigo(t, err, codigoSinReferencia)
+	})
+
+	t.Run("la parada se cuenta desde uno", func(t *testing.T) {
+		err := ejecutar(t, pool, cambiar, salida, 0, norte)
+		quiereCodigo(t, err, codigoRestriccion)
+	})
+}
+
 func ejecutar(t *testing.T, pool *pgxpool.Pool, sql string, argumentos ...any) error {
 	t.Helper()
 	_, err := pool.Exec(t.Context(), sql, argumentos...)
