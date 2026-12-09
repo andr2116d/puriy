@@ -101,6 +101,50 @@ func TestBuses(t *testing.T) {
 	})
 }
 
+func TestSalidas(t *testing.T) {
+	pool := basedatosprueba.NuevaBaseMigrada(t)
+	ruta := insertarConID(t, pool, "INSERT INTO rutas (nombre) VALUES ('Lima - Tumbes') RETURNING id")
+	bus := insertarConID(t, pool, "INSERT INTO buses (placa) VALUES ('ABC-123') RETURNING id")
+	salida := insertarConID(t, pool, "INSERT INTO salidas (ruta_id, bus_id, sale_en, llega_en) VALUES ($1, $2, '2027-01-10 20:00-05', '2027-01-11 12:00-05') RETURNING id", ruta, bus)
+	const otraSalida = "INSERT INTO salidas (ruta_id, bus_id, sale_en, llega_en, cancelada) VALUES ($1, $2, $3, $4, $5)"
+
+	t.Run("un bus no está en dos salidas que se cruzan", func(t *testing.T) {
+		err := ejecutar(t, pool, otraSalida, ruta, bus, "2027-01-11 08:00-05", "2027-01-12 00:00-05", false)
+		quiereCodigo(t, err, codigoExclusion)
+	})
+
+	t.Run("el bus puede volver a salir cuando llega", func(t *testing.T) {
+		ejecutarSinError(t, pool, otraSalida, ruta, bus, "2027-01-11 12:00-05", "2027-01-12 04:00-05", false)
+	})
+
+	t.Run("una salida cancelada no ocupa el bus", func(t *testing.T) {
+		ejecutarSinError(t, pool, otraSalida, ruta, bus, "2027-01-10 21:00-05", "2027-01-11 13:00-05", true)
+	})
+
+	t.Run("una salida llega después de salir", func(t *testing.T) {
+		err := ejecutar(t, pool, otraSalida, ruta, bus, "2027-02-01 20:00-05", "2027-02-01 20:00-05", false)
+		quiereCodigo(t, err, codigoRestriccion)
+	})
+
+	t.Run("una tarifa tiene precio", func(t *testing.T) {
+		err := ejecutar(t, pool, "INSERT INTO tarifas (salida_id, origen, destino, tipo_asiento, precio_centimos) VALUES ($1, 2, 3, 'Cama 160°', 0)", salida)
+		quiereCodigo(t, err, codigoRestriccion)
+	})
+
+	t.Run("una tarifa va de una parada a otra más adelante", func(t *testing.T) {
+		err := ejecutar(t, pool, "INSERT INTO tarifas (salida_id, origen, destino, tipo_asiento, precio_centimos) VALUES ($1, 3, 2, 'Cama 160°', 4500)", salida)
+		quiereCodigo(t, err, codigoRestriccion)
+	})
+
+	t.Run("no repite la tarifa de un tramo y tipo de asiento", func(t *testing.T) {
+		const tarifa = "INSERT INTO tarifas (salida_id, origen, destino, tipo_asiento, precio_centimos) VALUES ($1, 2, 3, 'Cama 160°', $2)"
+		ejecutarSinError(t, pool, tarifa, salida, 4500)
+
+		err := ejecutar(t, pool, tarifa, salida, 5000)
+		quiereCodigo(t, err, codigoRepetido)
+	})
+}
+
 func ejecutar(t *testing.T, pool *pgxpool.Pool, sql string, argumentos ...any) error {
 	t.Helper()
 	_, err := pool.Exec(t.Context(), sql, argumentos...)
