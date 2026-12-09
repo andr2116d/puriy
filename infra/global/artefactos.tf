@@ -33,6 +33,7 @@ resource "aws_kms_alias" "artefactos" {
 
 # Un solo bucket para los tres entornos, igual que la imagen de la API: el zip que pasó por dev es
 # exactamente el que llega a qa y prod.
+#trivy:ignore:AWS-0089 los accesos a los artefactos ya los controla IAM, y un bucket solo para estos logs no se justifica
 resource "aws_s3_bucket" "artefactos" {
   #checkov:skip=CKV_AWS_18:los accesos a los artefactos ya los controla IAM, y un bucket solo para estos logs no se justifica
   #checkov:skip=CKV_AWS_144:cada artefacto se vuelve a construir desde el repo; no hace falta una copia en otra región
