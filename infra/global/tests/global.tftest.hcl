@@ -681,3 +681,40 @@ run "la_zona_entrega_lo_que_necesitan_godaddy_y_los_entornos" {
     error_message = "La salida debe dar el ID de la zona, donde los entornos crean sus registros."
   }
 }
+
+run "la_imagen_de_la_api_se_guarda_una_vez_para_los_tres_entornos" {
+  command = apply
+
+  assert {
+    condition     = aws_ecr_repository.api.name == "puriy-project-api" && aws_ecr_repository.api.image_tag_mutability == "IMMUTABLE"
+    error_message = "Debe haber un solo repositorio para los tres entornos, con etiquetas que no se pueden pisar: la imagen que pasó por dev es la misma que llega a prod."
+  }
+
+  assert {
+    condition     = one(aws_ecr_repository.api.image_scanning_configuration).scan_on_push
+    error_message = "Cada imagen debe escanearse al subirla."
+  }
+
+  assert {
+    condition     = one(aws_ecr_repository.api.encryption_configuration).encryption_type == "KMS" && one(aws_ecr_repository.api.encryption_configuration).kms_key == aws_kms_key.imagenes.arn
+    error_message = "Las imágenes deben cifrarse con su propia llave."
+  }
+
+  assert {
+    condition     = aws_kms_key.imagenes.enable_key_rotation && !aws_ecr_repository.api.force_delete
+    error_message = "La llave debe rotar sola y borrar el repositorio no debe llevarse las imágenes sin aviso."
+  }
+
+  assert {
+    condition = anytrue([
+      for regla in jsondecode(aws_ecr_lifecycle_policy.api.policy).rules :
+      regla.selection.tagStatus == "untagged" && regla.action.type == "expire"
+    ])
+    error_message = "Las capas sin etiqueta deben borrarse solas para no pagar por ellas."
+  }
+
+  assert {
+    condition     = output.repositorio_api_url == aws_ecr_repository.api.repository_url
+    error_message = "La salida debe dar la dirección del repositorio, que usa el pipeline para subir la imagen."
+  }
+}
