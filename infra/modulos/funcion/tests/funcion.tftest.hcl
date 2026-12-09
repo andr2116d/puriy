@@ -186,6 +186,38 @@ run "fuera_de_la_vpc_no_tiene_permisos_de_red" {
   }
 }
 
+run "solo_invocan_los_servicios_declarados_y_desde_su_recurso" {
+  command = apply
+
+  variables {
+    invocadores = {
+      bucket-de-fotos = {
+        servicio   = "s3.amazonaws.com"
+        origen_arn = "arn:aws:s3:::puriy-project-dev-medios-123456789012"
+      }
+    }
+  }
+
+  assert {
+    condition = (
+      aws_lambda_permission.invocador["bucket-de-fotos"].principal == "s3.amazonaws.com"
+      && aws_lambda_permission.invocador["bucket-de-fotos"].source_arn == "arn:aws:s3:::puriy-project-dev-medios-123456789012"
+      && aws_lambda_permission.invocador["bucket-de-fotos"].source_account == "123456789012"
+      && aws_lambda_permission.invocador["bucket-de-fotos"].action == "lambda:InvokeFunction"
+    )
+    error_message = "Cada invocador debe poder llamar a la Lambda solo desde su recurso y desde esta cuenta."
+  }
+}
+
+run "sin_invocadores_nadie_mas_la_llama" {
+  command = apply
+
+  assert {
+    condition     = length(aws_lambda_permission.invocador) == 0
+    error_message = "Sin invocadores declarados, ningún servicio debe poder llamar a la Lambda por su cuenta."
+  }
+}
+
 run "rechaza_un_nombre_con_mayusculas_o_espacios" {
   command = plan
 

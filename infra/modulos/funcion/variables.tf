@@ -114,3 +114,18 @@ variable "retencion_logs_dias" {
     error_message = "La retención debe ser uno de los valores que acepta CloudWatch Logs."
   }
 }
+
+variable "invocadores" {
+  type = map(object({
+    servicio   = string
+    origen_arn = string
+  }))
+  description = "Servicios que pueden llamar a la Lambda por su cuenta, como S3 al subir una foto o Cognito al confirmar una cuenta, cada uno solo desde su recurso. Una cola SQS no va aquí: la Lambda la lee con su propio rol."
+  default     = {}
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for invocador in values(var.invocadores) : endswith(invocador.servicio, ".amazonaws.com") && startswith(invocador.origen_arn, "arn:aws:")])
+    error_message = "Cada invocador debe ser un servicio de AWS (como s3.amazonaws.com) con el ARN exacto de su recurso."
+  }
+}

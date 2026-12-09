@@ -158,3 +158,14 @@ resource "aws_lambda_function" "this" {
 
   depends_on = [aws_iam_role_policy.logs, aws_iam_role_policy.red]
 }
+
+resource "aws_lambda_permission" "invocador" {
+  for_each = var.invocadores
+
+  statement_id   = each.key
+  action         = "lambda:InvokeFunction"
+  function_name  = aws_lambda_function.this.function_name
+  principal      = each.value.servicio
+  source_arn     = each.value.origen_arn
+  source_account = data.aws_caller_identity.this.account_id
+}
