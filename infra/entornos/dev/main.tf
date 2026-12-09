@@ -33,7 +33,7 @@ module "base_datos" {
   entorno                       = local.entorno
   vpc_id                        = module.red.vpc_id
   subred_ids                    = module.red.subred_datos_ids
-  grupos_permitidos_ids         = [module.api.grupo_seguridad_tareas_id]
+  grupos_permitidos_ids         = { api = module.api.grupo_seguridad_tareas_id }
   clase_instancia               = "db.t4g.micro"
   almacenamiento_gb             = 20
   retencion_respaldos_dias      = 7
@@ -77,7 +77,7 @@ module "api" {
   retencion_logs_dias           = 30
   proteccion_borrado_habilitada = false
   salida_internet_habilitada    = true
-  grupos_permitidos_ids         = [module.frontend.grupo_seguridad_cloudfront_id]
+  grupos_permitidos_ids         = { cloudfront = module.frontend.grupo_seguridad_cloudfront_id }
 
   base_datos = {
     host                      = module.base_datos.db_instance_address
@@ -116,4 +116,10 @@ module "frontend" {
       cliente_personal  = module.identidad.cliente_ids["personal"]
     }
   }
+}
+
+# La regla de PostgreSQL se identificaba por el ID del grupo de las tareas; ahora por su nombre.
+moved {
+  from = module.base_datos.aws_vpc_security_group_ingress_rule.postgres["sg-0ecb071d70884305d"]
+  to   = module.base_datos.aws_vpc_security_group_ingress_rule.postgres["api"]
 }

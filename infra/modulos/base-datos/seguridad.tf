@@ -70,7 +70,7 @@ resource "aws_vpc_security_group_ingress_rule" "postgres" {
   referenced_security_group_id = each.value
 
   tags = {
-    Name = "${local.nombre}-base-datos-${each.value}"
+    Name = "${local.nombre}-base-datos-${each.key}"
   }
 }
 
