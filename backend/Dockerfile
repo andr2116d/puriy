@@ -7,9 +7,10 @@ WORKDIR /src
 COPY go.mod ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /api ./cmd/api
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /salida/ ./cmd/api ./cmd/migrar
 
+# La misma imagen corre la API y, antes de ella, las migraciones con el programa migrar.
 FROM gcr.io/distroless/static-debian13:nonroot
-COPY --from=compilacion /api /api
+COPY --from=compilacion /salida/api /salida/migrar /
 EXPOSE 8080
 ENTRYPOINT ["/api"]
