@@ -127,7 +127,8 @@ El pipeline de cada entorno ya tiene permiso para crear lo que piden las histori
 | KMS | llaves propias, como la de los datos personales | por etiqueta |
 | ElastiCache | la caché de Valkey, sus grupos y sus usuarios | por nombre |
 | AppSync Events | el tiempo real de los asientos | por etiqueta |
-| CloudWatch | alarmas y tableros | por nombre |
+| CloudWatch | alarmas, tableros y filtros de métricas sobre los logs del entorno | por nombre |
+| CloudFront | distribuciones, OAC y políticas de caché, de origen y de cabeceras, como la que guarda la lista de ciudades | sin límite por entorno: CloudFront no lo permite, y a prod lo protege su rama |
 | X-Ray | grupos y reglas de muestreo; el nombre de una regla no pasa de 32 caracteres | por nombre |
 | EventBridge Scheduler | grupos de horarios y sus horarios | por nombre del grupo |
 | Application Auto Scaling | el autoescalado del servicio de la API | solo servicios de ECS |
