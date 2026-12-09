@@ -61,16 +61,6 @@ data "aws_iam_policy_document" "escritura_identidad" {
   }
 }
 
-resource "aws_iam_policy" "lectura_identidad" {
-  name        = "${local.proyecto}-github-leer-identidad"
-  description = "Lectura de las cuentas de Cognito de todos los entornos, para el plan y para refrescar antes de desplegar."
-  policy      = data.aws_iam_policy_document.lectura_identidad.json
-
-  tags = {
-    Name = "${local.proyecto}-github-leer-identidad"
-  }
-}
-
 resource "aws_iam_policy" "escritura_identidad" {
   for_each = local.ramas_por_entorno
 
@@ -81,18 +71,6 @@ resource "aws_iam_policy" "escritura_identidad" {
   tags = {
     Name = "${local.proyecto}-github-identidad-${each.key}"
   }
-}
-
-resource "aws_iam_role_policy_attachment" "plan_lectura_identidad" {
-  role       = aws_iam_role.plan.name
-  policy_arn = aws_iam_policy.lectura_identidad.arn
-}
-
-resource "aws_iam_role_policy_attachment" "despliegue_lectura_identidad" {
-  for_each = local.ramas_por_entorno
-
-  role       = aws_iam_role.despliegue[each.key].name
-  policy_arn = aws_iam_policy.lectura_identidad.arn
 }
 
 resource "aws_iam_role_policy_attachment" "despliegue_escritura_identidad" {

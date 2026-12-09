@@ -66,7 +66,7 @@ data "aws_iam_policy_document" "lectura_frontend" {
 
   # AWS no deja limitar por recurso las acciones de esta declaración: o se dan sobre todo o no se dan.
   statement {
-    sid = "LeerLoQueNoSeLimitaPorRecurso"
+    sid = "LeerLoDeLaWebQueNoSeLimitaPorRecurso"
     actions = [
       "cloudfront:ListCachePolicies",
       "cloudfront:ListOriginRequestPolicies",
@@ -215,16 +215,6 @@ data "aws_iam_policy_document" "escritura_frontend" {
   }
 }
 
-resource "aws_iam_policy" "lectura_frontend" {
-  name        = "${local.proyecto}-github-leer-frontend"
-  description = "Lectura de la web de todos los entornos: el bucket, CloudFront y sus certificados."
-  policy      = data.aws_iam_policy_document.lectura_frontend.json
-
-  tags = {
-    Name = "${local.proyecto}-github-leer-frontend"
-  }
-}
-
 resource "aws_iam_policy" "escritura_frontend" {
   for_each = local.ramas_por_entorno
 
@@ -235,18 +225,6 @@ resource "aws_iam_policy" "escritura_frontend" {
   tags = {
     Name = "${local.proyecto}-github-frontend-${each.key}"
   }
-}
-
-resource "aws_iam_role_policy_attachment" "plan_lectura_frontend" {
-  role       = aws_iam_role.plan.name
-  policy_arn = aws_iam_policy.lectura_frontend.arn
-}
-
-resource "aws_iam_role_policy_attachment" "despliegue_lectura_frontend" {
-  for_each = local.ramas_por_entorno
-
-  role       = aws_iam_role.despliegue[each.key].name
-  policy_arn = aws_iam_policy.lectura_frontend.arn
 }
 
 resource "aws_iam_role_policy_attachment" "despliegue_escritura_frontend" {

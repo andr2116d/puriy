@@ -148,16 +148,6 @@ data "aws_iam_policy_document" "escritura_proteccion" {
   }
 }
 
-resource "aws_iam_policy" "lectura_proteccion" {
-  name        = "${local.proyecto}-github-leer-proteccion"
-  description = "Lectura del WAF de CloudFront de todos los entornos, con su llave y sus logs, para el plan y para refrescar antes de desplegar."
-  policy      = data.aws_iam_policy_document.lectura_proteccion.json
-
-  tags = {
-    Name = "${local.proyecto}-github-leer-proteccion"
-  }
-}
-
 resource "aws_iam_policy" "escritura_proteccion" {
   for_each = local.ramas_por_entorno
 
@@ -168,18 +158,6 @@ resource "aws_iam_policy" "escritura_proteccion" {
   tags = {
     Name = "${local.proyecto}-github-proteccion-${each.key}"
   }
-}
-
-resource "aws_iam_role_policy_attachment" "plan_lectura_proteccion" {
-  role       = aws_iam_role.plan.name
-  policy_arn = aws_iam_policy.lectura_proteccion.arn
-}
-
-resource "aws_iam_role_policy_attachment" "despliegue_lectura_proteccion" {
-  for_each = local.ramas_por_entorno
-
-  role       = aws_iam_role.despliegue[each.key].name
-  policy_arn = aws_iam_policy.lectura_proteccion.arn
 }
 
 resource "aws_iam_role_policy_attachment" "despliegue_escritura_proteccion" {
