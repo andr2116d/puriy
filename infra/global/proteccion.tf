@@ -75,22 +75,40 @@ data "aws_iam_policy_document" "escritura_proteccion" {
   }
 
   # Crear una llave no se puede limitar por recurso, porque todavía no existe; sí por su etiqueta.
-  # Etiquetar va aquí solo para la llave que nace, sin etiqueta de entorno: si no, el despliegue de
-  # dev podría ponerle su etiqueta a la llave de prod y desde ahí cambiar su política o borrarla.
   statement {
     sid       = "CrearLlaveDelWafConSuEtiqueta"
-    actions   = ["kms:CreateKey", "kms:TagResource"]
+    actions   = ["kms:CreateKey"]
     resources = ["*"]
-
-    condition {
-      test     = "Null"
-      variable = "aws:ResourceTag/Entorno"
-      values   = ["true"]
-    }
 
     condition {
       test     = "StringEquals"
       variable = "aws:RequestTag/Entorno"
+      values   = [each.key]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = ["us-east-1"]
+    }
+  }
+
+  # KMS revisa la etiqueta que la llave ya tiene, así solo se etiquetan las de este entorno o las
+  # que no tienen ninguno, y no la llave de otro entorno.
+  statement {
+    sid       = "EtiquetarLlavesDelWafSinTocarLasDeOtros"
+    actions   = ["kms:TagResource"]
+    resources = ["*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Entorno"
+      values   = [each.key]
+    }
+
+    condition {
+      test     = "StringEqualsIfExists"
+      variable = "aws:ResourceTag/Entorno"
       values   = [each.key]
     }
 

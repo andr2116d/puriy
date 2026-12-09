@@ -300,13 +300,24 @@ run "cada_despliegue_solo_crea_y_cambia_la_red_de_su_entorno" {
     condition = alltrue(flatten([
       for entorno in ["dev", "qa", "prod"] : [
         for declaracion in data.aws_iam_policy_document.escritura_red_servicios[entorno].statement :
-        anytrue([
-          for condicion in declaracion.condition :
-          condicion.test == "Null" && condicion.variable == "aws:ResourceTag/Entorno" && condicion.values == tolist(["true"])
-        ]) if contains(declaracion.actions, "kms:TagResource") && declaracion.resources == toset(["*"])
+        declaracion.actions == toset(["kms:TagResource"])
+        && anytrue([for condicion in declaracion.condition : condicion.test == "StringEqualsIfExists" && condicion.variable == "aws:ResourceTag/Entorno" && condicion.values == tolist([entorno])])
+        && anytrue([for condicion in declaracion.condition : condicion.test == "StringEquals" && condicion.variable == "aws:RequestTag/Entorno" && condicion.values == tolist([entorno])])
+        if contains(declaracion.actions, "kms:TagResource") && declaracion.resources == toset(["*"])
       ]
     ]))
-    error_message = "Etiquetar sin recurso solo debe servir para una llave que nace, sin etiqueta de entorno; si no, una llave de otro entorno podría pasar a este."
+    error_message = "Etiquetar sin recurso solo debe valer para llaves sin etiqueta de entorno o ya del entorno, así una llave de otro entorno no puede pasar a este."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_red_servicios[entorno].statement :
+        !anytrue([for condicion in declaracion.condition : condicion.variable == "aws:ResourceTag/Entorno"])
+        if contains(declaracion.actions, "kms:CreateKey")
+      ]
+    ]))
+    error_message = "Crear una llave no debe exigir nada sobre la etiqueta del recurso: KMS la evalúa con las mismas etiquetas que se le ponen al crearla, y con la condición Null el pipeline no puede crear ninguna."
   }
 
   assert {
@@ -612,13 +623,24 @@ run "cada_despliegue_solo_toca_el_waf_de_su_entorno" {
     condition = alltrue(flatten([
       for entorno in ["dev", "qa", "prod"] : [
         for declaracion in data.aws_iam_policy_document.escritura_proteccion[entorno].statement :
-        anytrue([
-          for condicion in declaracion.condition :
-          condicion.test == "Null" && condicion.variable == "aws:ResourceTag/Entorno" && condicion.values == tolist(["true"])
-        ]) if contains(declaracion.actions, "kms:TagResource") && declaracion.resources == toset(["*"])
+        declaracion.actions == toset(["kms:TagResource"])
+        && anytrue([for condicion in declaracion.condition : condicion.test == "StringEqualsIfExists" && condicion.variable == "aws:ResourceTag/Entorno" && condicion.values == tolist([entorno])])
+        && anytrue([for condicion in declaracion.condition : condicion.test == "StringEquals" && condicion.variable == "aws:RequestTag/Entorno" && condicion.values == tolist([entorno])])
+        if contains(declaracion.actions, "kms:TagResource") && declaracion.resources == toset(["*"])
       ]
     ]))
-    error_message = "Etiquetar sin recurso solo debe servir para una llave que nace, sin etiqueta de entorno; si no, una llave de otro entorno podría pasar a este."
+    error_message = "Etiquetar sin recurso solo debe valer para llaves sin etiqueta de entorno o ya del entorno, así una llave de otro entorno no puede pasar a este."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_proteccion[entorno].statement :
+        !anytrue([for condicion in declaracion.condition : condicion.variable == "aws:ResourceTag/Entorno"])
+        if contains(declaracion.actions, "kms:CreateKey")
+      ]
+    ]))
+    error_message = "Crear una llave no debe exigir nada sobre la etiqueta del recurso: KMS la evalúa con las mismas etiquetas que se le ponen al crearla, y con la condición Null el pipeline no puede crear ninguna."
   }
 
   assert {
