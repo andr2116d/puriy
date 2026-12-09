@@ -60,6 +60,7 @@ resource "aws_kms_alias" "this" {
 }
 
 # El nombre de un bucket es único en todo AWS; con la cuenta al final no choca con el de nadie.
+#trivy:ignore:AWS-0089 cada pedido a la web ya queda en los registros del WAF de CloudFront, la única entrada al bucket
 resource "aws_s3_bucket" "this" {
   #checkov:skip=CKV_AWS_18:cada pedido a la web ya queda en los registros del WAF de CloudFront, la única entrada al bucket
   #checkov:skip=CKV_AWS_144:la web se vuelve a construir y subir desde el repo; no hace falta una copia en otra región
