@@ -19,7 +19,7 @@ resource "aws_vpc_security_group_ingress_rule" "balanceador" {
   referenced_security_group_id = each.value
 
   tags = {
-    Name = "${local.nombre}-api-balanceador-${each.value}"
+    Name = "${local.nombre}-api-balanceador-${each.key}"
   }
 }
 
