@@ -285,8 +285,9 @@ func TestReprogramarYCancelar(t *testing.T) {
 	})
 
 	t.Run("una salida que no es un número", func(t *testing.T) {
-		if respuesta := pedir(t, &servicioFalso{}, http.MethodPost, "/api/admin/salidas/uno/cancelacion", "token-admin", ""); respuesta.Code != http.StatusBadRequest {
-			t.Errorf("POST cancelación = %d, quiere 400", respuesta.Code)
+		respuesta := pedir(t, &servicioFalso{}, http.MethodPost, "/api/admin/salidas/uno/cancelacion", "token-admin", "")
+		if respuesta.Code != http.StatusBadRequest || strings.TrimSpace(respuesta.Body.String()) != "El número de la salida o del bus no es válido." {
+			t.Errorf("POST cancelación = %d %q, quiere 400 con el aviso de que el número no es válido", respuesta.Code, respuesta.Body)
 		}
 	})
 }
