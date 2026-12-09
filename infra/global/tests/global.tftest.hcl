@@ -7,6 +7,19 @@ mock_provider "aws" {
   }
 
   # El simulador inventa texto al azar como JSON de las políticas; el provider exige un JSON válido.
+  # El grupo de logs revisa que su llave sea un ARN de verdad.
+  mock_resource "aws_kms_key" {
+    defaults = {
+      arn = "arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000000"
+    }
+  }
+
+  mock_resource "aws_cloudwatch_log_group" {
+    defaults = {
+      arn = "arn:aws:logs:us-east-1:123456789012:log-group:/aws/route53/puriy.andr2116d.online"
+    }
+  }
+
   mock_data "aws_iam_policy_document" {
     defaults = {
       json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
@@ -598,5 +611,73 @@ run "cada_despliegue_solo_toca_el_waf_de_su_entorno" {
   assert {
     condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_proteccion) == 3
     error_message = "Cada despliegue debe tener la escritura del WAF de su propio entorno."
+  }
+}
+
+run "la_zona_de_puriy_es_publica_y_cuelga_del_dominio" {
+  command = plan
+
+  assert {
+    condition     = aws_route53_zone.this.name == "puriy.andr2116d.online"
+    error_message = "La zona debe ser puriy.andr2116d.online, el subdominio que GoDaddy delega a Route 53."
+  }
+
+  assert {
+    condition     = length(aws_route53_zone.this.vpc) == 0
+    error_message = "La zona debe ser pública, porque la resuelve cualquiera en internet."
+  }
+
+  assert {
+    condition     = !aws_route53_zone.this.force_destroy
+    error_message = "Borrar la zona no debe llevarse sus registros sin aviso."
+  }
+}
+
+run "las_consultas_de_la_zona_quedan_registradas_y_cifradas" {
+  command = apply
+
+  assert {
+    condition     = aws_route53_query_log.this.zone_id == aws_route53_zone.this.zone_id && aws_route53_query_log.this.cloudwatch_log_group_arn == aws_cloudwatch_log_group.consultas_dns.arn
+    error_message = "La zona debe mandar sus consultas al grupo de logs de consultas."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_log_group.consultas_dns.region == "us-east-1" && aws_cloudwatch_log_group.consultas_dns.name == "/aws/route53/puriy.andr2116d.online"
+    error_message = "Route 53 solo registra consultas en un grupo de us-east-1, y el nombre debe empezar con /aws/route53/."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_log_group.consultas_dns.retention_in_days >= 365 && aws_cloudwatch_log_group.consultas_dns.kms_key_id == aws_kms_key.consultas_dns.arn
+    error_message = "Las consultas deben guardarse al menos un año y cifradas con su propia llave."
+  }
+
+  assert {
+    condition     = aws_kms_key.consultas_dns.region == "us-east-1" && aws_kms_key.consultas_dns.enable_key_rotation
+    error_message = "La llave de las consultas debe estar en us-east-1, junto a sus logs, y rotar sola."
+  }
+
+  assert {
+    condition = alltrue([
+      for declaracion in data.aws_iam_policy_document.escritura_consultas_dns.statement :
+      declaracion.actions == toset(["logs:CreateLogStream", "logs:PutLogEvents"]) &&
+      declaracion.resources == toset(["arn:aws:logs:us-east-1:123456789012:log-group:/aws/route53/puriy.andr2116d.online:*"]) &&
+      anytrue([for principal in declaracion.principals : principal.identifiers == toset(["route53.amazonaws.com"])]) &&
+      anytrue([for condicion in declaracion.condition : condicion.variable == "aws:SourceAccount" && condicion.values == tolist(["123456789012"])])
+    ])
+    error_message = "Solo Route 53 de esta cuenta debe poder escribir, y solo en el grupo de logs de esta zona."
+  }
+}
+
+run "la_zona_entrega_lo_que_necesitan_godaddy_y_los_entornos" {
+  command = apply
+
+  assert {
+    condition     = output.zona_name_servers == aws_route53_zone.this.name_servers
+    error_message = "La salida debe dar los servidores de nombres de la zona, que se copian como registros NS en GoDaddy."
+  }
+
+  assert {
+    condition     = output.zona_id == aws_route53_zone.this.zone_id
+    error_message = "La salida debe dar el ID de la zona, donde los entornos crean sus registros."
   }
 }
