@@ -461,7 +461,7 @@ run "ningun_rol_se_pasa_sin_decir_a_que_servicio" {
   assert {
     condition = alltrue(flatten([
       for entorno in ["dev", "qa", "prod"] : [
-        for declaracion in concat(data.aws_iam_policy_document.escritura_red_servicios[entorno].statement, data.aws_iam_policy_document.escritura_base_datos[entorno].statement, data.aws_iam_policy_document.escritura_api[entorno].statement) :
+        for declaracion in concat(data.aws_iam_policy_document.escritura_red_servicios[entorno].statement, data.aws_iam_policy_document.escritura_base_datos[entorno].statement, data.aws_iam_policy_document.escritura_api[entorno].statement, data.aws_iam_policy_document.escritura_funciones[entorno].statement) :
         anytrue([
           for condicion in declaracion.condition :
           condicion.variable == "iam:PassedToService" && length(condicion.values) == 1 && !strcontains(condicion.values[0], "*")
@@ -474,7 +474,7 @@ run "ningun_rol_se_pasa_sin_decir_a_que_servicio" {
   assert {
     condition = alltrue(flatten([
       for entorno in ["dev", "qa", "prod"] : [
-        for declaracion in concat(data.aws_iam_policy_document.escritura_red_servicios[entorno].statement, data.aws_iam_policy_document.escritura_base_datos[entorno].statement, data.aws_iam_policy_document.escritura_api[entorno].statement) :
+        for declaracion in concat(data.aws_iam_policy_document.escritura_red_servicios[entorno].statement, data.aws_iam_policy_document.escritura_base_datos[entorno].statement, data.aws_iam_policy_document.escritura_api[entorno].statement, data.aws_iam_policy_document.escritura_funciones[entorno].statement) :
         declaracion.actions == toset(["iam:PassRole"]) if contains(declaracion.actions, "iam:PassRole")
       ]
     ]))
@@ -964,5 +964,96 @@ run "los_zips_de_las_funciones_se_guardan_una_vez_para_los_tres_entornos" {
   assert {
     condition     = output.bucket_artefactos_id == aws_s3_bucket.artefactos.id
     error_message = "La salida debe dar el bucket de artefactos, donde el pipeline sube los zips."
+  }
+}
+
+run "el_plan_solo_lee_las_funciones" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_funciones.statement : [
+        for accion in declaracion.actions :
+        !strcontains(accion, "*") && length(regexall("^[a-z0-9-]+:(Describe|Get|List)", accion)) > 0
+      ]
+    ]))
+    error_message = "La lectura de las funciones solo debe tener acciones Describe, Get o List, sin comodines."
+  }
+
+  assert {
+    condition     = aws_iam_role_policy_attachment.plan_lectura_funciones.role == aws_iam_role.plan.name && length(aws_iam_role_policy_attachment.despliegue_lectura_funciones) == 3
+    error_message = "El plan y cada despliegue deben poder leer las funciones."
+  }
+}
+
+run "cada_despliegue_solo_toca_las_funciones_de_su_entorno" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_funciones[entorno].statement : [
+          for accion in declaracion.actions : !strcontains(accion, "*")
+        ]
+      ]
+    ]))
+    error_message = "La escritura de las funciones no debe usar comodines en las acciones."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_funciones[entorno].statement : [
+          for recurso in declaracion.resources : strcontains(recurso, ":puriy-project-${entorno}-")
+        ] if anytrue([for accion in declaracion.actions : startswith(accion, "lambda:") || startswith(accion, "sqs:")])
+      ]
+    ]))
+    error_message = "Las funciones y sus colas solo deben tocarse con el nombre del propio entorno."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : alltrue([
+        for declaracion in data.aws_iam_policy_document.escritura_funciones[entorno].statement :
+        anytrue([for condicion in declaracion.condition : condicion.variable == "lambda:Principal" && condicion.values == tolist(["s3.amazonaws.com"])])
+        if contains(declaracion.actions, "lambda:AddPermission")
+      ])
+    ])
+    error_message = "El pipeline solo debe dejar que S3 dispare una función, nunca otro servicio ni otra cuenta."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : alltrue([
+        for declaracion in data.aws_iam_policy_document.escritura_funciones[entorno].statement :
+        anytrue([for condicion in declaracion.condition : condicion.variable == "aws:ResourceTag/Entorno" && condicion.values == tolist([entorno])])
+        if contains(declaracion.actions, "kms:CreateGrant")
+      ])
+    ])
+    error_message = "Cada despliegue solo debe dar permisos sobre las llaves de su propio entorno."
+  }
+
+  assert {
+    condition = (
+      anytrue([for declaracion in data.aws_iam_policy_document.escritura_funciones["dev"].statement : contains(declaracion.actions, "s3:PutObject")])
+      && alltrue([for entorno in ["qa", "prod"] : alltrue([for declaracion in data.aws_iam_policy_document.escritura_funciones[entorno].statement : !contains(declaracion.actions, "s3:PutObject")])])
+    )
+    error_message = "Solo dev debe subir zips: qa y prod despliegan los mismos que ya pasaron por dev."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_funciones[entorno].statement : [
+          for recurso in declaracion.resources : recurso == aws_s3_bucket.artefactos.arn || startswith(recurso, "${aws_s3_bucket.artefactos.arn}/funciones/")
+        ] if anytrue([for accion in declaracion.actions : startswith(accion, "s3:")])
+      ]
+    ]))
+    error_message = "Los despliegues solo deben tocar la carpeta funciones/ del bucket de artefactos."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_funciones) == 3
+    error_message = "Cada despliegue debe tener la escritura de las funciones de su propio entorno."
   }
 }
