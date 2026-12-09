@@ -57,6 +57,7 @@ describe('crearRuteador', () => {
   })
 
   it('deja buscar viajes sin sesión', async () => {
+    expect((await navegar('/', null)).name).toBe('inicio')
     expect((await navegar('/viajes?origen=Lima&destino=Trujillo&fecha=2026-12-11', null)).name).toBe('viajes')
   })
 

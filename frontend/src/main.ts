@@ -8,6 +8,9 @@ import { crearAlmacenNavegador } from './acceso/infraestructura/almacenNavegador
 import { crearApiAcceso } from './acceso/infraestructura/apiAcceso'
 import { crearProveedorCognito } from './acceso/infraestructura/proveedorCognito'
 import { llaveAcceso } from './acceso/presentacion/llaveAcceso'
+import { crearBusqueda } from './busqueda/aplicacion/busqueda'
+import { crearApiBusqueda } from './busqueda/infraestructura/apiBusqueda'
+import { llaveBusqueda } from './busqueda/presentacion/llaveBusqueda'
 import { crearProgramacion } from './programacion/aplicacion/programacion'
 import { crearApiProgramacion } from './programacion/infraestructura/apiProgramacion'
 import { llaveProgramacion } from './programacion/presentacion/llaveProgramacion'
@@ -29,10 +32,12 @@ const acceso = crearAcceso({
 })
 
 const programacion = crearProgramacion({ api: crearApiProgramacion(), sesiones: acceso })
+const busqueda = crearBusqueda({ api: crearApiBusqueda(), ahora: () => new Date() })
 
 createApp(App)
   .provide(llaveAcceso, acceso)
   .provide(llaveProgramacion, programacion)
+  .provide(llaveBusqueda, busqueda)
   .use(createPinia())
   .use(crearRuteador({ acceso }))
   .mount('#app')
