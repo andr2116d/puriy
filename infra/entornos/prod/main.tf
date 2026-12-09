@@ -32,6 +32,7 @@ module "base_datos" {
   entorno                       = local.entorno
   vpc_id                        = module.red.vpc_id
   subred_ids                    = module.red.subred_datos_ids
+  grupos_permitidos_ids         = [module.api.grupo_seguridad_tareas_id]
   clase_instancia               = "db.t4g.small"
   almacenamiento_gb             = 20
   retencion_respaldos_dias      = 35
@@ -75,6 +76,16 @@ module "api" {
   retencion_logs_dias           = 365
   proteccion_borrado_habilitada = true
   salida_internet_habilitada    = true
+
+  base_datos = {
+    host                      = module.base_datos.db_instance_address
+    puerto                    = module.base_datos.db_instance_port
+    nombre                    = module.base_datos.db_name
+    resource_id               = module.base_datos.db_instance_resource_id
+    grupo_seguridad_id        = module.base_datos.grupo_seguridad_id
+    secreto_administrador_arn = module.base_datos.secreto_administrador_arn
+    llave_arn                 = module.base_datos.llave_arn
+  }
 
   variables_entorno = {
     COGNITO_EMISOR_PASAJEROS  = module.identidad.emisores["pasajeros"]
