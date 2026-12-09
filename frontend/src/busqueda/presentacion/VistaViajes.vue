@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import EncabezadoSitio from '../../acceso/presentacion/EncabezadoSitio.vue'
 import MensajeError from '../../acceso/presentacion/MensajeError.vue'
-import type { PedidoBusqueda } from '../dominio/busqueda'
+import { sumarDias, type PedidoBusqueda } from '../dominio/busqueda'
 import BuscadorViajes from './BuscadorViajes.vue'
 import ResultadosViajes from './ResultadosViajes.vue'
 import ResultadosViajesCargando from './ResultadosViajesCargando.vue'
@@ -43,6 +43,14 @@ const tramos = computed(() => {
 
 function nuevaBusqueda(nuevo: PedidoBusqueda) {
   return ruteador.push({ name: 'viajes', query: consultaDePedido(nuevo) })
+}
+
+function diaSiguiente(clave: string) {
+  const actual = pedido.value
+  if (clave === 'vuelta' && actual.regreso !== undefined) {
+    return nuevaBusqueda({ ...actual, regreso: sumarDias(actual.regreso, 1) })
+  }
+  return nuevaBusqueda({ ...actual, fecha: sumarDias(actual.fecha, 1) })
 }
 </script>
 
@@ -133,8 +141,25 @@ function nuevaBusqueda(nuevo: PedidoBusqueda) {
               No hay viajes de {{ tramo.origen }} a {{ tramo.destino }} para esta fecha.
             </p>
             <p class="mt-2 text-sm text-noche/65">
-              Prueba con otro día: las salidas de hoy dejan de venderse 30 minutos antes de partir.
+              Las salidas de hoy dejan de venderse 30 minutos antes de partir.
             </p>
+            <button
+              type="button"
+              data-test="dia-siguiente"
+              class="mt-5 inline-flex min-h-11 items-center gap-2 rounded-lg bg-noche px-5 font-medium text-arena transition hover:bg-ruta active:scale-[0.98]"
+              @click="diaSiguiente(tramo.clave)"
+            >
+              Ver el día siguiente
+              <svg
+                viewBox="0 0 24 24"
+                class="size-4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                aria-hidden="true"
+              ><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+            </button>
           </div>
         </section>
       </div>

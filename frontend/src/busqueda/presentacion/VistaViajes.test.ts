@@ -85,6 +85,15 @@ describe('VistaViajes', () => {
     expect(app.text()).toContain('No hay viajes de Trujillo a Chiclayo para esta fecha.')
   })
 
+  it('sin viajes deja buscar el día siguiente', async () => {
+    const busqueda = busquedaCon({ buscar: vi.fn<Busqueda['buscar']>(async () => ({ ida: [] })) })
+    const { app, ruteador } = await montar('/viajes?origen=Trujillo&destino=Chiclayo&fecha=2026-12-11', busqueda)
+
+    await app.get('[data-test="dia-siguiente"]').trigger('click')
+
+    await vi.waitFor(() => expect(ruteador.currentRoute.value.query.fecha).toBe('2026-12-12'))
+  })
+
   it('muestra el mensaje con que la API rechazó la búsqueda', async () => {
     const busqueda = busquedaCon({
       buscar: vi.fn<Busqueda['buscar']>(async () => {
