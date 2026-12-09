@@ -94,11 +94,11 @@ func ciudadesDelCatalogo() []string {
 	return ciudades
 }
 
-// busDelCatalogo alterna un bus de un piso con 36 semicamas y uno de dos pisos con 12 camas de
-// 160° abajo y 40 de 140° arriba.
+// busDelCatalogo da a cada ruta de ida un bus de dos pisos, con 12 camas de 160° abajo y 40 de 140°
+// arriba, y a cada vuelta uno de un piso con 36 semicamas.
 func busDelCatalogo(i int) dominio.Bus {
 	placa := fmt.Sprintf("PRY-%03d", i+1)
-	if i%2 == 0 {
+	if i%2 == 1 {
 		return dominio.Bus{
 			Placa:       placa,
 			Comodidades: []string{"wifi", "baño", "cargador USB"},
