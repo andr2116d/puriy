@@ -19,7 +19,7 @@ module "red" {
   entorno            = local.entorno
   cidr               = "10.20.0.0/16"
   zonas              = ["${var.region}a", "${var.region}b"]
-  nat_habilitado     = false
+  nat_habilitado     = true
   dominios_externos  = ["api.culqi.com"]
   servicios_privados = ["ecr.api", "ecr.dkr", "logs"]
   endpoints_por_zona = false
@@ -74,6 +74,7 @@ module "api" {
   spot_habilitado               = true
   retencion_logs_dias           = 30
   proteccion_borrado_habilitada = false
+  salida_internet_habilitada    = true
 
   variables_entorno = {
     COGNITO_EMISOR_PASAJEROS  = module.identidad.emisores["pasajeros"]
