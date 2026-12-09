@@ -8,8 +8,19 @@ import (
 
 	"github.com/andr2116d/puriy/backend/internal/acceso/aplicacion"
 	"github.com/andr2116d/puriy/backend/internal/acceso/dominio"
+	busquedadominio "github.com/andr2116d/puriy/backend/internal/busqueda/dominio"
 	programacionhttp "github.com/andr2116d/puriy/backend/internal/programacion/httpapi"
 )
+
+type buscadorVacio struct{}
+
+func (buscadorVacio) Buscar(context.Context, string, string, string) ([]busquedadominio.Viaje, error) {
+	return nil, nil
+}
+
+func (buscadorVacio) Ciudades(context.Context) ([]string, error) {
+	return nil, nil
+}
 
 type verificadorQueRechaza struct{}
 
@@ -30,13 +41,15 @@ func TestRuteador(t *testing.T) {
 		{nombre: "salud sin el prefijo api", metodo: http.MethodGet, ruta: "/salud", quiere: http.StatusNotFound},
 		{nombre: "sesión sin token", metodo: http.MethodGet, ruta: "/api/sesion", quiere: http.StatusUnauthorized},
 		{nombre: "administración de salidas sin token", metodo: http.MethodGet, ruta: "/api/admin/salidas", quiere: http.StatusUnauthorized},
+		{nombre: "búsqueda de viajes sin token", metodo: http.MethodGet, ruta: "/api/viajes?origen=Lima&destino=Trujillo&fecha=2026-12-11", quiere: http.StatusOK},
+		{nombre: "ciudades sin token", metodo: http.MethodGet, ruta: "/api/ciudades", quiere: http.StatusOK},
 	}
 	autorizacion := aplicacion.NuevaAutorizacion(verificadorQueRechaza{})
 	for _, p := range pruebas {
 		t.Run(p.nombre, func(t *testing.T) {
 			respuesta := httptest.NewRecorder()
 
-			nuevoRuteador(autorizacion, programacionhttp.Servicios{}).ServeHTTP(respuesta, httptest.NewRequest(p.metodo, p.ruta, nil))
+			nuevoRuteador(autorizacion, programacionhttp.Servicios{}, buscadorVacio{}).ServeHTTP(respuesta, httptest.NewRequest(p.metodo, p.ruta, nil))
 
 			if respuesta.Code != p.quiere {
 				t.Errorf("%s %s = %d, quiere %d", p.metodo, p.ruta, respuesta.Code, p.quiere)
