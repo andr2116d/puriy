@@ -34,8 +34,13 @@ variable "zona_id" {
 
 variable "web_acl_arn" {
   type        = string
-  description = "WAF de CloudFront por el que pasa todo pedido a la web y a la API."
+  description = "WAF de CloudFront por el que pasa todo pedido a la web y a la API. Es obligatorio: la distribución no se crea sin él."
   nullable    = false
+
+  validation {
+    condition     = can(regex("^arn:aws:wafv2:us-east-1:[0-9]{12}:global/webacl/", var.web_acl_arn))
+    error_message = "El WAF debe ser de alcance CLOUDFRONT, en us-east-1; uno regional no se puede asociar a la distribución."
+  }
 }
 
 variable "vpc_id" {
