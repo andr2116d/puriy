@@ -1,0 +1,209 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+
+import { filtrarViajes, ordenarViajes, tiposDeAsiento, type Franja, type Orden, type Viaje } from '../dominio/viaje'
+import ResultadosViajesTarjeta from './ResultadosViajesTarjeta.vue'
+
+const { viajes } = defineProps<{ viajes: Viaje[] }>()
+
+const orden = ref<Orden>('hora')
+const tipoAsiento = ref('')
+const franja = ref<Franja | ''>('')
+
+const tipos = computed(() => tiposDeAsiento(viajes))
+const mostrados = computed(() =>
+  ordenarViajes(
+    filtrarViajes(viajes, { tipoAsiento: tipoAsiento.value || undefined, franja: franja.value || undefined }),
+    orden.value,
+  ),
+)
+const hayFiltros = computed(() => tipoAsiento.value !== '' || franja.value !== '')
+const cantidad = computed(() => (mostrados.value.length === 1 ? '1 viaje' : `${mostrados.value.length} viajes`))
+
+const franjas: { valor: Franja | ''; texto: string }[] = [
+  { valor: '', texto: 'A cualquier hora' },
+  { valor: 'dia', texto: 'De día' },
+  { valor: 'noche', texto: 'De noche, desde las 18:00' },
+]
+
+function quitarFiltros() {
+  tipoAsiento.value = ''
+  franja.value = ''
+}
+</script>
+
+<template>
+  <div class="grid gap-6 lg:grid-cols-[14rem_1fr] lg:gap-10">
+    <aside
+      aria-label="Filtros"
+      class="flex gap-x-8 gap-y-2 overflow-x-auto border-b border-noche/10 pb-4 lg:flex-col lg:overflow-visible lg:border-0 lg:pb-0"
+    >
+      <fieldset
+        v-if="tipos.length > 1"
+        class="shrink-0"
+      >
+        <legend class="mb-2 text-sm font-medium">
+          Tipo de servicio
+        </legend>
+        <div class="flex gap-2 lg:flex-col lg:gap-0">
+          <label class="opcion">
+            <input
+              v-model="tipoAsiento"
+              type="radio"
+              value=""
+            > Todos
+          </label>
+          <label
+            v-for="tipo in tipos"
+            :key="tipo"
+            class="opcion"
+          >
+            <input
+              v-model="tipoAsiento"
+              type="radio"
+              :value="tipo"
+            > {{ tipo }}
+          </label>
+        </div>
+      </fieldset>
+      <fieldset class="shrink-0">
+        <legend class="mb-2 text-sm font-medium">
+          Hora de salida
+        </legend>
+        <div class="flex gap-2 lg:flex-col lg:gap-0">
+          <label
+            v-for="opcion in franjas"
+            :key="opcion.valor"
+            class="opcion"
+          >
+            <input
+              v-model="franja"
+              type="radio"
+              :value="opcion.valor"
+            > {{ opcion.texto }}
+          </label>
+        </div>
+      </fieldset>
+    </aside>
+
+    <section aria-labelledby="titulo-resultados">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <p
+          id="titulo-resultados"
+          class="text-sm text-noche/70"
+          role="status"
+        >
+          <strong class="font-semibold text-noche">{{ cantidad }}</strong> para esta fecha
+        </p>
+        <label class="flex items-center gap-2 text-sm text-noche/70">
+          Ordenar por
+          <select
+            v-model="orden"
+            data-test="orden"
+            class="min-h-11 rounded-lg border border-noche/15 bg-white px-3 font-medium text-noche"
+          >
+            <option value="hora">Hora de salida</option>
+            <option value="precio">Precio más bajo</option>
+            <option value="duracion">Menor duración</option>
+          </select>
+        </label>
+      </div>
+
+      <TransitionGroup
+        tag="ol"
+        name="viaje"
+        class="relative grid gap-4"
+      >
+        <li
+          v-for="(viaje, indice) in mostrados"
+          :key="viaje.salidaId"
+          :data-salida="viaje.salidaId"
+          class="entrada"
+          :style="{ '--sibling-index': indice + 1 }"
+        >
+          <ResultadosViajesTarjeta :viaje="viaje" />
+        </li>
+      </TransitionGroup>
+
+      <div
+        v-if="mostrados.length === 0 && hayFiltros"
+        class="rounded-2xl border border-dashed border-noche/20 px-6 py-12 text-center"
+      >
+        <p class="text-lg font-medium">
+          Ningún viaje cumple esos filtros.
+        </p>
+        <button
+          type="button"
+          data-test="quitar-filtros"
+          class="mt-4 min-h-11 font-medium text-quemado underline underline-offset-4"
+          @click="quitarFiltros"
+        >
+          Quitar filtros
+        </button>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.opcion {
+  display: flex;
+  min-height: 2.75rem;
+  flex-shrink: 0;
+  cursor: pointer;
+  align-items: center;
+  gap: 0.625rem;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  color: color-mix(in oklab, var(--color-noche) 75%, transparent);
+}
+
+.opcion input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--color-noche);
+}
+
+.entrada {
+  animation: subir 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(min(var(--sibling-index), 8) * 50ms);
+}
+
+@supports (animation-delay: calc(sibling-index() * 0.1s)) {
+  .entrada {
+    animation-delay: calc(min(sibling-index(), 8) * 50ms);
+  }
+}
+
+@keyframes subir {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.viaje-move {
+  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.viaje-leave-active {
+  position: absolute;
+  inset-inline: 0;
+  transition: opacity 0.2s;
+}
+
+.viaje-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entrada {
+    animation: none;
+  }
+
+  .viaje-move,
+  .viaje-leave-active {
+    transition: none;
+  }
+}
+</style>
