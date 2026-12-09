@@ -63,20 +63,32 @@ func rutaDelNorte(t *testing.T) norte {
 			INSERT INTO paradas (ruta_id, orden, terminal_id, minutos_desde_anterior)
 			SELECT $1, $2, id, $3 FROM terminales WHERE nombre = $4`, ruta, i+1, p.minutos, "Terminal "+p.ciudad)
 	}
-	bus := idDe(t, pool, "INSERT INTO buses (placa) VALUES ('PRY-001') RETURNING id")
-	ejecutar(t, pool, "INSERT INTO pisos (bus_id, numero, tipo_asiento) VALUES ($1, 1, 'Cama 160°'), ($1, 2, 'Cama 140°')", bus)
-	ejecutar(t, pool, `
+	n := norte{pool: pool, ruta: ruta, norte: limaNorte}
+	n.bus = n.nuevoBus(t, "PRY-001")
+	return n
+}
+
+func (n norte) nuevoBus(t *testing.T, placa string) int64 {
+	t.Helper()
+	bus := idDe(t, n.pool, "INSERT INTO buses (placa) VALUES ($1) RETURNING id", placa)
+	ejecutar(t, n.pool, "INSERT INTO pisos (bus_id, numero, tipo_asiento) VALUES ($1, 1, 'Cama 160°'), ($1, 2, 'Cama 140°')", bus)
+	ejecutar(t, n.pool, `
 		INSERT INTO asientos (bus_id, numero, piso, fila, columna)
 		SELECT $1, n, CASE WHEN n <= 12 THEN 1 ELSE 2 END, (n - 1) % 12 / 3 + 1, (n - 1) % 3 + 1
 		FROM generate_series(1, 16) n`, bus)
-	return norte{pool: pool, ruta: ruta, bus: bus, norte: limaNorte}
+	return bus
 }
 
 // salida programa la ruta con la tarifa de toda la ruta y la del tramo Trujillo - Chiclayo.
 func (n norte) salida(t *testing.T, saleEn time.Time) int64 {
 	t.Helper()
+	return n.salidaEnBus(t, n.bus, saleEn)
+}
+
+func (n norte) salidaEnBus(t *testing.T, bus int64, saleEn time.Time) int64 {
+	t.Helper()
 	id := idDe(t, n.pool, "INSERT INTO salidas (ruta_id, bus_id, sale_en, llega_en) VALUES ($1, $2, $3, $4) RETURNING id",
-		n.ruta, n.bus, saleEn, saleEn.Add(1290*time.Minute))
+		n.ruta, bus, saleEn, saleEn.Add(1290*time.Minute))
 	ejecutar(t, n.pool, `
 		INSERT INTO tarifas (salida_id, origen, destino, tipo_asiento, precio_centimos) VALUES
 			($1, 1, 5, 'Cama 160°', 23200), ($1, 1, 5, 'Cama 140°', 18100),
@@ -106,5 +118,118 @@ func TestViajesPorTramoIntermedio(t *testing.T) {
 	}}
 	if diff := cmp.Diff(quiere, viajes, cmp.Comparer(time.Time.Equal)); diff != "" {
 		t.Errorf("Viajes(Trujillo, Chiclayo) (-quiere +obtenido):\n%s", diff)
+	}
+}
+
+func salidasDe(t *testing.T, repositorio *postgres.Repositorio, origen, destino, dia string) []int64 {
+	t.Helper()
+	desde := enLima(t, dia+" 00:00")
+	viajes, err := repositorio.Viajes(t.Context(), origen, destino, desde, desde.AddDate(0, 0, 1))
+	if err != nil {
+		t.Fatalf("Viajes(%s, %s, %s) = %v", origen, destino, dia, err)
+	}
+	var ids []int64
+	for _, v := range viajes {
+		ids = append(ids, v.SalidaID)
+	}
+	return ids
+}
+
+func TestViajesQueNoSeOfrecen(t *testing.T) {
+	ruta := rutaDelNorte(t)
+	repositorio := postgres.NuevoRepositorio(ruta.pool)
+	salida := ruta.salida(t, enLima(t, "2026-12-10 20:00"))
+
+	t.Run("en sentido contrario", func(t *testing.T) {
+		if ids := salidasDe(t, repositorio, "Chiclayo", "Trujillo", "2026-12-11"); len(ids) != 0 {
+			t.Errorf("Viajes(Chiclayo, Trujillo) = %v, quiere ninguno", ids)
+		}
+	})
+
+	t.Run("el día en que la ruta sale de Lima y no pasa por Trujillo", func(t *testing.T) {
+		if ids := salidasDe(t, repositorio, "Trujillo", "Chiclayo", "2026-12-10"); len(ids) != 0 {
+			t.Errorf("Viajes(Trujillo, Chiclayo, 10 de diciembre) = %v, quiere ninguno", ids)
+		}
+	})
+
+	t.Run("un tramo sin tarifa", func(t *testing.T) {
+		if ids := salidasDe(t, repositorio, "Trujillo", "Piura", "2026-12-11"); len(ids) != 0 {
+			t.Errorf("Viajes(Trujillo, Piura) = %v, quiere ninguno", ids)
+		}
+	})
+
+	t.Run("una salida cancelada", func(t *testing.T) {
+		ejecutar(t, ruta.pool, "UPDATE salidas SET cancelada = true WHERE id = $1", salida)
+
+		if ids := salidasDe(t, repositorio, "Trujillo", "Chiclayo", "2026-12-11"); len(ids) != 0 {
+			t.Errorf("Viajes() con la salida cancelada = %v, quiere ninguno", ids)
+		}
+	})
+}
+
+func TestViajesDeVariasSalidas(t *testing.T) {
+	ruta := rutaDelNorte(t)
+	repositorio := postgres.NuevoRepositorio(ruta.pool)
+	segunda := ruta.salida(t, enLima(t, "2026-12-12 20:00"))
+	primera := ruta.salida(t, enLima(t, "2026-12-11 20:00"))
+
+	t.Run("cada día trae solo las salidas que pasan ese día por el origen", func(t *testing.T) {
+		if diff := cmp.Diff([]int64{primera}, salidasDe(t, repositorio, "Lima", "Tumbes", "2026-12-11")); diff != "" {
+			t.Errorf("Viajes(Lima, Tumbes, 11 de diciembre) (-quiere +obtenido):\n%s", diff)
+		}
+		if diff := cmp.Diff([]int64{segunda}, salidasDe(t, repositorio, "Lima", "Tumbes", "2026-12-12")); diff != "" {
+			t.Errorf("Viajes(Lima, Tumbes, 12 de diciembre) (-quiere +obtenido):\n%s", diff)
+		}
+	})
+
+	t.Run("ordenadas por la hora en el origen", func(t *testing.T) {
+		tercera := ruta.salidaEnBus(t, ruta.nuevoBus(t, "PRY-002"), enLima(t, "2026-12-11 08:00"))
+
+		if diff := cmp.Diff([]int64{tercera, primera}, salidasDe(t, repositorio, "Lima", "Tumbes", "2026-12-11")); diff != "" {
+			t.Errorf("Viajes(Lima, Tumbes) (-quiere +obtenido):\n%s", diff)
+		}
+	})
+}
+
+func TestViajesAsientosLibres(t *testing.T) {
+	ruta := rutaDelNorte(t)
+	repositorio := postgres.NuevoRepositorio(ruta.pool)
+	salida := ruta.salida(t, enLima(t, "2026-12-10 20:00"))
+	vender := func(asiento, origen, destino int) {
+		ejecutar(t, ruta.pool, "INSERT INTO asientos_vendidos (salida_id, asiento, origen, destino) VALUES ($1, $2, $3, $4)",
+			salida, asiento, origen, destino)
+	}
+	vender(1, 1, 2) // Lima - Trujillo: termina donde empieza el tramo.
+	vender(2, 3, 5) // Chiclayo - Tumbes: empieza donde termina el tramo.
+	vender(3, 1, 5) // toda la ruta.
+	vender(4, 2, 3) // el mismo tramo.
+	vender(5, 1, 3) // Lima - Chiclayo: se cruza.
+	vender(5, 4, 5) // el mismo asiento, vendido otra vez más adelante.
+
+	desde := enLima(t, "2026-12-11 00:00")
+	viajes, err := repositorio.Viajes(t.Context(), "Trujillo", "Chiclayo", desde, desde.AddDate(0, 0, 1))
+	if err != nil || len(viajes) != 1 {
+		t.Fatalf("Viajes() = %v, %v; quiere un viaje", viajes, err)
+	}
+
+	if libres := viajes[0].AsientosLibres; libres != 13 {
+		t.Errorf("AsientosLibres = %d, quiere 13: solo los asientos 3, 4 y 5 se cruzan con el tramo", libres)
+	}
+}
+
+func TestViajesConOtraTerminal(t *testing.T) {
+	ruta := rutaDelNorte(t)
+	repositorio := postgres.NuevoRepositorio(ruta.pool)
+	salida := ruta.salida(t, enLima(t, "2026-12-11 20:00"))
+	ejecutar(t, ruta.pool, "INSERT INTO terminales_de_salida (salida_id, orden, terminal_id) VALUES ($1, 1, $2)", salida, ruta.norte)
+
+	desde := enLima(t, "2026-12-11 00:00")
+	viajes, err := repositorio.Viajes(t.Context(), "Lima", "Tumbes", desde, desde.AddDate(0, 0, 1))
+	if err != nil || len(viajes) != 1 {
+		t.Fatalf("Viajes() = %v, %v; quiere un viaje", viajes, err)
+	}
+
+	if terminal := viajes[0].Sube.Terminal; terminal != "Terminal Lima Norte" {
+		t.Errorf("Sube.Terminal = %q, quiere la terminal que usa la salida, Terminal Lima Norte", terminal)
 	}
 }
