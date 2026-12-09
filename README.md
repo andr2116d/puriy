@@ -87,6 +87,31 @@ module "ventas" {
 - Lo que falla cinco veces queda 14 días en la cola de errores de su consumidor.
 - Quien publica necesita `sns:Publish` sobre el tema y `kms:GenerateDataKey` y `kms:Decrypt` sobre su llave (`llave_arn`). La Lambda que consume lee su cola con su propio rol.
 
+## Qué puede crear cada historia
+
+El pipeline de cada entorno ya tiene permiso para crear lo que piden las historias, así que un módulo nuevo se despliega sin tocar `infra/global`, siempre que siga estas reglas:
+
+- **Nombre con el prefijo del entorno**: `puriy-project-<entorno>-<algo>`, como `puriy-project-dev-fotos-<cuenta>` para un bucket o `puriy-project-dev-culqi` para un secreto. El rol de dev no puede tocar nada que empiece con `puriy-project-prod-`.
+- **Etiqueta `Entorno`**: la ponen solas las `default_tags` del provider. Lo que AWS nombra con un ID propio (llaves de KMS, API de AppSync) solo se puede crear y cambiar con esa etiqueta.
+- **Roles propios**: cada rol se llama con el prefijo del entorno y solo se pasa al servicio que lo usa.
+
+| Servicio | Para qué | Límite |
+|---|---|---|
+| S3 | buckets de fotos, documentos y reclamaciones, con CORS, avisos a Lambda y bloqueo de objetos | por nombre |
+| Secrets Manager | la llave de Culqi, la del proveedor de comprobantes y la de la caché | por nombre; el pipeline nunca lee el valor |
+| KMS | llaves propias, como la de los datos personales | por etiqueta |
+| ElastiCache | la caché de Valkey, sus grupos y sus usuarios | por nombre |
+| AppSync Events | el tiempo real de los asientos | por etiqueta |
+| CloudWatch | alarmas y tableros | por nombre |
+| X-Ray | grupos y reglas de muestreo; el nombre de una regla no pasa de 32 caracteres | por nombre |
+| EventBridge Scheduler | grupos de horarios y sus horarios | por nombre del grupo |
+| Application Auto Scaling | el autoescalado del servicio de la API | solo servicios de ECS |
+| Lambda, SQS y SNS | con los módulos `funcion` y `mensajeria` | por nombre |
+
+El valor de un secreto no pasa por Terraform: lo pone una persona en la consola o con `aws secretsmanager put-secret-value`, o se escribe con un argumento de solo escritura (`secret_string_wo`). Así no queda en el estado ni en el plan.
+
+Si una historia necesita un servicio que no está en la tabla, su permiso se agrega en `infra/global`, que se aplica a mano antes de mergear el PR.
+
 ## Iniciar sesión en local
 
 Cognito de LocalStack arranca sin cuentas, así que para entrar en `http://localhost:5173/iniciar-sesion` primero se crea una. Con la contraseña marcada como permanente, Cognito no pide cambiarla al entrar:

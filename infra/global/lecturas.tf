@@ -21,12 +21,18 @@ locals {
       ]
     }
     servicios = {
-      contenido = "los buckets y los secretos"
+      contenido = "los buckets, los secretos y los servicios que suman las historias"
       documentos = [
         data.aws_iam_policy_document.lectura_almacenamiento.json,
+        data.aws_iam_policy_document.lectura_cache.json,
+        data.aws_iam_policy_document.lectura_tiempo_real.json,
+        data.aws_iam_policy_document.lectura_operacion.json,
       ]
     }
   }
+
+  # Cambiar la descripción de una política obliga a recrearla; por eso cada grupo dice qué junta en
+  # términos que no cambian al sumar una lectura.
 
   # Una política administrada no puede pasar de 6144 caracteres sin contar los espacios.
   maximo_caracteres_politica = 6144
