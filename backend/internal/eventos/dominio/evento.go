@@ -63,3 +63,9 @@ func (e Evento) Grupo() string { return e.grupo }
 
 // Datos devuelve una copia del JSON del evento.
 func (e Evento) Datos() []byte { return append([]byte(nil), e.datos...) }
+
+// Guardado es un evento que ya está en la base, con el ID que lo deduplica al publicarlo.
+type Guardado struct {
+	ID     string
+	Evento Evento
+}
