@@ -175,6 +175,15 @@ run "el_respaldo_tiene_su_propio_rol_que_solo_asume_aws_backup" {
     error_message = "El rol del respaldo de dev solo debe copiar bases y usar llaves con la etiqueta de dev."
   }
 
+  # AWS Backup busca las instantáneas de la base pidiéndolas por la base misma.
+  assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.permisos.statement :
+      contains(declaracion.actions, "rds:DescribeDBSnapshots") && contains(declaracion.resources, "arn:aws:rds:sa-east-1:123456789012:db:*")
+    ])
+    error_message = "El rol debe poder listar las instantáneas de la base del entorno."
+  }
+
   assert {
     condition = anytrue([
       for declaracion in data.aws_iam_policy_document.permisos.statement :

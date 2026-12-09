@@ -29,7 +29,7 @@ data "aws_iam_policy_document" "confianza" {
 data "aws_iam_policy_document" "permisos" {
   statement {
     sid       = "LeerYCopiarLaBaseDelEntorno"
-    actions   = ["rds:AddTagsToResource", "rds:CreateDBSnapshot", "rds:DescribeDBInstances", "rds:ListTagsForResource"]
+    actions   = ["rds:AddTagsToResource", "rds:CreateDBSnapshot", "rds:DescribeDBInstances", "rds:DescribeDBSnapshots", "rds:ListTagsForResource"]
     resources = [local.bases]
 
     condition {
