@@ -102,6 +102,28 @@ services:
       infra-local:
         condition: service_completed_successfully
 
+  trabajador:
+    # La misma imagen de la API corre el trabajador del núcleo, que publica en SNS los eventos
+    # guardados. Los temas de cada clase de evento van en TEMAS_EVENTOS a medida que se crean.
+    build: ./backend
+    entrypoint: ["/trabajador"]
+    environment:
+      BASE_DATOS_HOST: postgres
+      BASE_DATOS_NOMBRE: puriy
+      BASE_DATOS_USUARIO: puriy_api
+      BASE_DATOS_CONTRASENA: puriy_api
+      BASE_DATOS_TLS: "false"
+      TEMAS_EVENTOS: "{}"
+      AWS_ENDPOINT_URL: http://localstack:4566
+      AWS_REGION: sa-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    depends_on:
+      migraciones:
+        condition: service_completed_successfully
+      infra-local:
+        condition: service_completed_successfully
+
 volumes:
   datos-postgres:
   cache-terraform:
