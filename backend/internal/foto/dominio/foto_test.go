@@ -125,3 +125,35 @@ func TestRevisarMedidas(t *testing.T) {
 		})
 	}
 }
+
+func TestClaveOriginal(t *testing.T) {
+	pruebas := []struct {
+		nombre string
+		tipo   string
+		quiere string
+		error  error
+	}{
+		{nombre: "JPEG", tipo: "image/jpeg", quiere: "originales/buses/7/frente.jpg"},
+		{nombre: "PNG", tipo: "image/png", quiere: "originales/buses/7/frente.png"},
+		{nombre: "otro formato", tipo: "image/gif", error: dominio.ErrFormatoNoSoportado},
+		{nombre: "sin tipo", tipo: "", error: dominio.ErrFormatoNoSoportado},
+	}
+	for _, p := range pruebas {
+		t.Run(p.nombre, func(t *testing.T) {
+			clave, err := dominio.ClaveOriginal("buses/7", "frente", p.tipo)
+			if !errors.Is(err, p.error) || clave != p.quiere {
+				t.Errorf("ClaveOriginal(buses/7, frente, %q) = (%q, %v), quiere (%q, %v)", p.tipo, clave, err, p.quiere, p.error)
+			}
+		})
+	}
+
+	t.Run("su tamaño publicado sale de la misma clave", func(t *testing.T) {
+		clave, err := dominio.ClaveOriginal("buses/7", "frente", "image/png")
+		if err != nil {
+			t.Fatalf("ClaveOriginal() = %v, quiere nil", err)
+		}
+		if tamanio, err := dominio.ClaveDeTamanio(clave, 400); err != nil || tamanio != "fotos/400/buses/7/frente.jpg" {
+			t.Errorf("ClaveDeTamanio(%q, 400) = (%q, %v), quiere (fotos/400/buses/7/frente.jpg, nil)", clave, tamanio, err)
+		}
+	})
+}

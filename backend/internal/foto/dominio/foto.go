@@ -38,6 +38,17 @@ func ClaveDeTamanio(original string, ancho int) (string, error) {
 	return fmt.Sprintf("%s%d/%s.jpg", prefijoPublico, ancho, strings.TrimSuffix(ruta, path.Ext(ruta))), nil
 }
 
+// ClaveOriginal dice dónde se sube una foto nueva dentro de originales/, con la extensión de su
+// tipo. Falla con ErrFormatoNoSoportado si no es JPEG ni PNG.
+func ClaveOriginal(carpeta, nombre, tipoContenido string) (string, error) {
+	extensiones := map[string]string{"image/jpeg": "jpg", "image/png": "png"}
+	extension, ok := extensiones[tipoContenido]
+	if !ok {
+		return "", fmt.Errorf("%w: %q", ErrFormatoNoSoportado, tipoContenido)
+	}
+	return fmt.Sprintf("%s%s/%s.%s", prefijoOriginales, carpeta, nombre, extension), nil
+}
+
 // RevisarMedidas falla antes de abrir una foto que no se puede reducir sin agotar la memoria.
 func RevisarMedidas(ancho, alto int) error {
 	if ancho <= 0 || alto <= 0 {
