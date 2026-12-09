@@ -82,3 +82,11 @@ describe('busqueda.ciudades', () => {
     expect(await crearBusqueda({ api: apiEnMemoria(), ahora }).ciudades()).toEqual(['Lima', 'Trujillo'])
   })
 })
+
+describe('busqueda.hoy', () => {
+  it('es la fecha de Lima aunque en UTC ya sea el día siguiente', () => {
+    const tarde = () => new Date('2026-12-10T03:00:00Z')
+
+    expect(crearBusqueda({ api: apiEnMemoria(), ahora: tarde }).hoy()).toBe('2026-12-09')
+  })
+})

@@ -25,6 +25,8 @@ export function crearBusqueda({ api, ahora }: Dependencias) {
     },
 
     ciudades: () => api.ciudades(),
+
+    hoy: () => hoyEnLima(ahora()),
   }
 }
 
