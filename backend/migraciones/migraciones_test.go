@@ -168,6 +168,26 @@ func TestAsientosVendidos(t *testing.T) {
 	})
 }
 
+func TestCambios(t *testing.T) {
+	pool := basedatosprueba.NuevaBaseMigrada(t)
+	cambio := insertarConID(t, pool, "INSERT INTO cambios (entidad, entidad_id, accion, hecho_por, detalle) VALUES ('salida', 1, 'cambiar_bus', 'admin@puriy.pe', '{\"bus\": 2}') RETURNING id")
+
+	t.Run("la API no puede corregir un cambio ya registrado", func(t *testing.T) {
+		err := ejecutar(t, pool, "UPDATE cambios SET hecho_por = 'otro@puriy.pe' WHERE id = $1", cambio)
+		quiereCodigo(t, err, codigoSinPrivilegios)
+	})
+
+	t.Run("la API no puede borrar un cambio ya registrado", func(t *testing.T) {
+		err := ejecutar(t, pool, "DELETE FROM cambios WHERE id = $1", cambio)
+		quiereCodigo(t, err, codigoSinPrivilegios)
+	})
+
+	t.Run("cada cambio dice quién lo hizo", func(t *testing.T) {
+		err := ejecutar(t, pool, "INSERT INTO cambios (entidad, entidad_id, accion, hecho_por) VALUES ('ruta', 1, 'crear', '')")
+		quiereCodigo(t, err, codigoRestriccion)
+	})
+}
+
 func ejecutar(t *testing.T, pool *pgxpool.Pool, sql string, argumentos ...any) error {
 	t.Helper()
 	_, err := pool.Exec(t.Context(), sql, argumentos...)
