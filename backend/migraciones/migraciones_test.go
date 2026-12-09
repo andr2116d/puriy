@@ -145,6 +145,29 @@ func TestSalidas(t *testing.T) {
 	})
 }
 
+func TestAsientosVendidos(t *testing.T) {
+	pool := basedatosprueba.NuevaBaseMigrada(t)
+	ruta := insertarConID(t, pool, "INSERT INTO rutas (nombre) VALUES ('Lima - Tumbes') RETURNING id")
+	bus := insertarConID(t, pool, "INSERT INTO buses (placa) VALUES ('ABC-123') RETURNING id")
+	salida := insertarConID(t, pool, "INSERT INTO salidas (ruta_id, bus_id, sale_en, llega_en) VALUES ($1, $2, '2027-01-10 20:00-05', '2027-01-11 12:00-05') RETURNING id", ruta, bus)
+	const vender = "INSERT INTO asientos_vendidos (salida_id, asiento, origen, destino) VALUES ($1, $2, $3, $4)"
+
+	t.Run("el mismo asiento se vende en tramos que no se cruzan", func(t *testing.T) {
+		ejecutarSinError(t, pool, vender, salida, 12, 1, 2)
+		ejecutarSinError(t, pool, vender, salida, 12, 2, 4)
+	})
+
+	t.Run("un asiento vendido es de una salida que existe", func(t *testing.T) {
+		err := ejecutar(t, pool, vender, 999, 12, 1, 2)
+		quiereCodigo(t, err, codigoSinReferencia)
+	})
+
+	t.Run("se vende de una parada a otra más adelante", func(t *testing.T) {
+		err := ejecutar(t, pool, vender, salida, 13, 3, 3)
+		quiereCodigo(t, err, codigoRestriccion)
+	})
+}
+
 func ejecutar(t *testing.T, pool *pgxpool.Pool, sql string, argumentos ...any) error {
 	t.Helper()
 	_, err := pool.Exec(t.Context(), sql, argumentos...)
