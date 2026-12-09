@@ -188,6 +188,21 @@ func TestCambios(t *testing.T) {
 	})
 }
 
+func TestEventosPorPublicar(t *testing.T) {
+	pool := basedatosprueba.NuevaBaseMigrada(t)
+
+	t.Run("un evento se guarda pendiente y se marca al publicarlo", func(t *testing.T) {
+		evento := insertarConID(t, pool, "INSERT INTO eventos_por_publicar (tipo, contenido) VALUES ('SalidaModificada', '{\"salida\": 1}') RETURNING id")
+
+		ejecutarSinError(t, pool, "UPDATE eventos_por_publicar SET publicado_en = now() WHERE id = $1", evento)
+	})
+
+	t.Run("un evento tiene tipo", func(t *testing.T) {
+		err := ejecutar(t, pool, "INSERT INTO eventos_por_publicar (tipo, contenido) VALUES ('', '{}')")
+		quiereCodigo(t, err, codigoRestriccion)
+	})
+}
+
 func ejecutar(t *testing.T, pool *pgxpool.Pool, sql string, argumentos ...any) error {
 	t.Helper()
 	_, err := pool.Exec(t.Context(), sql, argumentos...)
