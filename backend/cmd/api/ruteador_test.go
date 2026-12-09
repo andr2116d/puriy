@@ -8,6 +8,7 @@ import (
 
 	"github.com/andr2116d/puriy/backend/internal/acceso/aplicacion"
 	"github.com/andr2116d/puriy/backend/internal/acceso/dominio"
+	programacionhttp "github.com/andr2116d/puriy/backend/internal/programacion/httpapi"
 )
 
 type verificadorQueRechaza struct{}
@@ -28,13 +29,14 @@ func TestRuteador(t *testing.T) {
 		{nombre: "ruta inexistente", metodo: http.MethodGet, ruta: "/api/no-existe", quiere: http.StatusNotFound},
 		{nombre: "salud sin el prefijo api", metodo: http.MethodGet, ruta: "/salud", quiere: http.StatusNotFound},
 		{nombre: "sesión sin token", metodo: http.MethodGet, ruta: "/api/sesion", quiere: http.StatusUnauthorized},
+		{nombre: "administración de salidas sin token", metodo: http.MethodGet, ruta: "/api/admin/salidas", quiere: http.StatusUnauthorized},
 	}
 	autorizacion := aplicacion.NuevaAutorizacion(verificadorQueRechaza{})
 	for _, p := range pruebas {
 		t.Run(p.nombre, func(t *testing.T) {
 			respuesta := httptest.NewRecorder()
 
-			nuevoRuteador(autorizacion).ServeHTTP(respuesta, httptest.NewRequest(p.metodo, p.ruta, nil))
+			nuevoRuteador(autorizacion, programacionhttp.Servicios{}).ServeHTTP(respuesta, httptest.NewRequest(p.metodo, p.ruta, nil))
 
 			if respuesta.Code != p.quiere {
 				t.Errorf("%s %s = %d, quiere %d", p.metodo, p.ruta, respuesta.Code, p.quiere)

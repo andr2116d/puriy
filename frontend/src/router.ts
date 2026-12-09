@@ -60,6 +60,12 @@ export function crearRuteador({ acceso, historial = createWebHistory(import.meta
         meta: { roles: ['supervisor', 'administracion'] },
       },
       {
+        path: '/programacion',
+        name: 'programacion',
+        component: () => import('./programacion/presentacion/VistaProgramacion.vue'),
+        meta: { roles: ['administracion'] },
+      },
+      {
         path: '/:pathMatch(.*)*',
         name: 'no-encontrada',
         component: () => import('./VistaNoEncontrada.vue'),

@@ -24,6 +24,7 @@ func completas() map[string]string {
 		"BASE_DATOS_NOMBRE":         "puriy",
 		"BASE_DATOS_USUARIO":        "puriy_api",
 		"BASE_DATOS_TLS":            "true",
+		"BUCKET_MEDIOS":             "puriy-project-dev-medios",
 	}
 }
 
@@ -55,6 +56,7 @@ func TestLeerConfiguracion(t *testing.T) {
 			Usuario: "puriy_api",
 			TLS:     true,
 		},
+		bucketMedios: "puriy-project-dev-medios",
 	}
 	if diff := cmp.Diff(quiere, obtenida, cmp.AllowUnexported(configuracion{})); diff != "" {
 		t.Errorf("leerConfiguracion() (-quiere +obtenida):\n%s", diff)

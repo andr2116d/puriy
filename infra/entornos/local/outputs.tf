@@ -12,3 +12,13 @@ output "waf_web_acl_arn" {
   description = "WAF que la distribución de CloudFront del frontend debe usar."
   value       = module.proteccion.web_acl_arn
 }
+
+output "fotos_domain_name" {
+  description = "Dirección de CloudFront de LocalStack donde se publican las fotos de los buses."
+  value       = module.medios.distribucion_domain_name
+}
+
+output "tema_salidas_arn" {
+  description = "Tema donde el trabajador publica los cambios de las salidas."
+  value       = module.salidas.tema_arn
+}

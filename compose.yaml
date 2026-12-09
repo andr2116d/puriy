@@ -59,6 +59,21 @@ services:
       timeout: 5s
       retries: 20
 
+  funciones:
+    # Compila el zip de cada función con el mismo script que el pipeline, para que la
+    # infraestructura local las suba a LocalStack.
+    image: golang:1.27
+    working_dir: /repo
+    entrypoint: ["bash", ".github/scripts/compilar-funciones.sh", "/funciones"]
+    environment:
+      GOMODCACHE: /cache-go/mod
+      GOCACHE: /cache-go/compilacion
+    volumes:
+      - ./backend:/repo/backend:ro
+      - ./.github/scripts:/repo/.github/scripts:ro
+      - cache-go:/cache-go
+      - funciones:/funciones
+
   infra-local:
     image: hashicorp/terraform:1.17.3
     working_dir: /infra/entornos/local
@@ -77,9 +92,12 @@ services:
       - ./infra:/infra:ro
       - cache-terraform:/cache-terraform
       - estado-infra-local:/estado
+      - funciones:/funciones:ro
     depends_on:
       localstack:
         condition: service_healthy
+      funciones:
+        condition: service_completed_successfully
 
   api:
     build: ./backend
@@ -94,6 +112,13 @@ services:
       BASE_DATOS_USUARIO: puriy_api
       BASE_DATOS_CONTRASENA: puriy_api
       BASE_DATOS_TLS: "false"
+      BUCKET_MEDIOS: puriy-project-local-medios-000000000000
+      # LocalStack acepta cualquier credencial; un enlace firmado con estas solo sirve contra él. El
+      # nombre del servidor empieza con s3 para que reconozca el bucket en la dirección.
+      AWS_REGION: sa-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_ENDPOINT_URL_S3: http://s3.localhost.localstack.cloud:4566
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -113,7 +138,7 @@ services:
       BASE_DATOS_USUARIO: puriy_api
       BASE_DATOS_CONTRASENA: puriy_api
       BASE_DATOS_TLS: "false"
-      TEMAS_EVENTOS: "{}"
+      TEMAS_EVENTOS: '{"salidas": "arn:aws:sns:sa-east-1:000000000000:puriy-project-local-salidas.fifo"}'
       AWS_ENDPOINT_URL: http://localstack:4566
       AWS_REGION: sa-east-1
       AWS_ACCESS_KEY_ID: test
@@ -129,3 +154,5 @@ volumes:
   cache-terraform:
   datos-localstack:
   estado-infra-local:
+  cache-go:
+  funciones:

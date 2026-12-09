@@ -38,3 +38,48 @@ module "proteccion" {
   entorno             = local.entorno
   retencion_logs_dias = 30
 }
+
+module "medios" {
+  source = "../../modulos/medios"
+
+  proyecto                  = local.proyecto
+  entorno                   = local.entorno
+  web_acl_arn               = module.proteccion.web_acl_arn
+  funcion_redimensionar_arn = module.redimensionar_foto.lambda_function_arn
+  origenes_permitidos       = ["http://localhost:5173"]
+}
+
+module "redimensionar_foto" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "redimensionar-foto"
+  descripcion            = "Crea los tamaños de cada foto nueva de un bus."
+  memoria_mb             = 1024
+  tiempo_limite_segundos = 60
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = aws_s3_object.redimensionar_foto.bucket
+    clave  = aws_s3_object.redimensionar_foto.key
+  }
+  # La política se conoce recién al aplicar, porque nombra el bucket y la llave nuevos; format la
+  # marca como texto desde el plan, así el módulo sabe que debe crearla.
+  permisos_json = format("%s", module.medios.permisos_redimensionar_json)
+
+  variables_entorno = {
+    BUCKET_MEDIOS = module.medios.bucket_id
+    # LocalStack solo reconoce el bucket en el nombre del servidor si empieza con s3.
+    AWS_ENDPOINT_URL_S3 = "http://s3.localhost.localstack.cloud:4566"
+  }
+}
+
+# El trabajador del núcleo publica aquí SalidaModificada. Las colas llegan con quienes avisan a los
+# pasajeros; mientras tanto el tema ya existe, así el evento no queda trabado detrás de los demás.
+module "salidas" {
+  source = "../../modulos/mensajeria"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  tema     = "salidas"
+}

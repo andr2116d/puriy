@@ -42,3 +42,13 @@ output "web_distribucion_id" {
   description = "Distribución de CloudFront que el pipeline invalida después de subir la web."
   value       = module.frontend.distribucion_id
 }
+
+output "fotos_domain_name" {
+  description = "Dirección de CloudFront donde se publican las fotos de los buses."
+  value       = module.medios.distribucion_domain_name
+}
+
+output "tema_salidas_arn" {
+  description = "Tema donde el trabajador publica los cambios de las salidas."
+  value       = module.salidas.tema_arn
+}

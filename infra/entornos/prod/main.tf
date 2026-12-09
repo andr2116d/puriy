@@ -94,6 +94,11 @@ module "api" {
     COGNITO_EMISOR_PERSONAL   = module.identidad.emisores["personal"]
     COGNITO_CLIENTE_PASAJEROS = module.identidad.cliente_ids["pasajeros"]
     COGNITO_CLIENTE_PERSONAL  = module.identidad.cliente_ids["personal"]
+    BUCKET_MEDIOS             = module.medios.bucket_id
+  }
+
+  temas_eventos = {
+    salidas = { tema_arn = module.salidas.tema_arn, llave_arn = module.salidas.llave_arn }
   }
 }
 
@@ -116,4 +121,48 @@ module "frontend" {
       cliente_personal  = module.identidad.cliente_ids["personal"]
     }
   }
+}
+
+module "medios" {
+  source = "../../modulos/medios"
+
+  proyecto                  = local.proyecto
+  entorno                   = local.entorno
+  web_acl_arn               = module.proteccion.web_acl_arn
+  funcion_redimensionar_arn = module.redimensionar_foto.lambda_function_arn
+  rol_subida_name           = module.api.rol_tarea_name
+  origenes_permitidos       = ["https://${local.dominio}"]
+}
+
+module "redimensionar_foto" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "redimensionar-foto"
+  descripcion            = "Crea los tamaños de cada foto nueva de un bus."
+  memoria_mb             = 1024
+  tiempo_limite_segundos = 60
+  retencion_logs_dias    = 365
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/redimensionar-foto/${var.etiqueta_backend}.zip"
+  }
+  # La política se conoce recién al aplicar, porque nombra el bucket y la llave nuevos; format la
+  # marca como texto desde el plan, así el módulo sabe que debe crearla.
+  permisos_json = format("%s", module.medios.permisos_redimensionar_json)
+
+  variables_entorno = {
+    BUCKET_MEDIOS = module.medios.bucket_id
+  }
+}
+
+# El trabajador del núcleo publica aquí SalidaModificada. Las colas llegan con quienes avisan a los
+# pasajeros; mientras tanto el tema ya existe, así el evento no queda trabado detrás de los demás.
+module "salidas" {
+  source = "../../modulos/mensajeria"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  tema     = "salidas"
 }

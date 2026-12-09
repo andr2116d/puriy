@@ -49,6 +49,14 @@ function cerrarSesion() {
         >
           Mi panel
         </RouterLink>
+        <RouterLink
+          v-if="rol === 'administracion'"
+          data-test="ir-programacion"
+          :to="{ name: 'programacion' }"
+          class="rounded-md px-3 py-3 text-arena/80 hover:text-arena"
+        >
+          Programación
+        </RouterLink>
         <button
           type="button"
           data-test="cerrar-sesion"

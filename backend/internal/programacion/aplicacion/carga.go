@@ -1,0 +1,106 @@
+package aplicacion
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/andr2116d/puriy/backend/internal/programacion/dominio"
+)
+
+const (
+	diasDeSalidasIniciales = 7
+	horaDeSalidaInicial    = 20
+)
+
+// BaseDeCarga corre la carga inicial en una sola transacción. Dos cargas a la vez se esperan, así
+// la segunda ve lo que dejó la primera.
+type BaseDeCarga interface {
+	EnTransaccionDeCarga(ctx context.Context, hacer func(TransaccionDeCarga) error) error
+}
+
+type TransaccionDeCarga interface {
+	HayRutas(ctx context.Context) (bool, error)
+	GuardarTerminal(ctx context.Context, nombre, ciudad string) error
+	GuardarRuta(ctx context.Context, ruta dominio.Ruta) (int64, error)
+	GuardarBus(ctx context.Context, bus dominio.Bus) (int64, error)
+	CrearSalidas(ctx context.Context, salidas []NuevaSalida) ([]int64, error)
+	RegistrarCambio(ctx context.Context, cambio Cambio) error
+}
+
+type ResumenCarga struct {
+	Rutas     int
+	Buses     int
+	Salidas   int
+	YaEstaban bool
+}
+
+// CargaInicial llena una base vacía con rutas, buses y salidas ya escritos, para tener con qué
+// vender sin cargarlos uno por uno.
+type CargaInicial struct {
+	base  BaseDeCarga
+	ahora func() time.Time
+}
+
+func NuevaCargaInicial(base BaseDeCarga, ahora func() time.Time) *CargaInicial {
+	return &CargaInicial{base: base, ahora: ahora}
+}
+
+// Cargar no hace nada si ya hay rutas, así apretar el botón dos veces no repite los datos.
+func (c *CargaInicial) Cargar(ctx context.Context, quien string) (ResumenCarga, error) {
+	rutas, err := rutasDelCatalogo()
+	if err != nil {
+		return ResumenCarga{}, fmt.Errorf("armar las rutas iniciales: %w", err)
+	}
+	lima := time.FixedZone("America/Lima", -5*60*60)
+	hoy := c.ahora().In(lima)
+	primera := time.Date(hoy.Year(), hoy.Month(), hoy.Day()+1, horaDeSalidaInicial, 0, 0, 0, lima)
+
+	var resumen ResumenCarga
+	err = c.base.EnTransaccionDeCarga(ctx, func(tx TransaccionDeCarga) error {
+		hay, err := tx.HayRutas(ctx)
+		if err != nil {
+			return fmt.Errorf("revisar si ya hay rutas: %w", err)
+		}
+		if hay {
+			resumen = ResumenCarga{YaEstaban: true}
+			return nil
+		}
+		for _, ciudad := range ciudadesDelCatalogo() {
+			for _, nombre := range append([]string{nombreTerminal(ciudad)}, terminalesAlternas()[ciudad]...) {
+				if err := tx.GuardarTerminal(ctx, nombre, ciudad); err != nil {
+					return fmt.Errorf("guardar la terminal %s: %w", nombre, err)
+				}
+			}
+		}
+		var salidas []NuevaSalida
+		for i, ruta := range rutas {
+			rutaID, err := tx.GuardarRuta(ctx, ruta)
+			if err != nil {
+				return fmt.Errorf("guardar la ruta %s: %w", ruta.Nombre, err)
+			}
+			bus := busDelCatalogo(i)
+			busID, err := tx.GuardarBus(ctx, bus)
+			if err != nil {
+				return fmt.Errorf("guardar el bus %s: %w", bus.Placa, err)
+			}
+			tarifas := tarifasDelCatalogo(ruta, bus)
+			for dia := range diasDeSalidasIniciales {
+				sale := primera.AddDate(0, 0, dia)
+				salidas = append(salidas, NuevaSalida{RutaID: rutaID, BusID: busID, SaleEn: sale, LlegaEn: sale.Add(ruta.Duracion()), Tarifas: tarifas})
+			}
+		}
+		if _, err := tx.CrearSalidas(ctx, salidas); err != nil {
+			return fmt.Errorf("crear las salidas iniciales: %w", err)
+		}
+		resumen = ResumenCarga{Rutas: len(rutas), Buses: len(rutas), Salidas: len(salidas)}
+		return tx.RegistrarCambio(ctx, Cambio{
+			Entidad: "datos_iniciales", Accion: "cargar", HechoPor: quien,
+			Detalle: map[string]any{"rutas": resumen.Rutas, "buses": resumen.Buses, "salidas": resumen.Salidas},
+		})
+	})
+	if err != nil {
+		return ResumenCarga{}, err
+	}
+	return resumen, nil
+}
