@@ -14,6 +14,18 @@ mock_provider "aws" {
     }
   }
 
+  mock_resource "aws_backup_vault" {
+    defaults = {
+      arn = "arn:aws:backup:us-east-1:123456789012:backup-vault:puriy-project-prod-respaldo-copia"
+    }
+  }
+
+  mock_resource "aws_iam_role" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:role/puriy-project-prod-respaldo"
+    }
+  }
+
   mock_resource "aws_cloudwatch_log_group" {
     defaults = {
       arn = "arn:aws:logs:us-east-1:123456789012:log-group:/aws/route53/puriy.andr2116d.online"
@@ -1497,5 +1509,30 @@ run "las_alarmas_de_errores_pueden_medir_los_logs" {
       ])
     ]) && contains(flatten([for declaracion in data.aws_iam_policy_document.lectura_red.statement : declaracion.actions]), "logs:DescribeMetricFilters")
     error_message = "Las alarmas de errores cuentan líneas de los logs del entorno con filtros de métricas."
+  }
+}
+
+# Los planes de respaldo llevan un ID que inventa AWS y no aceptan condiciones por etiqueta: si los
+# creara el pipeline, dev podría borrar los de prod. Por eso viven aquí.
+run "prod_guarda_sus_respaldos_en_dos_regiones_y_dev_prueba_lo_mismo" {
+  command = apply
+
+  assert {
+    condition     = toset(keys(module.respaldo)) == toset(["dev", "prod"])
+    error_message = "Solo dev, para probar el respaldo, y prod tienen plan; qa se rehace cuando hace falta."
+  }
+
+  assert {
+    condition = (
+      one(one([for regla in module.respaldo["prod"].plan_reglas : regla if regla.rule_name == "diaria"]).lifecycle).delete_after == 35
+      && one(one([for regla in module.respaldo["prod"].plan_reglas : regla if regla.rule_name == "semanal"]).lifecycle).delete_after == 185
+      && module.respaldo["prod"].boveda_copia_arn != null
+    )
+    error_message = "Prod debe guardar las copias diarias 35 días y las semanales 185, también en us-east-1."
+  }
+
+  assert {
+    condition     = module.respaldo["dev"].boveda_copia_arn != null && length(module.respaldo["dev"].plan_reglas) == 1
+    error_message = "Dev prueba lo mismo que prod, con la copia a us-east-1, pero solo con copias diarias."
   }
 }
