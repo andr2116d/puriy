@@ -115,7 +115,8 @@ resource "aws_iam_role" "this" {
   assume_role_policy = data.aws_iam_policy_document.confianza.json
 
   tags = {
-    Name = "${local.nombre}-respaldo"
+    Name    = "${local.nombre}-respaldo"
+    Entorno = var.entorno
   }
 }
 

@@ -1,3 +1,5 @@
+# Este módulo se usa desde global, cuyo provider etiqueta todo con Entorno = global. Cada recurso
+# lleva la etiqueta del entorno que respalda, porque su rol solo usa llaves de ese entorno.
 locals {
   nombre = "${var.proyecto}-${var.entorno}"
   # Las copias corren de madrugada en Lima (UTC-5), cuando casi nadie compra.
@@ -38,7 +40,8 @@ resource "aws_kms_key" "this" {
   policy                  = data.aws_iam_policy_document.llave.json
 
   tags = {
-    Name = "${local.nombre}-respaldo"
+    Name    = "${local.nombre}-respaldo"
+    Entorno = var.entorno
   }
 }
 
@@ -53,7 +56,8 @@ resource "aws_backup_vault" "this" {
   force_destroy = !var.proteccion_borrado_habilitada
 
   tags = {
-    Name = "${local.nombre}-respaldo"
+    Name    = "${local.nombre}-respaldo"
+    Entorno = var.entorno
   }
 }
 
@@ -67,7 +71,8 @@ resource "aws_kms_key" "copia" {
   policy                  = data.aws_iam_policy_document.llave.json
 
   tags = {
-    Name = "${local.nombre}-respaldo-copia"
+    Name    = "${local.nombre}-respaldo-copia"
+    Entorno = var.entorno
   }
 }
 
@@ -88,7 +93,8 @@ resource "aws_backup_vault" "copia" {
   force_destroy = !var.proteccion_borrado_habilitada
 
   tags = {
-    Name = "${local.nombre}-respaldo-copia"
+    Name    = "${local.nombre}-respaldo-copia"
+    Entorno = var.entorno
   }
 }
 
@@ -124,7 +130,8 @@ resource "aws_backup_plan" "this" {
   }
 
   tags = {
-    Name = "${local.nombre}-respaldo"
+    Name    = "${local.nombre}-respaldo"
+    Entorno = var.entorno
   }
 }
 

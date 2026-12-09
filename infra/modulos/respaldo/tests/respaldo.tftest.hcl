@@ -48,6 +48,16 @@ variables {
 run "la_boveda_queda_cifrada_con_su_propia_llave" {
   command = apply
 
+  # El plan vive en global, cuyo provider etiqueta todo con Entorno = global; el rol del respaldo
+  # solo usa llaves con la etiqueta de su entorno.
+  assert {
+    condition = alltrue([
+      for etiquetas in [aws_kms_key.this.tags, aws_backup_vault.this.tags, aws_backup_plan.this.tags, aws_iam_role.this.tags] :
+      etiquetas["Entorno"] == "dev"
+    ])
+    error_message = "La llave, la bóveda, el plan y el rol deben llevar la etiqueta del entorno que respaldan."
+  }
+
   assert {
     condition     = aws_backup_vault.this.name == "puriy-project-dev-respaldo" && aws_backup_vault.this.kms_key_arn == aws_kms_key.this.arn
     error_message = "La bóveda debe llevar el nombre del entorno y cifrarse con su propia llave."
@@ -103,6 +113,11 @@ run "prod_guarda_copias_semanales_y_las_lleva_a_otra_region" {
       && one(one([for regla in aws_backup_plan.this.rule : regla if regla.rule_name == "semanal"]).lifecycle).delete_after == 185
     )
     error_message = "La copia semanal debe correr los domingos y guardarse 185 días."
+  }
+
+  assert {
+    condition     = aws_kms_key.copia[0].tags["Entorno"] == "prod" && aws_backup_vault.copia[0].tags["Entorno"] == "prod"
+    error_message = "La llave de la copia debe llevar la etiqueta de prod, porque el rol del respaldo solo da permiso sobre llaves de su entorno."
   }
 
   assert {
