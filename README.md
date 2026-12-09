@@ -85,7 +85,24 @@ module "ventas" {
 - Cada evento lleva el atributo `tipo`, y cada cola recibe solo los tipos que pide; sin `tipos_evento`, recibe todos.
 - El ID del evento va como deduplicación y la compra como grupo de mensajes, así un evento repetido se descarta y los de una misma compra llegan en orden.
 - Lo que falla cinco veces queda 14 días en la cola de errores de su consumidor.
-- Quien publica necesita `sns:Publish` sobre el tema y `kms:GenerateDataKey` y `kms:Decrypt` sobre su llave (`llave_arn`). La Lambda que consume lee su cola con su propio rol.
+- Una Lambda que publica necesita `sns:Publish` sobre el tema y `kms:GenerateDataKey` y `kms:Decrypt` sobre su llave (`llave_arn`). La Lambda que consume lee su cola con su propio rol.
+
+El núcleo no publica directo en SNS: guarda el evento en la misma transacción que el cambio, y el trabajador del núcleo lo publica después. Así nunca hay una venta sin evento ni un evento sin venta:
+
+```go
+evento, err := dominio.Nuevo("ventas", "VentaConfirmada", compraID, datos)
+if err != nil {
+	return err
+}
+// tx es la misma transacción que guarda la venta.
+if err := postgres.Guardar(ctx, tx, evento); err != nil {
+	return err
+}
+```
+
+- El trabajador publica los eventos en el orden en que se guardaron, de a uno por vez aunque haya dos tareas, y espera a lo sumo un segundo cuando no hay pendientes.
+- Si SNS falla, el evento queda pendiente y se reintenta, con los siguientes detrás, sin desordenarse.
+- En local, el ARN del tema de LocalStack va en `TEMAS_EVENTOS` del servicio `trabajador` de `compose.yaml`, como `{"ventas": "arn:aws:sns:sa-east-1:000000000000:puriy-project-local-ventas.fifo"}`.
 
 ## Qué puede crear cada historia
 
