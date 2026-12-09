@@ -113,6 +113,7 @@ services:
       BASE_DATOS_CONTRASENA: puriy_api
       BASE_DATOS_TLS: "false"
       BUCKET_MEDIOS: puriy-project-local-medios-000000000000
+      DATOS_DE_EJEMPLO: "true"
       # LocalStack acepta cualquier credencial; un enlace firmado con estas solo sirve contra él. El
       # nombre del servidor empieza con s3 para que reconozca el bucket en la dirección.
       AWS_REGION: sa-east-1
