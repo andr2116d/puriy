@@ -37,3 +37,9 @@ variable "origenes_permitidos" {
     error_message = "Cada origen debe usar https://, salvo la web local en http://localhost."
   }
 }
+
+variable "rol_subida_name" {
+  type        = string
+  description = "Rol que firma los enlaces para subir fotos, el de la tarea de la API. Recibe permiso solo para subir originales. Queda vacío en local, donde la API no corre en AWS."
+  default     = null
+}

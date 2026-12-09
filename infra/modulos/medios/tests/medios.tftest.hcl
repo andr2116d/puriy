@@ -7,6 +7,12 @@ mock_provider "aws" {
     }
   }
 
+  mock_data "aws_region" {
+    defaults = {
+      region = "sa-east-1"
+    }
+  }
+
   mock_data "aws_caller_identity" {
     defaults = {
       account_id = "123456789012"
@@ -182,5 +188,50 @@ run "entrega_los_permisos_exactos_de_la_funcion" {
       { sid = "UsarLaLlaveDeLasFotos", actions = ["kms:Decrypt", "kms:GenerateDataKey"], resources = [aws_kms_key.this.arn] },
     ]
     error_message = "La función solo debe poder leer los originales, escribir en fotos/ y usar la llave del bucket."
+  }
+}
+
+run "la_api_solo_sube_originales" {
+  command = apply
+
+  variables {
+    rol_subida_name = "puriy-project-dev-api-tarea"
+  }
+
+  assert {
+    condition     = aws_iam_role_policy.subida[0].role == "puriy-project-dev-api-tarea"
+    error_message = "El rol que firma las subidas debe recibir el permiso de subir fotos."
+  }
+
+  assert {
+    condition = anytrue([
+      for d in data.aws_iam_policy_document.subida.statement :
+      d.actions == toset(["s3:PutObject"]) && d.resources == toset(["${aws_s3_bucket.this.arn}/originales/*"])
+    ])
+    error_message = "La API solo debe poder subir fotos dentro de originales/: nunca tocar los tamaños publicados."
+  }
+
+  assert {
+    condition = anytrue([
+      for d in data.aws_iam_policy_document.subida.statement :
+      d.actions == toset(["kms:GenerateDataKey"]) && d.resources == toset([aws_kms_key.this.arn]) && anytrue([
+        for c in d.condition : c.variable == "kms:ViaService" && toset(c.values) == toset(["s3.sa-east-1.amazonaws.com"])
+      ])
+    ])
+    error_message = "La API solo debe usar la llave de las fotos para cifrar lo que sube a través de S3."
+  }
+
+  assert {
+    condition     = length(flatten([for d in data.aws_iam_policy_document.subida.statement : d.actions])) == 2
+    error_message = "La API no debe recibir más permisos sobre las fotos que subir originales."
+  }
+}
+
+run "sin_rol_de_subida_no_da_permisos" {
+  command = apply
+
+  assert {
+    condition     = length(aws_iam_role_policy.subida) == 0
+    error_message = "Sin un rol que firme las subidas, como en local, no se agrega ningún permiso."
   }
 }
