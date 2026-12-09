@@ -171,3 +171,16 @@ run "entrega_lo_que_usan_la_api_y_la_funcion" {
     error_message = "El módulo debe entregar el bucket, la dirección de las fotos y la llave, que usan la API y la función."
   }
 }
+
+run "entrega_los_permisos_exactos_de_la_funcion" {
+  command = apply
+
+  assert {
+    condition = output.permisos_redimensionar == [
+      { sid = "LeerLasFotosOriginales", actions = ["s3:GetObject"], resources = ["arn:aws:s3:::puriy-project-dev-medios/originales/*"] },
+      { sid = "GuardarLosTamanios", actions = ["s3:PutObject"], resources = ["arn:aws:s3:::puriy-project-dev-medios/fotos/*"] },
+      { sid = "UsarLaLlaveDeLasFotos", actions = ["kms:Decrypt", "kms:GenerateDataKey"], resources = [aws_kms_key.this.arn] },
+    ]
+    error_message = "La función solo debe poder leer los originales, escribir en fotos/ y usar la llave del bucket."
+  }
+}

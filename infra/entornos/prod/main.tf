@@ -122,21 +122,5 @@ module "redimensionar_foto" {
     BUCKET_MEDIOS = module.medios.bucket_id
   }
 
-  permisos = [
-    {
-      sid       = "LeerLasFotosOriginales"
-      actions   = ["s3:GetObject"]
-      resources = ["${module.medios.bucket_arn}/originales/*"]
-    },
-    {
-      sid       = "GuardarLosTamanios"
-      actions   = ["s3:PutObject"]
-      resources = ["${module.medios.bucket_arn}/fotos/*"]
-    },
-    {
-      sid       = "UsarLaLlaveDeLasFotos"
-      actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
-      resources = [module.medios.llave_arn]
-    },
-  ]
+  permisos = module.medios.permisos_redimensionar
 }
