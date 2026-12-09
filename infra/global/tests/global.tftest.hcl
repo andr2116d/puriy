@@ -1057,3 +1057,64 @@ run "cada_despliegue_solo_toca_las_funciones_de_su_entorno" {
     error_message = "Cada despliegue debe tener la escritura de las funciones de su propio entorno."
   }
 }
+
+run "el_plan_solo_lee_los_medios" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_medios.statement : [
+        for accion in declaracion.actions :
+        !strcontains(accion, "*") && length(regexall("^[a-z0-9-]+:(Describe|Get|List)", accion)) > 0
+      ]
+    ]))
+    error_message = "La lectura de los medios solo debe tener acciones Describe, Get o List, sin comodines."
+  }
+
+  assert {
+    condition     = aws_iam_role_policy_attachment.plan_lectura_medios.role == aws_iam_role.plan.name && length(aws_iam_role_policy_attachment.despliegue_lectura_medios) == 3
+    error_message = "El plan y cada despliegue deben poder leer los medios."
+  }
+}
+
+run "cada_despliegue_solo_toca_los_medios_de_su_entorno" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_medios[entorno].statement : [
+          for accion in declaracion.actions : !strcontains(accion, "*")
+        ]
+      ]
+    ]))
+    error_message = "La escritura de los medios no debe usar comodines en las acciones."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_medios[entorno].statement :
+        declaracion.resources == toset(["arn:aws:s3:::puriy-project-${entorno}-medios"])
+        if anytrue([for accion in declaracion.actions : startswith(accion, "s3:")])
+      ]
+    ]))
+    error_message = "Cada despliegue solo debe tocar el bucket de fotos de su propio entorno."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : alltrue([
+        for declaracion in data.aws_iam_policy_document.escritura_medios[entorno].statement :
+        anytrue([for condicion in declaracion.condition : contains(["aws:ResourceTag/Entorno", "aws:RequestTag/Entorno"], condicion.variable) && condicion.values == tolist([entorno])])
+        if anytrue([for accion in declaracion.actions : contains(["cloudfront:CreateDistribution", "cloudfront:UpdateDistribution", "cloudfront:DeleteDistribution", "cloudfront:TagResource"], accion)])
+      ])
+    ])
+    error_message = "Cada despliegue solo debe crear distribuciones con su etiqueta y cambiar o borrar las que la tienen."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_medios) == 3
+    error_message = "Cada despliegue debe tener la escritura de los medios de su propio entorno."
+  }
+}
