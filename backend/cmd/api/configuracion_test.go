@@ -88,3 +88,36 @@ func TestLeerConfiguracionIncompleta(t *testing.T) {
 		})
 	}
 }
+
+func TestLeerConfiguracionDatosDeEjemplo(t *testing.T) {
+	pruebas := []struct {
+		nombre string
+		valor  string
+		quiere bool
+	}{
+		{nombre: "sin la variable, como en prod, están apagados", valor: "", quiere: false},
+		{nombre: "con true, como en dev y qa, están prendidos", valor: "true", quiere: true},
+		{nombre: "con false están apagados", valor: "false", quiere: false},
+	}
+	for _, p := range pruebas {
+		t.Run(p.nombre, func(t *testing.T) {
+			valores := completas()
+			valores["DATOS_DE_EJEMPLO"] = p.valor
+
+			obtenida, err := leerConfiguracion(variables(valores))
+
+			if err != nil || obtenida.datosDeEjemplo != p.quiere {
+				t.Errorf("leerConfiguracion(DATOS_DE_EJEMPLO=%q) = %v, %v, quiere %v, nil", p.valor, obtenida.datosDeEjemplo, err, p.quiere)
+			}
+		})
+	}
+
+	t.Run("un valor que no es true ni false es un error", func(t *testing.T) {
+		valores := completas()
+		valores["DATOS_DE_EJEMPLO"] = "quizas"
+
+		if _, err := leerConfiguracion(variables(valores)); err == nil {
+			t.Error("leerConfiguracion(DATOS_DE_EJEMPLO=quizas) = nil, quiere un error")
+		}
+	})
+}

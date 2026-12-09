@@ -54,7 +54,7 @@ func run(ctx context.Context, variable func(string) string) error {
 	}
 	defer pool.Close()
 
-	programacion, err := serviciosDeProgramacion(ctx, pool, config.bucketMedios)
+	programacion, err := serviciosDeProgramacion(ctx, pool, config.bucketMedios, config.datosDeEjemplo)
 	if err != nil {
 		return err
 	}
@@ -92,17 +92,20 @@ func run(ctx context.Context, variable func(string) string) error {
 
 // serviciosDeProgramacion arma la administración de rutas, buses y salidas. Las fotos se firman con
 // las credenciales del rol de la tarea, así que el enlace solo sirve para lo que ese rol puede subir.
-func serviciosDeProgramacion(ctx context.Context, pool *pgxpool.Pool, bucketMedios string) (programacionhttp.Servicios, error) {
+func serviciosDeProgramacion(ctx context.Context, pool *pgxpool.Pool, bucketMedios string, datosDeEjemplo bool) (programacionhttp.Servicios, error) {
 	aws, err := awsconfig.LoadDefaultConfig(ctx)
 	if err != nil {
 		return programacionhttp.Servicios{}, fmt.Errorf("leer las credenciales de AWS: %w", err)
 	}
 	repositorio := programacionpostgres.NuevoRepositorio(pool)
 	firmador := fotos3.NuevoFirmador(awss3.NewFromConfig(aws), bucketMedios)
-	return programacionhttp.Servicios{
+	servicios := programacionhttp.Servicios{
 		Programacion: programacionaplicacion.NuevaProgramacion(repositorio, time.Now),
 		Consulta:     programacionaplicacion.NuevaConsulta(repositorio),
-		Carga:        programacionaplicacion.NuevaCargaInicial(repositorio, time.Now),
 		Fotos:        programacionaplicacion.NuevasFotos(repositorio, firmador, rand.Text),
-	}, nil
+	}
+	if datosDeEjemplo {
+		servicios.Carga = programacionaplicacion.NuevaCargaInicial(repositorio, time.Now)
+	}
+	return servicios, nil
 }

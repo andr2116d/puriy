@@ -340,14 +340,34 @@ func TestSalidas(t *testing.T) {
 }
 
 func TestCargarDatosIniciales(t *testing.T) {
-	servicio := &servicioFalso{}
+	t.Run("carga los datos de ejemplo", func(t *testing.T) {
+		servicio := &servicioFalso{}
 
-	respuesta := pedir(t, servicio, http.MethodPost, "/api/admin/datos-iniciales", "token-admin", "")
+		respuesta := pedir(t, servicio, http.MethodPost, "/api/admin/datos-iniciales", "token-admin", "")
 
-	quiere := `{"rutas":50,"buses":50,"salidas":350,"yaEstaban":false}`
-	if respuesta.Code != http.StatusOK || strings.TrimSpace(respuesta.Body.String()) != quiere || servicio.quien != "admin-1" {
-		t.Errorf("POST datos-iniciales = %d %s por %q, quiere 200 %s por admin-1", respuesta.Code, respuesta.Body, servicio.quien, quiere)
-	}
+		quiere := `{"rutas":50,"buses":50,"salidas":350,"yaEstaban":false}`
+		if respuesta.Code != http.StatusOK || strings.TrimSpace(respuesta.Body.String()) != quiere || servicio.quien != "admin-1" {
+			t.Errorf("POST datos-iniciales = %d %s por %q, quiere 200 %s por admin-1", respuesta.Code, respuesta.Body, servicio.quien, quiere)
+		}
+	})
+
+	t.Run("en un entorno sin datos de ejemplo la ruta no existe", func(t *testing.T) {
+		autorizacion := accesoaplicacion.NuevaAutorizacion(verificadorEnMemoria{
+			"token-admin": {UsuarioID: "admin-1", Rol: accesodominio.Administracion},
+		})
+		servicio := &servicioFalso{}
+		mux := http.NewServeMux()
+		httpapi.Registrar(mux, autorizacion, httpapi.Servicios{Programacion: servicio, Consulta: servicio, Fotos: servicio})
+		pedido := httptest.NewRequest(http.MethodPost, "/api/admin/datos-iniciales", nil)
+		pedido.Header.Set("Authorization", "Bearer token-admin")
+		respuesta := httptest.NewRecorder()
+
+		mux.ServeHTTP(respuesta, pedido)
+
+		if respuesta.Code != http.StatusNotFound {
+			t.Errorf("POST datos-iniciales sin carga = %d, quiere 404: en prod nadie puede cargar rutas de ejemplo", respuesta.Code)
+		}
+	})
 }
 
 func TestPedirSubidaDeFoto(t *testing.T) {
