@@ -57,3 +57,18 @@ GitHub además revisa la infraestructura con Checkov, junto con las revisiones p
 docker run --rm -v "$PWD:/repo" -w /repo bridgecrew/checkov:3.4.14 \
   -d infra --framework terraform --external-checks-dir .github/checkov --compact --quiet
 ```
+
+## Desplegar
+
+Cada merge a `dev`, `qa` o `main` despliega su entorno: dev, qa o prod. `infra/global`, con los permisos del pipeline, la zona DNS y el repositorio de imágenes, no se despliega solo: se aplica a mano antes de mergear el PR que lo cambia, porque los entornos dependen de él.
+
+La imagen de la API se construye una sola vez. Su etiqueta es el hash de git de la carpeta `backend`, así el mismo código tiene la misma etiqueta aunque el commit de qa o de main sea otro. Dev la construye para ARM y la sube a ECR si todavía no está. Qa y prod despliegan exactamente esa misma imagen y fallan si no la encuentran, porque eso quiere decir que el código no pasó por dev.
+
+Para planear un entorno en local hacen falta la cuenta y la etiqueta de la imagen:
+
+```sh
+export TF_VAR_cuenta_id=<cuenta de AWS>
+export TF_VAR_imagen_api_etiqueta=$(git rev-parse HEAD:backend)
+terraform -chdir=infra/entornos/dev init
+terraform -chdir=infra/entornos/dev plan -lock=false
+```
