@@ -140,7 +140,30 @@ docker compose exec localstack awslocal cognito-idp admin-set-user-password --re
   --user-pool-id sa-east-1_PasajerosLocal --username ana@puriy.pe --password 'Puriy2026' --permanent
 ```
 
-Una cuenta del personal se crea igual, pero en `sa-east-1_PersonalLocal`, y su rol sale del grupo donde se agrega (`agente-ventas`, `agente-embarque`, `supervisor` o `administracion`) con `admin-add-user-to-group`. El personal además entra con el código de una aplicación autenticadora, aunque LocalStack no deja registrarla desde la pantalla de inicio de sesión como sí lo hace AWS.
+Una cuenta del personal se crea igual, pero en `sa-east-1_PersonalLocal`, y su rol sale del grupo donde se agrega (`agente-ventas`, `agente-embarque`, `supervisor` o `administracion`) con `admin-add-user-to-group`:
+
+```sh
+docker compose exec localstack awslocal cognito-idp admin-add-user-to-group --region sa-east-1   --user-pool-id sa-east-1_PersonalLocal --username luis@puriy.pe --group-name administracion
+```
+
+El personal además entra con el código de una aplicación autenticadora. En AWS la pantalla de inicio de sesión pide registrarla la primera vez, pero LocalStack no lo hace mientras el grupo exige el código, así que en local se registra a mano: se deja el código como opcional por un momento, se asocia la aplicación con la sesión de la cuenta y se vuelve a exigir.
+
+```sh
+cognito="docker compose exec -T localstack awslocal cognito-idp --region sa-east-1"
+$cognito set-user-pool-mfa-config --user-pool-id sa-east-1_PersonalLocal   --software-token-mfa-configuration Enabled=true --mfa-configuration OPTIONAL
+acceso=$($cognito initiate-auth --client-id personallocal --auth-flow USER_PASSWORD_AUTH   --auth-parameters 'USERNAME=luis@puriy.pe,PASSWORD=Puriy2026'   --query AuthenticationResult.AccessToken --output text)
+$cognito associate-software-token --access-token "$acceso"
+```
+
+El `SecretCode` que devuelve se agrega a la aplicación autenticadora como una clave manual, y con el código que muestra se termina:
+
+```sh
+$cognito verify-software-token --access-token "$acceso" --user-code <código de la aplicación>
+$cognito admin-set-user-mfa-preference --user-pool-id sa-east-1_PersonalLocal --username luis@puriy.pe   --software-token-mfa-settings Enabled=true,PreferredMfa=true
+$cognito set-user-pool-mfa-config --user-pool-id sa-east-1_PersonalLocal   --software-token-mfa-configuration Enabled=true --mfa-configuration ON
+```
+
+Desde ahí la cuenta entra en `http://localhost:5173/iniciar-sesion` con su contraseña y el código de la aplicación, igual que en AWS.
 
 ## Verificar
 
