@@ -860,3 +860,40 @@ run "cada_despliegue_solo_toca_la_api_de_su_entorno" {
     error_message = "Cada despliegue debe tener la escritura de la API de su propio entorno."
   }
 }
+
+run "el_pipeline_lee_las_etiquetas_de_todo_lo_que_lee" {
+  command = apply
+
+  # Terraform lee las etiquetas de cada recurso al refrescarlo; EC2 e IAM las devuelven junto con el
+  # recurso, los demás servicios las piden con una acción aparte.
+  variables {
+    etiquetas_por_servicio = {
+      "acm"                  = "acm:ListTagsForCertificate"
+      "cognito-idp"          = "cognito-idp:ListTagsForResource"
+      "ecr"                  = "ecr:ListTagsForResource"
+      "ecs"                  = "ecs:ListTagsForResource"
+      "elasticloadbalancing" = "elasticloadbalancing:DescribeTags"
+      "kms"                  = "kms:ListResourceTags"
+      "logs"                 = "logs:ListTagsForResource"
+      "rds"                  = "rds:ListTagsForResource"
+      "route53"              = "route53:ListTagsForResource"
+      "route53resolver"      = "route53resolver:ListTagsForResource"
+      "wafv2"                = "wafv2:ListTagsForResource"
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      for servicio, accion in var.etiquetas_por_servicio :
+      contains(flatten([
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api] :
+        [for declaracion in politica.statement : declaracion.actions]
+      ]), accion)
+      if anytrue(flatten([
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api] :
+        [for declaracion in politica.statement : [for a in declaracion.actions : startswith(a, "${servicio}:")]]
+      ]))
+    ])
+    error_message = "Si el pipeline lee algo de un servicio, también debe poder leer sus etiquetas; si no, el plan falla al refrescarlo."
+  }
+}
