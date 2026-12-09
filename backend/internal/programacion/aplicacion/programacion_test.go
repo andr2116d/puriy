@@ -24,6 +24,7 @@ type baseEnMemoria struct {
 	rutas    map[int64]dominio.Ruta
 	tarifas  map[int64][]dominio.Tarifa
 	cambios  []aplicacion.Cambio
+	eventos  []aplicacion.SalidaModificada
 	falla    error
 }
 
@@ -35,11 +36,14 @@ func nuevaBase() *baseEnMemoria {
 }
 
 func (b *baseEnMemoria) EnTransaccion(ctx context.Context, hacer func(aplicacion.Transaccion) error) error {
-	tx := &transaccionEnMemoria{salidas: maps.Clone(b.salidas), tarifas: maps.Clone(b.tarifas), base: b, cambios: slices.Clone(b.cambios)}
+	tx := &transaccionEnMemoria{
+		salidas: maps.Clone(b.salidas), tarifas: maps.Clone(b.tarifas), base: b,
+		cambios: slices.Clone(b.cambios), eventos: slices.Clone(b.eventos),
+	}
 	if err := hacer(tx); err != nil {
 		return err
 	}
-	b.salidas, b.tarifas, b.cambios = tx.salidas, tx.tarifas, tx.cambios
+	b.salidas, b.tarifas, b.cambios, b.eventos = tx.salidas, tx.tarifas, tx.cambios, tx.eventos
 	return nil
 }
 
@@ -48,6 +52,7 @@ type transaccionEnMemoria struct {
 	salidas map[int64]aplicacion.Salida
 	tarifas map[int64][]dominio.Tarifa
 	cambios []aplicacion.Cambio
+	eventos []aplicacion.SalidaModificada
 }
 
 func (t *transaccionEnMemoria) BloquearSalida(_ context.Context, id int64) (aplicacion.Salida, error) {
@@ -100,6 +105,30 @@ func (t *transaccionEnMemoria) CrearSalidas(_ context.Context, nuevas []aplicaci
 		ids = append(ids, id)
 	}
 	return ids, nil
+}
+
+func (t *transaccionEnMemoria) Reprogramar(_ context.Context, salidaID int64, saleEn, llegaEn time.Time) error {
+	for id, s := range t.salidas {
+		if id != salidaID && s.BusID == t.salidas[salidaID].BusID && !s.Cancelada && saleEn.Before(s.LlegaEn) && s.SaleEn.Before(llegaEn) {
+			return dominio.ErrBusOcupado
+		}
+	}
+	salida := t.salidas[salidaID]
+	salida.SaleEn, salida.LlegaEn = saleEn, llegaEn
+	t.salidas[salidaID] = salida
+	return nil
+}
+
+func (t *transaccionEnMemoria) Cancelar(_ context.Context, salidaID int64) error {
+	salida := t.salidas[salidaID]
+	salida.Cancelada = true
+	t.salidas[salidaID] = salida
+	return nil
+}
+
+func (t *transaccionEnMemoria) GuardarSalidaModificada(_ context.Context, evento aplicacion.SalidaModificada) error {
+	t.eventos = append(t.eventos, evento)
+	return nil
 }
 
 func (t *transaccionEnMemoria) RegistrarCambio(_ context.Context, cambio aplicacion.Cambio) error {
@@ -279,4 +308,135 @@ func TestProgramarRepetidas(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestReprogramar(t *testing.T) {
+	ahora := func() time.Time { return time.Date(2027, 1, 1, 9, 0, 0, 0, time.UTC) }
+	sale := time.Date(2027, 1, 10, 20, 0, 0, 0, time.UTC)
+	preparar := func(vendidos ...int) *baseEnMemoria {
+		base := nuevaBase()
+		base.salidas[1] = aplicacion.Salida{ID: 1, RutaID: 7, BusID: 10, SaleEn: sale, LlegaEn: sale.Add(13 * time.Hour)}
+		base.vendidos[1] = vendidos
+		return base
+	}
+	nueva := sale.Add(90 * time.Minute)
+
+	t.Run("mueve la salida y su llegada y avisa porque tiene ventas", func(t *testing.T) {
+		base := preparar(12)
+
+		if err := aplicacion.NuevaProgramacion(base, ahora).Reprogramar(t.Context(), "admin-1", 1, nueva); err != nil {
+			t.Fatalf("Reprogramar() = %v, quiere nil", err)
+		}
+
+		salida := base.salidas[1]
+		if !salida.SaleEn.Equal(nueva) || !salida.LlegaEn.Equal(nueva.Add(13*time.Hour)) {
+			t.Errorf("salida = %v a %v, quiere %v a %v", salida.SaleEn, salida.LlegaEn, nueva, nueva.Add(13*time.Hour))
+		}
+		quiere := []aplicacion.SalidaModificada{{SalidaID: 1, Motivo: aplicacion.MotivoReprogramada, SaleEnAntes: sale, SaleEn: nueva}}
+		if diff := cmp.Diff(quiere, base.eventos); diff != "" {
+			t.Errorf("eventos (-quiere +obtenido):\n%s", diff)
+		}
+		if len(base.cambios) != 1 || base.cambios[0].Accion != "reprogramar" || base.cambios[0].HechoPor != "admin-1" {
+			t.Errorf("cambios = %v, quiere uno de reprogramar hecho por admin-1", base.cambios)
+		}
+	})
+
+	t.Run("sin ventas no hay a quién avisar", func(t *testing.T) {
+		base := preparar()
+
+		if err := aplicacion.NuevaProgramacion(base, ahora).Reprogramar(t.Context(), "admin-1", 1, nueva); err != nil {
+			t.Fatalf("Reprogramar() = %v, quiere nil", err)
+		}
+		if len(base.eventos) != 0 || len(base.cambios) != 1 {
+			t.Errorf("eventos = %v y %d cambios, quiere ningún evento y un cambio", base.eventos, len(base.cambios))
+		}
+	})
+
+	pruebas := []struct {
+		nombre   string
+		preparar func(*baseEnMemoria)
+		nueva    time.Time
+		quiere   error
+	}{
+		{nombre: "a una hora que ya pasó", nueva: ahora().Add(-time.Hour), quiere: dominio.ErrSalidaPasada},
+		{nombre: "una salida cancelada", nueva: nueva, quiere: dominio.ErrSalidaCancelada, preparar: func(b *baseEnMemoria) {
+			s := b.salidas[1]
+			s.Cancelada = true
+			b.salidas[1] = s
+		}},
+		{nombre: "a una hora en que el bus tiene otra salida", nueva: nueva, quiere: dominio.ErrBusOcupado, preparar: func(b *baseEnMemoria) {
+			b.salidas[2] = aplicacion.Salida{ID: 2, BusID: 10, SaleEn: sale.Add(14 * time.Hour), LlegaEn: sale.Add(20 * time.Hour)}
+		}},
+	}
+	for _, p := range pruebas {
+		t.Run(p.nombre, func(t *testing.T) {
+			base := preparar(12)
+			if p.preparar != nil {
+				p.preparar(base)
+			}
+
+			err := aplicacion.NuevaProgramacion(base, ahora).Reprogramar(t.Context(), "admin-1", 1, p.nueva)
+			if !errors.Is(err, p.quiere) || len(base.eventos) != 0 || len(base.cambios) != 0 {
+				t.Errorf("Reprogramar() = %v con %d eventos y %d cambios, quiere %v sin eventos ni cambios", err, len(base.eventos), len(base.cambios), p.quiere)
+			}
+		})
+	}
+}
+
+func TestCancelar(t *testing.T) {
+	sale := time.Date(2027, 1, 10, 20, 0, 0, 0, time.UTC)
+	preparar := func(vendidos ...int) *baseEnMemoria {
+		base := nuevaBase()
+		base.salidas[1] = aplicacion.Salida{ID: 1, RutaID: 7, BusID: 10, SaleEn: sale, LlegaEn: sale.Add(13 * time.Hour)}
+		base.vendidos[1] = vendidos
+		return base
+	}
+
+	t.Run("cancela y avisa porque tiene ventas", func(t *testing.T) {
+		base := preparar(12, 40)
+
+		if err := aplicacion.NuevaProgramacion(base, time.Now).Cancelar(t.Context(), "admin-1", 1); err != nil {
+			t.Fatalf("Cancelar() = %v, quiere nil", err)
+		}
+
+		quiere := []aplicacion.SalidaModificada{{SalidaID: 1, Motivo: aplicacion.MotivoCancelada, SaleEnAntes: sale}}
+		if diff := cmp.Diff(quiere, base.eventos); diff != "" {
+			t.Errorf("eventos (-quiere +obtenido):\n%s", diff)
+		}
+		if !base.salidas[1].Cancelada || len(base.cambios) != 1 || base.cambios[0].Accion != "cancelar" {
+			t.Errorf("salida cancelada = %v con cambios %v, quiere cancelada y un cambio de cancelar", base.salidas[1].Cancelada, base.cambios)
+		}
+	})
+
+	t.Run("cancelar dos veces avisa una sola vez", func(t *testing.T) {
+		base := preparar(12)
+		programacion := aplicacion.NuevaProgramacion(base, time.Now)
+
+		for range 2 {
+			if err := programacion.Cancelar(t.Context(), "admin-1", 1); err != nil {
+				t.Fatalf("Cancelar() = %v, quiere nil", err)
+			}
+		}
+		if len(base.eventos) != 1 || len(base.cambios) != 1 {
+			t.Errorf("tras cancelar dos veces hay %d eventos y %d cambios, quiere uno de cada uno", len(base.eventos), len(base.cambios))
+		}
+	})
+
+	t.Run("sin ventas no hay a quién avisar", func(t *testing.T) {
+		base := preparar()
+
+		if err := aplicacion.NuevaProgramacion(base, time.Now).Cancelar(t.Context(), "admin-1", 1); err != nil {
+			t.Fatalf("Cancelar() = %v, quiere nil", err)
+		}
+		if len(base.eventos) != 0 {
+			t.Errorf("eventos = %v, quiere ninguno", base.eventos)
+		}
+	})
+
+	t.Run("una salida que no existe", func(t *testing.T) {
+		err := aplicacion.NuevaProgramacion(preparar(), time.Now).Cancelar(t.Context(), "admin-1", 99)
+		if !errors.Is(err, dominio.ErrNoExiste) {
+			t.Errorf("Cancelar(99) = %v, quiere %v", err, dominio.ErrNoExiste)
+		}
+	})
 }

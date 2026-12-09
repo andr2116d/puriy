@@ -27,7 +27,13 @@ type Transaccion interface {
 	Ruta(ctx context.Context, id int64) (dominio.Ruta, error)
 	// CrearSalidas falla con dominio.ErrBusOcupado si una salida se cruza con otra del mismo bus.
 	CrearSalidas(ctx context.Context, salidas []NuevaSalida) ([]int64, error)
+	// Reprogramar falla con dominio.ErrBusOcupado si el nuevo horario se cruza con otra salida del bus.
+	Reprogramar(ctx context.Context, salidaID int64, saleEn, llegaEn time.Time) error
+	Cancelar(ctx context.Context, salidaID int64) error
 	RegistrarCambio(ctx context.Context, cambio Cambio) error
+	// GuardarSalidaModificada deja el evento para publicarlo después, dentro de la misma
+	// transacción del cambio.
+	GuardarSalidaModificada(ctx context.Context, evento SalidaModificada) error
 }
 
 type Salida struct {
@@ -54,6 +60,20 @@ type Programa struct {
 	PrimeraSalida time.Time
 	Dias          int
 	Tarifas       []dominio.Tarifa
+}
+
+const (
+	MotivoReprogramada = "reprogramada"
+	MotivoCancelada    = "cancelada"
+)
+
+// SalidaModificada avisa que una salida con pasajeros cambió de hora o se canceló. SaleEn queda en
+// cero cuando se canceló.
+type SalidaModificada struct {
+	SalidaID    int64
+	Motivo      string
+	SaleEnAntes time.Time
+	SaleEn      time.Time
 }
 
 // Cambio es una fila del registro de quién cambió qué. La fecha la pone la base al guardarlo.
@@ -156,4 +176,68 @@ func (p *Programacion) ProgramarRepetidas(ctx context.Context, quien string, pro
 		return nil, err
 	}
 	return ids, nil
+}
+
+// Reprogramar mueve la salida a otra hora y su llegada con ella. Si tiene pasajeros, deja el evento
+// SalidaModificada para avisarles.
+func (p *Programacion) Reprogramar(ctx context.Context, quien string, salidaID int64, saleEn time.Time) error {
+	if !saleEn.After(p.ahora()) {
+		return fmt.Errorf("reprogramar la salida %d: %w", salidaID, dominio.ErrSalidaPasada)
+	}
+	return p.base.EnTransaccion(ctx, func(tx Transaccion) error {
+		salida, err := tx.BloquearSalida(ctx, salidaID)
+		if err != nil {
+			return fmt.Errorf("buscar la salida %d: %w", salidaID, err)
+		}
+		if salida.Cancelada {
+			return fmt.Errorf("reprogramar la salida %d: %w", salidaID, dominio.ErrSalidaCancelada)
+		}
+		llegaEn := saleEn.Add(salida.LlegaEn.Sub(salida.SaleEn))
+		if err := tx.Reprogramar(ctx, salidaID, saleEn, llegaEn); err != nil {
+			return fmt.Errorf("reprogramar la salida %d: %w", salidaID, err)
+		}
+		cambio := Cambio{
+			Entidad: "salida", EntidadID: salidaID, Accion: "reprogramar", HechoPor: quien,
+			Detalle: map[string]any{"saleEnAntes": salida.SaleEn, "saleEn": saleEn},
+		}
+		evento := SalidaModificada{SalidaID: salidaID, Motivo: MotivoReprogramada, SaleEnAntes: salida.SaleEn, SaleEn: saleEn}
+		return registrarYAvisar(ctx, tx, cambio, evento)
+	})
+}
+
+// Cancelar deja la salida sin vender. Cancelar una salida ya cancelada no hace nada, así el evento
+// no se repite.
+func (p *Programacion) Cancelar(ctx context.Context, quien string, salidaID int64) error {
+	return p.base.EnTransaccion(ctx, func(tx Transaccion) error {
+		salida, err := tx.BloquearSalida(ctx, salidaID)
+		if err != nil {
+			return fmt.Errorf("buscar la salida %d: %w", salidaID, err)
+		}
+		if salida.Cancelada {
+			return nil
+		}
+		if err := tx.Cancelar(ctx, salidaID); err != nil {
+			return fmt.Errorf("cancelar la salida %d: %w", salidaID, err)
+		}
+		cambio := Cambio{Entidad: "salida", EntidadID: salidaID, Accion: "cancelar", HechoPor: quien, Detalle: map[string]any{}}
+		evento := SalidaModificada{SalidaID: salidaID, Motivo: MotivoCancelada, SaleEnAntes: salida.SaleEn}
+		return registrarYAvisar(ctx, tx, cambio, evento)
+	})
+}
+
+func registrarYAvisar(ctx context.Context, tx Transaccion, cambio Cambio, evento SalidaModificada) error {
+	if err := tx.RegistrarCambio(ctx, cambio); err != nil {
+		return fmt.Errorf("registrar el cambio de la salida %d: %w", evento.SalidaID, err)
+	}
+	vendidos, err := tx.AsientosVendidos(ctx, evento.SalidaID)
+	if err != nil {
+		return fmt.Errorf("leer los asientos vendidos de la salida %d: %w", evento.SalidaID, err)
+	}
+	if len(vendidos) == 0 {
+		return nil
+	}
+	if err := tx.GuardarSalidaModificada(ctx, evento); err != nil {
+		return fmt.Errorf("guardar el aviso de la salida %d: %w", evento.SalidaID, err)
+	}
+	return nil
 }
