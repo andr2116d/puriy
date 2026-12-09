@@ -17,3 +17,8 @@ output "rol_arn" {
   description = "ARN del rol que usa AWS Backup, para correr una copia a pedido con los mismos permisos."
   value       = aws_iam_role.this.arn
 }
+
+output "plan_reglas" {
+  description = "Reglas del plan de respaldo, con su horario y su retención."
+  value       = aws_backup_plan.this.rule
+}
