@@ -39,6 +39,7 @@ resource "aws_iam_role_policy" "permisos" {
   policy = var.permisos_json
 }
 
+#trivy:ignore:AWS-0017 los logs no llevan datos personales ni secretos y CloudWatch ya los cifra; una llave por función no agrega protección
 resource "aws_cloudwatch_log_group" "this" {
   #checkov:skip=CKV_AWS_158:los logs no llevan datos personales ni secretos y CloudWatch ya los cifra; una llave por función no agrega protección
   #checkov:skip=CKV_AWS_338:cada entorno elige la retención: prod guarda un año, y dev y qa menos porque solo registran pruebas
