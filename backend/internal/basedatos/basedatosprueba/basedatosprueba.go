@@ -10,6 +10,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/testcontainers/testcontainers-go"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/andr2116d/puriy/backend/internal/basedatos"
+	"github.com/andr2116d/puriy/backend/migraciones"
 )
 
 // NuevaBase levanta un PostgreSQL 18 vacío, con el rol rds_iam que en RDS ya existe, y devuelve un
@@ -41,6 +44,26 @@ func NuevaBase(t *testing.T) *pgxpool.Pool {
 	}
 	t.Cleanup(pool.Close)
 	return pool
+}
+
+// NuevaBaseMigrada levanta la base con todas las migraciones aplicadas por su dueño y devuelve un
+// pool del usuario puriy_api, el mismo con que entra la API, así cada prueba también revisa sus
+// permisos.
+func NuevaBaseMigrada(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	duenio := NuevaBase(t)
+	if _, err := basedatos.Migrar(t.Context(), duenio, migraciones.Archivos); err != nil {
+		t.Fatalf("migrar la base: %v", err)
+	}
+	config := duenio.Config()
+	config.ConnConfig.User = "puriy_api"
+	config.ConnConfig.Password = "puriy_api"
+	api, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatalf("abrir el pool de puriy_api: %v", err)
+	}
+	t.Cleanup(api.Close)
+	return api
 }
 
 // El script vive en la infraestructura local; se busca desde este archivo porque cada prueba corre
