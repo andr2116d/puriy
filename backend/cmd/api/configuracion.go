@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/andr2116d/puriy/backend/internal/acceso/cognito"
+	"github.com/andr2116d/puriy/backend/internal/basedatos"
 )
 
 const puertoPorDefecto = "8080"
@@ -12,6 +13,7 @@ const puertoPorDefecto = "8080"
 type configuracion struct {
 	puerto   string
 	emisores []cognito.Emisor
+	base     basedatos.Configuracion
 }
 
 func leerConfiguracion(variable func(string) string) (configuracion, error) {
@@ -44,6 +46,11 @@ func leerConfiguracion(variable func(string) string) (configuracion, error) {
 			Personal:  g.personal,
 		})
 	}
+	base, err := basedatos.LeerConfiguracion(variable)
+	if err != nil {
+		return configuracion{}, err
+	}
+	c.base = base
 	return c, nil
 }
 
