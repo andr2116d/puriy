@@ -155,6 +155,7 @@ resource "aws_cloudfront_distribution" "this" {
   #checkov:skip=CKV_AWS_86:cada pedido ya queda en los registros del WAF, que pasan por la misma distribución
   #checkov:skip=CKV_AWS_374:los pasajeros pueden comprar desde fuera del Perú, así que no se limita por país
   #checkov:skip=CKV_AWS_310:la web y la API tienen un solo origen cada una; la caída de una zona la cubren el balanceador y ECS
+  #checkov:skip=CKV_AWS_68:el WAF es obligatorio y de alcance CloudFront por la validación de web_acl_arn; en el primer despliegue de un entorno su ARN se conoce recién al aplicar y el escaneo del plan lo toma como vacío
   enabled             = true
   is_ipv6_enabled     = true
   http_version        = "http2and3"
