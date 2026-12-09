@@ -3,15 +3,26 @@ locals {
   entorno  = "qa"
 }
 
+# La zona y el repositorio de la imagen viven en global y los comparten los tres entornos.
+data "aws_route53_zone" "puriy" {
+  name = "puriy.andr2116d.online"
+}
+
+data "aws_ecr_repository" "api" {
+  name = "${local.proyecto}-api"
+}
+
 module "red" {
   source = "../../modulos/red"
 
-  proyecto          = local.proyecto
-  entorno           = local.entorno
-  cidr              = "10.20.0.0/16"
-  zonas             = ["${var.region}a", "${var.region}b"]
-  nat_habilitado    = false
-  dominios_externos = ["api.culqi.com"]
+  proyecto           = local.proyecto
+  entorno            = local.entorno
+  cidr               = "10.20.0.0/16"
+  zonas              = ["${var.region}a", "${var.region}b"]
+  nat_habilitado     = false
+  dominios_externos  = ["api.culqi.com"]
+  servicios_privados = ["ecr.api", "ecr.dkr", "logs"]
+  endpoints_por_zona = false
 }
 
 module "base_datos" {
@@ -43,4 +54,30 @@ module "proteccion" {
   proyecto            = local.proyecto
   entorno             = local.entorno
   retencion_logs_dias = 30
+}
+
+module "api" {
+  source = "../../modulos/api"
+
+  proyecto                      = local.proyecto
+  entorno                       = local.entorno
+  vpc_id                        = module.red.vpc_id
+  vpc_cidr_block                = module.red.vpc_cidr_block
+  subred_ids                    = module.red.subred_privada_ids
+  dominio                       = "api.qa.puriy.andr2116d.online"
+  zona_id                       = data.aws_route53_zone.puriy.zone_id
+  imagen                        = "${data.aws_ecr_repository.api.repository_url}:${var.imagen_api_etiqueta}"
+  repositorio_imagen_arn        = data.aws_ecr_repository.api.arn
+  cpu                           = 256
+  memoria_mb                    = 512
+  tareas                        = 1
+  retencion_logs_dias           = 30
+  proteccion_borrado_habilitada = false
+
+  variables_entorno = {
+    COGNITO_EMISOR_PASAJEROS  = module.identidad.emisores["pasajeros"]
+    COGNITO_EMISOR_PERSONAL   = module.identidad.emisores["personal"]
+    COGNITO_CLIENTE_PASAJEROS = module.identidad.cliente_ids["pasajeros"]
+    COGNITO_CLIENTE_PERSONAL  = module.identidad.cliente_ids["personal"]
+  }
 }
