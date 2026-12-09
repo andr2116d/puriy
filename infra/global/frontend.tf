@@ -89,8 +89,8 @@ data "aws_iam_policy_document" "escritura_frontend" {
 
   # Crear no se puede limitar por recurso, porque todavía no existe; donde AWS lo permite, se limita
   # por la etiqueta del entorno.
-  #checkov:skip=CKV_AWS_356:crear una distribución, un origen privado, un OAC, una función o una política de cabeceras no acepta un recurso
-  #checkov:skip=CKV_AWS_111:crear un OAC o una política de cabeceras no acepta un recurso ni etiquetas, así que AWS no da cómo limitarlo
+  #checkov:skip=CKV_AWS_356:crear una distribución, un origen privado, un OAC, una función o una política de caché, de origen o de cabeceras no acepta un recurso
+  #checkov:skip=CKV_AWS_111:crear un OAC o una política de caché, de origen o de cabeceras no acepta un recurso ni etiquetas, así que AWS no da cómo limitarlo
   statement {
     sid       = "CloudFrontCrearConSuEtiqueta"
     actions   = ["cloudfront:CreateDistribution", "cloudfront:CreateFunction", "cloudfront:CreateVpcOrigin"]
@@ -105,31 +105,37 @@ data "aws_iam_policy_document" "escritura_frontend" {
 
   statement {
     sid       = "CloudFrontCrearSinEtiquetas"
-    actions   = ["cloudfront:CreateOriginAccessControl", "cloudfront:CreateResponseHeadersPolicy"]
+    actions   = ["cloudfront:CreateCachePolicy", "cloudfront:CreateOriginAccessControl", "cloudfront:CreateOriginRequestPolicy", "cloudfront:CreateResponseHeadersPolicy"]
     resources = ["*"]
   }
 
   # CloudFront no acepta condiciones por etiqueta ni lleva el nombre del entorno en el ARN de una
-  # distribución, un origen privado, un OAC o una política de cabeceras. En una sola cuenta no se
+  # distribución, un origen privado, un OAC o una política de caché, de origen o de cabeceras. En una sola cuenta no se
   # puede impedir que un entorno cambie lo de otro; la rama de cada rol es lo que protege a prod.
   statement {
     sid = "CloudFrontCambiarLaWeb"
     actions = [
       "cloudfront:CreateInvalidation",
+      "cloudfront:DeleteCachePolicy",
       "cloudfront:DeleteDistribution",
       "cloudfront:DeleteOriginAccessControl",
+      "cloudfront:DeleteOriginRequestPolicy",
       "cloudfront:DeleteResponseHeadersPolicy",
       "cloudfront:DeleteVpcOrigin",
       "cloudfront:TagResource",
       "cloudfront:UntagResource",
+      "cloudfront:UpdateCachePolicy",
       "cloudfront:UpdateDistribution",
       "cloudfront:UpdateOriginAccessControl",
+      "cloudfront:UpdateOriginRequestPolicy",
       "cloudfront:UpdateResponseHeadersPolicy",
       "cloudfront:UpdateVpcOrigin",
     ]
     resources = [
+      "${local.arn_cloudfront}:cache-policy/*",
       "${local.arn_cloudfront}:distribution/*",
       "${local.arn_cloudfront}:origin-access-control/*",
+      "${local.arn_cloudfront}:origin-request-policy/*",
       "${local.arn_cloudfront}:response-headers-policy/*",
       "${local.arn_cloudfront}:vpcorigin/*",
     ]
