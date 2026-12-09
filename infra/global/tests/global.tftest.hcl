@@ -87,7 +87,7 @@ run "el_estado_solo_acepta_tls_y_limpia_versiones_viejas" {
 
   assert {
     condition = anytrue([
-      for declaracion in data.aws_iam_policy_document.bucket_estado.statement :
+      for declaracion in data.aws_iam_policy_document.solo_tls["estado"].statement :
       declaracion.effect == "Deny" && anytrue([
         for condicion in declaracion.condition :
         condicion.variable == "aws:SecureTransport" && condicion.values == tolist(["false"])
@@ -98,7 +98,7 @@ run "el_estado_solo_acepta_tls_y_limpia_versiones_viejas" {
 
   assert {
     condition = anytrue([
-      for declaracion in data.aws_iam_policy_document.bucket_estado.statement :
+      for declaracion in data.aws_iam_policy_document.solo_tls["estado"].statement :
       declaracion.effect == "Deny" && anytrue([
         for condicion in declaracion.condition :
         condicion.test == "NumericLessThan" && condicion.variable == "s3:TlsVersion" && condicion.values == tolist(["1.2"])
