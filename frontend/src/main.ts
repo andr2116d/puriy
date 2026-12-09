@@ -8,6 +8,9 @@ import { crearAlmacenNavegador } from './acceso/infraestructura/almacenNavegador
 import { crearApiAcceso } from './acceso/infraestructura/apiAcceso'
 import { crearProveedorCognito } from './acceso/infraestructura/proveedorCognito'
 import { llaveAcceso } from './acceso/presentacion/llaveAcceso'
+import { crearProgramacion } from './programacion/aplicacion/programacion'
+import { crearApiProgramacion } from './programacion/infraestructura/apiProgramacion'
+import { llaveProgramacion } from './programacion/presentacion/llaveProgramacion'
 import { crearRuteador } from './router'
 
 const entorno = import.meta.env
@@ -27,8 +30,11 @@ const acceso = crearAcceso({
   ahora,
 })
 
+const programacion = crearProgramacion({ api: crearApiProgramacion(), sesiones: acceso })
+
 createApp(App)
   .provide(llaveAcceso, acceso)
+  .provide(llaveProgramacion, programacion)
   .use(createPinia())
   .use(crearRuteador({ acceso }))
   .mount('#app')
