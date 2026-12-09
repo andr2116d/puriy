@@ -918,15 +918,108 @@ run "el_pipeline_lee_las_etiquetas_de_todo_lo_que_lee" {
     condition = alltrue([
       for servicio, accion in var.etiquetas_por_servicio :
       contains(flatten([
-        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_funciones] :
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones] :
         [for declaracion in politica.statement : declaracion.actions]
       ]), accion)
       if anytrue(flatten([
-        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_funciones] :
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones] :
         [for declaracion in politica.statement : [for a in declaracion.actions : startswith(a, "${servicio}:")]]
       ]))
     ])
     error_message = "Si el pipeline lee algo de un servicio, también debe poder leer sus etiquetas; si no, el plan falla al refrescarlo."
+  }
+}
+
+run "el_plan_solo_lee_la_web" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_frontend.statement : [
+        for accion in declaracion.actions :
+        !strcontains(accion, "*") && length(regexall("^[a-z0-9-]+:(Describe|Get|List)", accion)) > 0
+      ]
+    ]))
+    error_message = "La lectura de la web solo debe tener acciones Describe, Get o List, sin comodines."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_frontend.statement : [
+        for accion in declaracion.actions : contains(["cloudfront:ListCachePolicies", "cloudfront:ListOriginRequestPolicies", "ec2:DescribeInstances", "ec2:DescribeRegions"], accion)
+      ] if declaracion.resources == toset(["*"])
+    ]))
+    error_message = "Solo las acciones que AWS no deja limitar por recurso pueden ir sobre *."
+  }
+
+  assert {
+    condition     = contains(keys(aws_iam_role_policy_attachment.despliegue_lectura_frontend), "dev") && aws_iam_role_policy_attachment.plan_lectura_frontend.role == aws_iam_role.plan.name
+    error_message = "El plan y cada despliegue deben poder leer la web."
+  }
+}
+
+run "cada_despliegue_solo_toca_la_web_de_su_entorno" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_frontend[entorno].statement : [
+          for accion in declaracion.actions : !strcontains(accion, "*")
+        ]
+      ]
+    ]))
+    error_message = "La escritura de la web no debe usar comodines en las acciones."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_frontend[entorno].statement : [
+          for recurso in declaracion.resources : strcontains(recurso, "puriy-project-${entorno}-")
+        ] if startswith(declaracion.sid, "S3") || declaracion.sid == "CloudFrontFuncionesDelEntorno"
+      ]
+    ]))
+    error_message = "El bucket, sus archivos y las funciones solo deben tocarse con el nombre del propio entorno."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : alltrue([
+        for declaracion in data.aws_iam_policy_document.escritura_frontend[entorno].statement :
+        anytrue([for condicion in declaracion.condition : condicion.variable == "aws:RequestTag/Entorno" && condicion.values == tolist([entorno])])
+        if declaracion.sid == "CloudFrontCrearConSuEtiqueta"
+      ])
+    ])
+    error_message = "Crear una distribución, un origen privado o una función debe exigir la etiqueta del propio entorno."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_frontend[entorno].statement :
+        toset(declaracion.actions) == toset(["kms:Decrypt", "kms:GenerateDataKey"])
+        && anytrue([for condicion in declaracion.condition : condicion.variable == "kms:ViaService" && condicion.values == tolist(["s3.sa-east-1.amazonaws.com"])])
+        && anytrue([for condicion in declaracion.condition : condicion.variable == "aws:ResourceTag/Entorno" && condicion.values == tolist([entorno])])
+      ])
+    ])
+    error_message = "Subir la web solo debe usar la llave del propio entorno, y solo a través de S3."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : alltrue([
+        for declaracion in data.aws_iam_policy_document.escritura_frontend[entorno].statement :
+        anytrue([for condicion in declaracion.condition : condicion.variable == "aws:ResourceTag/Entorno" && condicion.values == tolist([entorno])])
+        if contains(declaracion.actions, "acm:DeleteCertificate")
+      ])
+    ])
+    error_message = "Borrar un certificado de la web solo debe valer para los del propio entorno."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_frontend) == 3
+    error_message = "Cada despliegue debe tener la escritura de la web de su propio entorno."
   }
 }
 

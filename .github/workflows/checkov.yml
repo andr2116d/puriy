@@ -23,10 +23,18 @@ jobs:
             -d infra --framework terraform --external-checks-dir .github/checkov -o json -o sarif \
             --output-file-path resultados-checkov --soft-fail
 
+      # Code scanning muestra como abierta cada excepción justificada, aunque el SARIF la marque
+      # como suprimida; por eso solo se sube lo que de verdad falla. El archivo va fuera de
+      # resultados-checkov porque esa carpeta la crea Docker como root.
+      - name: Dejar en el SARIF solo los problemas sin excepción
+        run: |
+          jq '.runs[].results |= map(select((.suppressions // []) | length == 0))' \
+            resultados-checkov/results_sarif.sarif > problemas-checkov.sarif
+
       - name: Marcar los problemas en el código del PR
         uses: github/codeql-action/upload-sarif@v4
         with:
-          sarif_file: resultados-checkov/results_sarif.sarif
+          sarif_file: problemas-checkov.sarif
           category: checkov
 
       - name: Comentar el resultado en el PR

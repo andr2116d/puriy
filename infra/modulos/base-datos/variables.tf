@@ -33,10 +33,20 @@ variable "subred_ids" {
 }
 
 variable "grupos_permitidos_ids" {
-  type        = set(string)
-  description = "Grupos de seguridad que pueden conectarse a PostgreSQL. Mientras la lista esté vacía, nadie entra."
-  default     = []
+  type        = map(string)
+  description = "Grupos de seguridad que pueden conectarse a PostgreSQL, como el de las tareas de la API, cada uno con un nombre fijo. El nombre va como llave porque el ID recién se conoce al crear el grupo, y Terraform necesita las llaves desde el plan. Mientras no haya ninguno, nadie entra."
+  default     = {}
   nullable    = false
+
+  validation {
+    condition     = alltrue([for nombre in keys(var.grupos_permitidos_ids) : can(regex("^[a-z][a-z0-9-]*$", nombre))])
+    error_message = "El nombre de cada grupo permitido debe ir en minúsculas, con letras, números o guiones."
+  }
+
+  validation {
+    condition     = length(distinct(values(var.grupos_permitidos_ids))) == length(var.grupos_permitidos_ids)
+    error_message = "Un mismo grupo de seguridad no puede aparecer con dos nombres."
+  }
 }
 
 variable "version_motor" {

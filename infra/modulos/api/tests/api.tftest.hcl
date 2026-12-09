@@ -185,7 +185,7 @@ run "solo_los_grupos_permitidos_llegan_al_balanceador" {
   command = apply
 
   variables {
-    grupos_permitidos_ids = ["sg-0123456789abcdef0"]
+    grupos_permitidos_ids = { cloudfront = "sg-0123456789abcdef0" }
   }
 
   assert {

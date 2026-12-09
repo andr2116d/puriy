@@ -1,6 +1,7 @@
 locals {
   proyecto = "puriy-project"
   entorno  = "qa"
+  dominio  = "qa.puriy.andr2116d.online"
 }
 
 # La zona y el repositorio de la imagen viven en global y los comparten los tres entornos.
@@ -32,7 +33,7 @@ module "base_datos" {
   entorno                       = local.entorno
   vpc_id                        = module.red.vpc_id
   subred_ids                    = module.red.subred_datos_ids
-  grupos_permitidos_ids         = [module.api.grupo_seguridad_tareas_id]
+  grupos_permitidos_ids         = { api = module.api.grupo_seguridad_tareas_id }
   clase_instancia               = "db.t4g.micro"
   almacenamiento_gb             = 20
   retencion_respaldos_dias      = 7
@@ -65,7 +66,7 @@ module "api" {
   vpc_id                        = module.red.vpc_id
   vpc_cidr_block                = module.red.vpc_cidr_block
   subred_ids                    = module.red.subred_privada_ids
-  dominio                       = "api.qa.puriy.andr2116d.online"
+  dominio                       = "api.${local.dominio}"
   zona_id                       = data.aws_route53_zone.puriy.zone_id
   imagen                        = "${data.aws_ecr_repository.api.repository_url}:${var.etiqueta_backend}"
   repositorio_imagen_arn        = data.aws_ecr_repository.api.arn
@@ -76,6 +77,7 @@ module "api" {
   retencion_logs_dias           = 30
   proteccion_borrado_habilitada = false
   salida_internet_habilitada    = true
+  grupos_permitidos_ids         = { cloudfront = module.frontend.grupo_seguridad_cloudfront_id }
 
   base_datos = {
     host                      = module.base_datos.db_instance_address
@@ -92,5 +94,26 @@ module "api" {
     COGNITO_EMISOR_PERSONAL   = module.identidad.emisores["personal"]
     COGNITO_CLIENTE_PASAJEROS = module.identidad.cliente_ids["pasajeros"]
     COGNITO_CLIENTE_PERSONAL  = module.identidad.cliente_ids["personal"]
+  }
+}
+
+module "frontend" {
+  source = "../../modulos/frontend"
+
+  proyecto        = local.proyecto
+  entorno         = local.entorno
+  dominio         = local.dominio
+  zona_id         = data.aws_route53_zone.puriy.zone_id
+  web_acl_arn     = module.proteccion.web_acl_arn
+  vpc_id          = module.red.vpc_id
+  balanceador_arn = module.api.balanceador_arn
+  dominio_api     = module.api.certificado_domain_name
+
+  configuracion = {
+    cognito = {
+      region            = var.region
+      cliente_pasajeros = module.identidad.cliente_ids["pasajeros"]
+      cliente_personal  = module.identidad.cliente_ids["personal"]
+    }
   }
 }
