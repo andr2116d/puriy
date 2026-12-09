@@ -450,7 +450,7 @@ run "ningun_rol_se_pasa_sin_decir_a_que_servicio" {
   assert {
     condition = alltrue(flatten([
       for entorno in ["dev", "qa", "prod"] : [
-        for declaracion in concat(data.aws_iam_policy_document.escritura_red_servicios[entorno].statement, data.aws_iam_policy_document.escritura_base_datos[entorno].statement) :
+        for declaracion in concat(data.aws_iam_policy_document.escritura_red_servicios[entorno].statement, data.aws_iam_policy_document.escritura_base_datos[entorno].statement, data.aws_iam_policy_document.escritura_api[entorno].statement) :
         anytrue([
           for condicion in declaracion.condition :
           condicion.variable == "iam:PassedToService" && length(condicion.values) == 1 && !strcontains(condicion.values[0], "*")
@@ -463,7 +463,7 @@ run "ningun_rol_se_pasa_sin_decir_a_que_servicio" {
   assert {
     condition = alltrue(flatten([
       for entorno in ["dev", "qa", "prod"] : [
-        for declaracion in concat(data.aws_iam_policy_document.escritura_red_servicios[entorno].statement, data.aws_iam_policy_document.escritura_base_datos[entorno].statement) :
+        for declaracion in concat(data.aws_iam_policy_document.escritura_red_servicios[entorno].statement, data.aws_iam_policy_document.escritura_base_datos[entorno].statement, data.aws_iam_policy_document.escritura_api[entorno].statement) :
         declaracion.actions == toset(["iam:PassRole"]) if contains(declaracion.actions, "iam:PassRole")
       ]
     ]))
@@ -740,5 +740,115 @@ run "la_imagen_de_la_api_se_guarda_una_vez_para_los_tres_entornos" {
   assert {
     condition     = output.repositorio_api_url == aws_ecr_repository.api.repository_url
     error_message = "La salida debe dar la dirección del repositorio, que usa el pipeline para subir la imagen."
+  }
+}
+
+run "el_plan_solo_lee_la_api" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_api.statement : [
+        for accion in declaracion.actions :
+        !strcontains(accion, "*") && length(regexall("^[a-z0-9-]+:(Describe|Get|List)", accion)) > 0
+      ]
+    ]))
+    error_message = "La lectura de la API solo debe tener acciones Describe, Get o List, sin comodines."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_api.statement : [
+        for accion in declaracion.actions :
+        startswith(accion, "elasticloadbalancing:Describe") || contains(["ecs:DescribeTaskDefinition", "route53:ListHostedZones", "route53:ListHostedZonesByName", "ec2:DescribeManagedPrefixLists"], accion)
+      ] if declaracion.resources == toset(["*"])
+    ]))
+    error_message = "Solo las acciones que AWS no deja limitar por recurso pueden ir sobre *."
+  }
+
+  assert {
+    condition     = contains(keys(aws_iam_role_policy_attachment.despliegue_lectura_api), "dev") && aws_iam_role_policy_attachment.plan_lectura_api.role == aws_iam_role.plan.name
+    error_message = "El plan y cada despliegue deben poder leer la API."
+  }
+}
+
+run "cada_despliegue_solo_toca_la_api_de_su_entorno" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_api[entorno].statement : [
+          for accion in declaracion.actions : !strcontains(accion, "*")
+        ]
+      ]
+    ]))
+    error_message = "La escritura de la API no debe usar comodines en las acciones."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_api[entorno].statement : [
+          for recurso in declaracion.resources : strcontains(recurso, "puriy-project-${entorno}")
+        ] if startswith(declaracion.sid, "Ecs") || startswith(declaracion.sid, "Balanceador")
+      ]
+    ]))
+    error_message = "El clúster, el servicio, las tareas y el balanceador solo deben tocarse con el nombre del propio entorno."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : alltrue([
+        for declaracion in data.aws_iam_policy_document.escritura_api[entorno].statement :
+        anytrue([for condicion in declaracion.condition : condicion.variable == "elasticloadbalancing:Scheme" && condicion.values == tolist(["internal"])])
+        if contains(declaracion.actions, "elasticloadbalancing:CreateLoadBalancer")
+      ])
+    ])
+    error_message = "El pipeline solo debe poder crear balanceadores internos, así ninguno queda expuesto a internet."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno, nombres in { dev = ["dev.puriy.andr2116d.online", "*.dev.puriy.andr2116d.online"], qa = ["qa.puriy.andr2116d.online", "*.qa.puriy.andr2116d.online"], prod = ["puriy.andr2116d.online", "*.puriy.andr2116d.online"] } : alltrue([
+        for declaracion in data.aws_iam_policy_document.escritura_api[entorno].statement :
+        anytrue([for condicion in declaracion.condition : contains(["acm:DomainNames", "route53:ChangeResourceRecordSetsNormalizedRecordNames"], condicion.variable) && condicion.test == "ForAllValues:StringLike" && condicion.values == tolist(nombres)])
+        if contains(declaracion.actions, "acm:RequestCertificate") || contains(declaracion.actions, "route53:ChangeResourceRecordSets")
+      ])
+    ])
+    error_message = "Cada entorno solo debe pedir certificados y cambiar registros con los nombres de su propio dominio."
+  }
+
+  assert {
+    condition = alltrue([
+      for declaracion in data.aws_iam_policy_document.escritura_api["prod"].statement :
+      anytrue([for condicion in declaracion.condition : condicion.test == "ForAllValues:StringNotLike" && toset(condicion.values) == toset(["dev.puriy.andr2116d.online", "*.dev.puriy.andr2116d.online", "qa.puriy.andr2116d.online", "*.qa.puriy.andr2116d.online"])])
+      if contains(declaracion.actions, "acm:RequestCertificate") || contains(declaracion.actions, "route53:ChangeResourceRecordSets")
+    ])
+    error_message = "Prod usa la raíz de la zona, así que debe excluir los nombres de dev y qa para no tocarlos."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : alltrue([
+        for declaracion in data.aws_iam_policy_document.escritura_api[entorno].statement :
+        anytrue([for condicion in declaracion.condition : condicion.variable == "route53:ChangeResourceRecordSetsRecordTypes" && toset(condicion.values) == toset(["A", "AAAA", "CNAME"])])
+        if contains(declaracion.actions, "route53:ChangeResourceRecordSets")
+      ])
+    ])
+    error_message = "Los entornos solo deben crear registros A, AAAA y CNAME; nunca NS, que delegaría parte de la zona."
+  }
+
+  assert {
+    condition = (
+      anytrue([for declaracion in data.aws_iam_policy_document.escritura_api["dev"].statement : contains(declaracion.actions, "ecr:PutImage")])
+      && alltrue([for entorno in ["qa", "prod"] : alltrue([for declaracion in data.aws_iam_policy_document.escritura_api[entorno].statement : !contains(declaracion.actions, "ecr:PutImage")])])
+    )
+    error_message = "Solo dev debe subir imágenes: qa y prod despliegan la misma que ya pasó por dev."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_api) == 3
+    error_message = "Cada despliegue debe tener la escritura de la API de su propio entorno."
   }
 }
