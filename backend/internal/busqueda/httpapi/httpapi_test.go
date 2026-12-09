@@ -1,0 +1,158 @@
+package httpapi_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/andr2116d/puriy/backend/internal/busqueda/dominio"
+	"github.com/andr2116d/puriy/backend/internal/busqueda/httpapi"
+)
+
+type buscadorFalso struct {
+	viajes   []dominio.Viaje
+	ciudades []string
+	err      error
+	pedido   [3]string
+}
+
+func (b *buscadorFalso) Buscar(_ context.Context, origen, destino, fecha string) ([]dominio.Viaje, error) {
+	b.pedido = [3]string{origen, destino, fecha}
+	return b.viajes, b.err
+}
+
+func (b *buscadorFalso) Ciudades(context.Context) ([]string, error) {
+	return b.ciudades, b.err
+}
+
+func pedir(t *testing.T, buscador *buscadorFalso, ruta string) *httptest.ResponseRecorder {
+	t.Helper()
+	ruteador := http.NewServeMux()
+	httpapi.Registrar(ruteador, buscador)
+	respuesta := httptest.NewRecorder()
+	ruteador.ServeHTTP(respuesta, httptest.NewRequest(http.MethodGet, ruta, nil))
+	return respuesta
+}
+
+func cuerpo[T any](t *testing.T, respuesta *httptest.ResponseRecorder) T {
+	t.Helper()
+	var valor T
+	if err := json.NewDecoder(respuesta.Body).Decode(&valor); err != nil {
+		t.Fatalf("leer la respuesta %q: %v", respuesta.Body.String(), err)
+	}
+	return valor
+}
+
+func TestBuscarViajes(t *testing.T) {
+	lima := dominio.ZonaLima()
+	sube := time.Date(2026, 12, 11, 5, 0, 0, 0, lima)
+	buscador := &buscadorFalso{viajes: []dominio.Viaje{{
+		SalidaID: 7,
+		Sube:     dominio.Parada{Orden: 2, Ciudad: "Trujillo", Terminal: "Terminal Trujillo", Hora: sube},
+		Baja:     dominio.Parada{Orden: 3, Ciudad: "Chiclayo", Terminal: "Terminal Chiclayo", Hora: sube.Add(4 * time.Hour)},
+		Servicios: []dominio.Servicio{
+			{TipoAsiento: "Cama 140°", PrecioCentimos: 3400},
+			{TipoAsiento: "Cama 160°", PrecioCentimos: 4300},
+		},
+		AsientosLibres: 13,
+	}}}
+
+	respuesta := pedir(t, buscador, "/api/viajes?origen=Trujillo&destino=Chiclayo&fecha=2026-12-11")
+
+	if respuesta.Code != http.StatusOK {
+		t.Fatalf("estado = %d, quiere 200", respuesta.Code)
+	}
+	if diff := cmp.Diff([3]string{"Trujillo", "Chiclayo", "2026-12-11"}, buscador.pedido); diff != "" {
+		t.Errorf("pedido al buscador (-quiere +obtenido):\n%s", diff)
+	}
+	quiere := []map[string]any{{
+		"salidaId":            float64(7),
+		"sube":                map[string]any{"orden": float64(2), "ciudad": "Trujillo", "terminal": "Terminal Trujillo", "hora": "2026-12-11T05:00:00-05:00"},
+		"baja":                map[string]any{"orden": float64(3), "ciudad": "Chiclayo", "terminal": "Terminal Chiclayo", "hora": "2026-12-11T09:00:00-05:00"},
+		"duracionMinutos":     float64(240),
+		"precioDesdeCentimos": float64(3400),
+		"servicios": []any{
+			map[string]any{"tipoAsiento": "Cama 140°", "precioCentimos": float64(3400)},
+			map[string]any{"tipoAsiento": "Cama 160°", "precioCentimos": float64(4300)},
+		},
+		"asientosLibres": float64(13),
+	}}
+	if diff := cmp.Diff(quiere, cuerpo[[]map[string]any](t, respuesta)); diff != "" {
+		t.Errorf("cuerpo (-quiere +obtenido):\n%s", diff)
+	}
+}
+
+func TestBuscarViajesSinResultados(t *testing.T) {
+	respuesta := pedir(t, &buscadorFalso{}, "/api/viajes?origen=Lima&destino=Huaraz&fecha=2026-12-11")
+
+	if obtenido := respuesta.Body.String(); respuesta.Code != http.StatusOK || obtenido != "[]\n" {
+		t.Errorf("respuesta = %d %q, quiere 200 con una lista vacía", respuesta.Code, obtenido)
+	}
+}
+
+func TestBuscarViajesRechazado(t *testing.T) {
+	pruebas := []struct {
+		err     error
+		mensaje string
+	}{
+		{err: dominio.ErrFechaPasada, mensaje: "Elige una fecha desde hoy."},
+		{err: dominio.ErrMismaCiudad, mensaje: "El origen y el destino deben ser distintos."},
+		{err: dominio.ErrFechaLejana, mensaje: "Elige una fecha dentro de los próximos 90 días."},
+		{err: dominio.ErrFechaInvalida, mensaje: "La fecha no es válida."},
+		{err: dominio.ErrFaltaCiudad, mensaje: "Elige el origen y el destino."},
+	}
+	for _, p := range pruebas {
+		t.Run(p.mensaje, func(t *testing.T) {
+			buscador := &buscadorFalso{err: fmt.Errorf("%w: con detalle interno", p.err)}
+
+			respuesta := pedir(t, buscador, "/api/viajes?origen=Lima&destino=Lima&fecha=2026-12-08")
+
+			if respuesta.Code != http.StatusBadRequest {
+				t.Errorf("estado = %d, quiere 400", respuesta.Code)
+			}
+			if diff := cmp.Diff(map[string]string{"error": p.mensaje}, cuerpo[map[string]string](t, respuesta)); diff != "" {
+				t.Errorf("cuerpo (-quiere +obtenido):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestBuscarViajesConFalla(t *testing.T) {
+	respuesta := pedir(t, &buscadorFalso{err: errors.New("la base no responde en 10.0.3.4")}, "/api/viajes?origen=Lima&destino=Trujillo&fecha=2026-12-11")
+
+	if respuesta.Code != http.StatusInternalServerError {
+		t.Errorf("estado = %d, quiere 500", respuesta.Code)
+	}
+	if diff := cmp.Diff(map[string]string{"error": "Internal Server Error"}, cuerpo[map[string]string](t, respuesta)); diff != "" {
+		t.Errorf("cuerpo sin el detalle interno (-quiere +obtenido):\n%s", diff)
+	}
+}
+
+func TestCiudades(t *testing.T) {
+	respuesta := pedir(t, &buscadorFalso{ciudades: []string{"Chiclayo", "Lima"}}, "/api/ciudades")
+
+	if respuesta.Code != http.StatusOK {
+		t.Fatalf("estado = %d, quiere 200", respuesta.Code)
+	}
+	if cache := respuesta.Header().Get("Cache-Control"); cache != "public, max-age=3600" {
+		t.Errorf("Cache-Control = %q, quiere que CloudFront la guarde una hora", cache)
+	}
+	if diff := cmp.Diff([]string{"Chiclayo", "Lima"}, cuerpo[[]string](t, respuesta)); diff != "" {
+		t.Errorf("cuerpo (-quiere +obtenido):\n%s", diff)
+	}
+}
+
+func TestCiudadesConFalla(t *testing.T) {
+	respuesta := pedir(t, &buscadorFalso{err: errors.New("la base no responde")}, "/api/ciudades")
+
+	if respuesta.Code != http.StatusInternalServerError || respuesta.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("respuesta = %d con Cache-Control %q, quiere 500 sin guardar en la caché", respuesta.Code, respuesta.Header().Get("Cache-Control"))
+	}
+}
