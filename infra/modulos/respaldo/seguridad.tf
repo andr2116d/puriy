@@ -88,6 +88,20 @@ data "aws_iam_policy_document" "permisos" {
     }
   }
 
+  # Al copiar a otra región, AWS Backup consulta su llave administrada aunque la bóveda use una
+  # propia. Esa llave es de AWS y no lleva etiquetas, así que se reconoce por su alias.
+  statement {
+    sid       = "LeerLaLlaveDeAwsBackup"
+    actions   = ["kms:DescribeKey"]
+    resources = local.llaves_del_entorno
+
+    condition {
+      test     = "ForAnyValue:StringEquals"
+      variable = "kms:ResourceAliases"
+      values   = ["alias/aws/backup"]
+    }
+  }
+
   # RDS cifra cada instantánea y su copia en otra región con permisos que AWS Backup le da sobre la
   # llave de la base o de la bóveda; solo puede darlos a un servicio de AWS, nunca a una persona.
   statement {

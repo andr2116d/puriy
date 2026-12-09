@@ -170,9 +170,20 @@ run "el_respaldo_tiene_su_propio_rol_que_solo_asume_aws_backup" {
     condition = alltrue([
       for declaracion in data.aws_iam_policy_document.permisos.statement :
       anytrue([for condicion in declaracion.condition : condicion.variable == "aws:ResourceTag/Entorno" && condicion.values == tolist(["dev"])])
+      || anytrue([for condicion in declaracion.condition : condicion.variable == "kms:ResourceAliases" && condicion.values == tolist(["alias/aws/backup"])])
       if anytrue([for recurso in declaracion.resources : strcontains(recurso, ":db:") || strcontains(recurso, ":key/")])
     ])
-    error_message = "El rol del respaldo de dev solo debe copiar bases y usar llaves con la etiqueta de dev."
+    error_message = "El rol del respaldo de dev solo debe copiar bases y usar llaves con la etiqueta de dev, salvo la llave administrada de AWS Backup."
+  }
+
+  # AWS Backup consulta su llave administrada aunque la bóveda use una propia; solo esa, por su alias.
+  assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.permisos.statement :
+      declaracion.actions == toset(["kms:DescribeKey"])
+      && anytrue([for condicion in declaracion.condition : condicion.test == "ForAnyValue:StringEquals" && condicion.variable == "kms:ResourceAliases" && condicion.values == tolist(["alias/aws/backup"])])
+    ])
+    error_message = "El rol debe poder leer la llave administrada de AWS Backup, y ninguna otra sin la etiqueta del entorno."
   }
 
   # AWS Backup busca las instantáneas de la base pidiéndolas por la base misma.
