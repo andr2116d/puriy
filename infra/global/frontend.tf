@@ -6,30 +6,6 @@ locals {
 data "aws_iam_policy_document" "lectura_frontend" {
   #checkov:skip=CKV_AWS_356:listar las políticas de caché y de origen, y describir instancias y regiones para el origen privado, no aceptan un recurso
   statement {
-    sid = "LeerElBucketDeLaWeb"
-    actions = [
-      "s3:GetAccelerateConfiguration",
-      "s3:GetBucketAcl",
-      "s3:GetBucketCORS",
-      "s3:GetBucketLocation",
-      "s3:GetBucketLogging",
-      "s3:GetBucketObjectLockConfiguration",
-      "s3:GetBucketOwnershipControls",
-      "s3:GetBucketPolicy",
-      "s3:GetBucketPublicAccessBlock",
-      "s3:GetBucketRequestPayment",
-      "s3:GetBucketTagging",
-      "s3:GetBucketVersioning",
-      "s3:GetBucketWebsite",
-      "s3:GetEncryptionConfiguration",
-      "s3:GetLifecycleConfiguration",
-      "s3:GetReplicationConfiguration",
-      "s3:ListBucket",
-    ]
-    resources = ["arn:aws:s3:::${local.proyecto}-*-web-${var.cuenta_id}"]
-  }
-
-  statement {
     sid       = "LeerLosArchivosDeLaWeb"
     actions   = ["s3:GetObject", "s3:GetObjectTagging"]
     resources = ["arn:aws:s3:::${local.proyecto}-*-web-${var.cuenta_id}/*"]
@@ -65,7 +41,7 @@ data "aws_iam_policy_document" "lectura_frontend" {
 
   # AWS no deja limitar por recurso las acciones de esta declaración: o se dan sobre todo o no se dan.
   statement {
-    sid = "LeerLoQueNoSeLimitaPorRecurso"
+    sid = "LeerLoDeLaWebQueNoSeLimitaPorRecurso"
     actions = [
       "cloudfront:ListCachePolicies",
       "cloudfront:ListOriginRequestPolicies",
@@ -85,27 +61,11 @@ data "aws_iam_policy_document" "lectura_frontend" {
 data "aws_iam_policy_document" "escritura_frontend" {
   for_each = local.ramas_por_entorno
 
-  statement {
-    sid = "S3BucketDeLaWebDelEntorno"
-    actions = [
-      "s3:CreateBucket",
-      "s3:DeleteBucket",
-      "s3:DeleteBucketPolicy",
-      "s3:PutBucketOwnershipControls",
-      "s3:PutBucketPolicy",
-      "s3:PutBucketPublicAccessBlock",
-      "s3:PutBucketTagging",
-      "s3:PutBucketVersioning",
-      "s3:PutEncryptionConfiguration",
-      "s3:PutLifecycleConfiguration",
-    ]
-    resources = ["arn:aws:s3:::${local.proyecto}-${each.key}-web-${var.cuenta_id}"]
-  }
-
-  # Terraform escribe config.json y el pipeline sube cada versión de la web.
+  # Terraform escribe config.json con las etiquetas del entorno y el pipeline sube cada versión de
+  # la web. Como el bucket guarda versiones, borrar el entorno elimina cada una.
   statement {
     sid       = "S3ArchivosDeLaWebDelEntorno"
-    actions   = ["s3:DeleteObject", "s3:PutObject"]
+    actions   = ["s3:DeleteObject", "s3:DeleteObjectVersion", "s3:PutObject", "s3:PutObjectTagging"]
     resources = ["arn:aws:s3:::${local.proyecto}-${each.key}-web-${var.cuenta_id}/*"]
   }
 
@@ -213,16 +173,6 @@ data "aws_iam_policy_document" "escritura_frontend" {
   }
 }
 
-resource "aws_iam_policy" "lectura_frontend" {
-  name        = "${local.proyecto}-github-leer-frontend"
-  description = "Lectura de la web de todos los entornos: el bucket, CloudFront y sus certificados."
-  policy      = data.aws_iam_policy_document.lectura_frontend.json
-
-  tags = {
-    Name = "${local.proyecto}-github-leer-frontend"
-  }
-}
-
 resource "aws_iam_policy" "escritura_frontend" {
   for_each = local.ramas_por_entorno
 
@@ -233,18 +183,6 @@ resource "aws_iam_policy" "escritura_frontend" {
   tags = {
     Name = "${local.proyecto}-github-frontend-${each.key}"
   }
-}
-
-resource "aws_iam_role_policy_attachment" "plan_lectura_frontend" {
-  role       = aws_iam_role.plan.name
-  policy_arn = aws_iam_policy.lectura_frontend.arn
-}
-
-resource "aws_iam_role_policy_attachment" "despliegue_lectura_frontend" {
-  for_each = local.ramas_por_entorno
-
-  role       = aws_iam_role.despliegue[each.key].name
-  policy_arn = aws_iam_policy.lectura_frontend.arn
 }
 
 resource "aws_iam_role_policy_attachment" "despliegue_escritura_frontend" {

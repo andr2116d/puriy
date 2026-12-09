@@ -22,7 +22,8 @@ mock_provider "aws" {
 
   mock_data "aws_iam_policy_document" {
     defaults = {
-      json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
+      json          = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
+      minified_json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
     }
   }
 }
@@ -377,10 +378,6 @@ run "el_plan_solo_lee_la_base_de_datos" {
     error_message = "La lectura de la base solo debe tocar RDS de esta cuenta y esta región."
   }
 
-  assert {
-    condition     = contains(keys(aws_iam_role_policy_attachment.despliegue_lectura_base_datos), "dev") && aws_iam_role_policy_attachment.plan_lectura_base_datos.role == aws_iam_role.plan.name
-    error_message = "El plan y cada despliegue deben poder leer la base."
-  }
 }
 
 run "cada_despliegue_solo_toca_la_base_de_su_entorno" {
@@ -503,10 +500,6 @@ run "el_plan_solo_lee_las_cuentas" {
     error_message = "La lectura de las cuentas solo debe tocar Cognito de esta cuenta y esta región."
   }
 
-  assert {
-    condition     = contains(keys(aws_iam_role_policy_attachment.despliegue_lectura_identidad), "dev") && aws_iam_role_policy_attachment.plan_lectura_identidad.role == aws_iam_role.plan.name
-    error_message = "El plan y cada despliegue deben poder leer las cuentas."
-  }
 }
 
 run "cada_despliegue_solo_toca_las_cuentas_de_su_entorno" {
@@ -575,10 +568,6 @@ run "el_plan_solo_lee_el_waf" {
     error_message = "La lectura del WAF solo debe tocar us-east-1 de esta cuenta."
   }
 
-  assert {
-    condition     = contains(keys(aws_iam_role_policy_attachment.despliegue_lectura_proteccion), "dev") && aws_iam_role_policy_attachment.plan_lectura_proteccion.role == aws_iam_role.plan.name
-    error_message = "El plan y cada despliegue deben poder leer el WAF."
-  }
 }
 
 run "cada_despliegue_solo_toca_el_waf_de_su_entorno" {
@@ -804,10 +793,6 @@ run "el_plan_solo_lee_la_api" {
     error_message = "El despliegue debe poder leer los despliegues del servicio: Terraform los consulta mientras espera que las tareas nuevas estén sanas."
   }
 
-  assert {
-    condition     = contains(keys(aws_iam_role_policy_attachment.despliegue_lectura_api), "dev") && aws_iam_role_policy_attachment.plan_lectura_api.role == aws_iam_role.plan.name
-    error_message = "El plan y cada despliegue deben poder leer la API."
-  }
 }
 
 run "cada_despliegue_solo_toca_la_api_de_su_entorno" {
@@ -909,6 +894,8 @@ run "el_pipeline_lee_las_etiquetas_de_todo_lo_que_lee" {
       "rds"                  = "rds:ListTagsForResource"
       "route53"              = "route53:ListTagsForResource"
       "route53resolver"      = "route53resolver:ListTagsForResource"
+      "s3"                   = "s3:GetBucketTagging"
+      "secretsmanager"       = "secretsmanager:DescribeSecret"
       "sns"                  = "sns:ListTagsForResource"
       "sqs"                  = "sqs:ListQueueTags"
       "wafv2"                = "wafv2:ListTagsForResource"
@@ -919,11 +906,11 @@ run "el_pipeline_lee_las_etiquetas_de_todo_lo_que_lee" {
     condition = alltrue([
       for servicio, accion in var.etiquetas_por_servicio :
       contains(flatten([
-        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria] :
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria, data.aws_iam_policy_document.lectura_almacenamiento] :
         [for declaracion in politica.statement : declaracion.actions]
       ]), accion)
       if anytrue(flatten([
-        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria] :
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria, data.aws_iam_policy_document.lectura_almacenamiento] :
         [for declaracion in politica.statement : [for a in declaracion.actions : startswith(a, "${servicio}:")]]
       ]))
     ])
@@ -953,10 +940,6 @@ run "el_plan_solo_lee_la_web" {
     error_message = "Solo las acciones que AWS no deja limitar por recurso pueden ir sobre *."
   }
 
-  assert {
-    condition     = contains(keys(aws_iam_role_policy_attachment.despliegue_lectura_frontend), "dev") && aws_iam_role_policy_attachment.plan_lectura_frontend.role == aws_iam_role.plan.name
-    error_message = "El plan y cada despliegue deben poder leer la web."
-  }
 }
 
 run "cada_despliegue_solo_toca_la_web_de_su_entorno" {
@@ -1018,6 +1001,18 @@ run "cada_despliegue_solo_toca_la_web_de_su_entorno" {
     error_message = "Borrar un certificado de la web solo debe valer para los del propio entorno."
   }
 
+  # El provider pone las etiquetas por defecto también en config.json, y al borrar el entorno
+  # elimina cada versión guardada del archivo.
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_frontend[entorno].statement :
+        length(setsubtract(["s3:PutObject", "s3:PutObjectTagging", "s3:DeleteObject", "s3:DeleteObjectVersion"], declaracion.actions)) == 0
+      ])
+    ])
+    error_message = "Terraform debe poder subir config.json con sus etiquetas y borrar todas sus versiones."
+  }
+
   assert {
     condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_frontend) == 3
     error_message = "Cada despliegue debe tener la escritura de la web de su propio entorno."
@@ -1075,10 +1070,6 @@ run "el_plan_solo_lee_las_funciones" {
     error_message = "La lectura de las funciones solo debe tocar recursos de Puriy."
   }
 
-  assert {
-    condition     = contains(keys(aws_iam_role_policy_attachment.despliegue_lectura_funciones), "dev") && aws_iam_role_policy_attachment.plan_lectura_funciones.role == aws_iam_role.plan.name
-    error_message = "El plan y cada despliegue deben poder leer las funciones."
-  }
 }
 
 run "cada_despliegue_solo_toca_las_funciones_de_su_entorno" {
@@ -1143,10 +1134,6 @@ run "el_plan_solo_lee_la_mensajeria" {
     error_message = "La lectura de la mensajería solo debe tener acciones Describe, Get o List, sin comodines."
   }
 
-  assert {
-    condition     = contains(keys(aws_iam_role_policy_attachment.despliegue_lectura_mensajeria), "dev") && aws_iam_role_policy_attachment.plan_lectura_mensajeria.role == aws_iam_role.plan.name
-    error_message = "El plan y cada despliegue deben poder leer la mensajería."
-  }
 }
 
 run "cada_despliegue_solo_toca_los_temas_de_su_entorno" {
@@ -1178,5 +1165,120 @@ run "cada_despliegue_solo_toca_los_temas_de_su_entorno" {
   assert {
     condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_mensajeria) == 3
     error_message = "Cada despliegue debe tener la escritura de la mensajería de su propio entorno."
+  }
+}
+
+# IAM deja hasta 20 políticas administradas por rol. Si cada capacidad sumara su propia lectura,
+# los roles de despliegue llegarían al límite antes de que el equipo agregue las suyas.
+run "las_lecturas_van_juntas_en_pocas_politicas_y_las_tiene_cada_rol" {
+  command = apply
+
+  # Al juntar varios documentos, dos declaraciones con el mismo Sid hacen fallar el plan.
+  assert {
+    condition = alltrue([
+      for documentos in [
+        [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion],
+        [data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria],
+        [data.aws_iam_policy_document.lectura_almacenamiento],
+      ] : length(distinct(flatten([for documento in documentos : [for declaracion in documento.statement : declaracion.sid]]))) == length(flatten([for documento in documentos : [for declaracion in documento.statement : declaracion.sid]]))
+    ])
+    error_message = "Las declaraciones que van en una misma lectura deben tener Sids distintos."
+  }
+
+  assert {
+    condition     = length(aws_iam_policy.lectura) <= 3
+    error_message = "Las lecturas deben ir juntas en tres políticas como máximo."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : alltrue([
+        for grupo, politica in aws_iam_policy.lectura :
+        aws_iam_role_policy_attachment.despliegue_lectura["${entorno}-${grupo}"].role == aws_iam_role.despliegue[entorno].name
+      ])
+    ]) && length(aws_iam_role_policy_attachment.despliegue_lectura) == 3 * length(aws_iam_policy.lectura)
+    error_message = "Cada rol de despliegue debe tener todas las lecturas."
+  }
+
+  assert {
+    condition     = alltrue([for adjunto in aws_iam_role_policy_attachment.plan_lectura : adjunto.role == aws_iam_role.plan.name]) && length(aws_iam_role_policy_attachment.plan_lectura) == length(aws_iam_policy.lectura)
+    error_message = "El rol del plan debe tener todas las lecturas."
+  }
+}
+
+run "el_plan_solo_lee_los_buckets_y_los_secretos" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_almacenamiento.statement : [
+        for accion in declaracion.actions :
+        !strcontains(accion, "*") && length(regexall("^[a-z0-9-]+:(Describe|Get|List)", accion)) > 0
+      ]
+    ]))
+    error_message = "La lectura de los buckets y los secretos solo debe tener acciones Describe, Get o List, sin comodines."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_almacenamiento.statement : [
+        for accion in declaracion.actions : accion != "secretsmanager:GetSecretValue"
+      ]
+    ]))
+    error_message = "El pipeline no debe leer el valor de ningún secreto."
+  }
+}
+
+run "cada_despliegue_solo_toca_los_buckets_y_los_secretos_de_su_entorno" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_almacenamiento[entorno].statement : [
+          for recurso in declaracion.resources : strcontains(recurso, ":puriy-project-${entorno}-") && !strcontains(join("", declaracion.actions), "*")
+        ] if declaracion.sid != "CifrarSecretosDelEntorno"
+      ]
+    ]))
+    error_message = "Los buckets y los secretos solo deben tocarse con el nombre del propio entorno, sin comodines en las acciones."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_almacenamiento[entorno].statement :
+        contains(declaracion.actions, "secretsmanager:CreateSecret")
+        && anytrue([for condicion in declaracion.condition : condicion.variable == "aws:RequestTag/Entorno" && condicion.values == tolist([entorno])])
+      ])
+    ])
+    error_message = "Un secreto debe nacer con la etiqueta de su entorno."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : alltrue([
+        for declaracion in data.aws_iam_policy_document.escritura_almacenamiento[entorno].statement :
+        anytrue([for condicion in declaracion.condition : condicion.variable == "kms:ViaService" && condicion.values == tolist(["secretsmanager.sa-east-1.amazonaws.com"])])
+        && anytrue([for condicion in declaracion.condition : condicion.variable == "aws:ResourceTag/Entorno" && condicion.values == tolist([entorno])])
+        if declaracion.sid == "CifrarSecretosDelEntorno"
+      ])
+    ])
+    error_message = "Cifrar un secreto solo debe usar las llaves del propio entorno, y solo a través de Secrets Manager."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : length(setsubtract([
+        "s3:PutBucketCORS",
+        "s3:PutBucketNotification",
+        "s3:PutBucketObjectLockConfiguration",
+      ], flatten([for declaracion in data.aws_iam_policy_document.escritura_almacenamiento[entorno].statement : declaracion.actions]))) == 0
+    ])
+    error_message = "El equipo necesita CORS para subir fotos, avisos a Lambda y el bloqueo de objetos del libro de reclamaciones."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_almacenamiento) == 3
+    error_message = "Cada despliegue debe tener la escritura de sus buckets y secretos."
   }
 }

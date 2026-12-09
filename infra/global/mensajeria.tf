@@ -40,16 +40,6 @@ data "aws_iam_policy_document" "escritura_mensajeria" {
   }
 }
 
-resource "aws_iam_policy" "lectura_mensajeria" {
-  name        = "${local.proyecto}-github-leer-mensajeria"
-  description = "Lectura de los temas de eventos de todos los entornos, para el plan y para refrescar antes de desplegar."
-  policy      = data.aws_iam_policy_document.lectura_mensajeria.json
-
-  tags = {
-    Name = "${local.proyecto}-github-leer-mensajeria"
-  }
-}
-
 resource "aws_iam_policy" "escritura_mensajeria" {
   for_each = local.ramas_por_entorno
 
@@ -60,18 +50,6 @@ resource "aws_iam_policy" "escritura_mensajeria" {
   tags = {
     Name = "${local.proyecto}-github-mensajeria-${each.key}"
   }
-}
-
-resource "aws_iam_role_policy_attachment" "plan_lectura_mensajeria" {
-  role       = aws_iam_role.plan.name
-  policy_arn = aws_iam_policy.lectura_mensajeria.arn
-}
-
-resource "aws_iam_role_policy_attachment" "despliegue_lectura_mensajeria" {
-  for_each = local.ramas_por_entorno
-
-  role       = aws_iam_role.despliegue[each.key].name
-  policy_arn = aws_iam_policy.lectura_mensajeria.arn
 }
 
 resource "aws_iam_role_policy_attachment" "despliegue_escritura_mensajeria" {

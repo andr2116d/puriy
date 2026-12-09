@@ -113,16 +113,6 @@ data "aws_iam_policy_document" "escritura_base_datos" {
   }
 }
 
-resource "aws_iam_policy" "lectura_base_datos" {
-  name        = "${local.proyecto}-github-leer-base-datos"
-  description = "Lectura de las bases de datos de todos los entornos, para el plan y para refrescar antes de desplegar."
-  policy      = data.aws_iam_policy_document.lectura_base_datos.json
-
-  tags = {
-    Name = "${local.proyecto}-github-leer-base-datos"
-  }
-}
-
 resource "aws_iam_policy" "escritura_base_datos" {
   for_each = local.ramas_por_entorno
 
@@ -133,18 +123,6 @@ resource "aws_iam_policy" "escritura_base_datos" {
   tags = {
     Name = "${local.proyecto}-github-base-datos-${each.key}"
   }
-}
-
-resource "aws_iam_role_policy_attachment" "plan_lectura_base_datos" {
-  role       = aws_iam_role.plan.name
-  policy_arn = aws_iam_policy.lectura_base_datos.arn
-}
-
-resource "aws_iam_role_policy_attachment" "despliegue_lectura_base_datos" {
-  for_each = local.ramas_por_entorno
-
-  role       = aws_iam_role.despliegue[each.key].name
-  policy_arn = aws_iam_policy.lectura_base_datos.arn
 }
 
 resource "aws_iam_role_policy_attachment" "despliegue_escritura_base_datos" {

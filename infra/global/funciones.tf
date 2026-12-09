@@ -105,16 +105,6 @@ data "aws_iam_policy_document" "escritura_funciones" {
   }
 }
 
-resource "aws_iam_policy" "lectura_funciones" {
-  name        = "${local.proyecto}-github-leer-funciones"
-  description = "Lectura de las Lambdas y sus colas de todos los entornos, para el plan y para refrescar antes de desplegar."
-  policy      = data.aws_iam_policy_document.lectura_funciones.json
-
-  tags = {
-    Name = "${local.proyecto}-github-leer-funciones"
-  }
-}
-
 resource "aws_iam_policy" "escritura_funciones" {
   for_each = local.ramas_por_entorno
 
@@ -125,18 +115,6 @@ resource "aws_iam_policy" "escritura_funciones" {
   tags = {
     Name = "${local.proyecto}-github-funciones-${each.key}"
   }
-}
-
-resource "aws_iam_role_policy_attachment" "plan_lectura_funciones" {
-  role       = aws_iam_role.plan.name
-  policy_arn = aws_iam_policy.lectura_funciones.arn
-}
-
-resource "aws_iam_role_policy_attachment" "despliegue_lectura_funciones" {
-  for_each = local.ramas_por_entorno
-
-  role       = aws_iam_role.despliegue[each.key].name
-  policy_arn = aws_iam_policy.lectura_funciones.arn
 }
 
 resource "aws_iam_role_policy_attachment" "despliegue_escritura_funciones" {
