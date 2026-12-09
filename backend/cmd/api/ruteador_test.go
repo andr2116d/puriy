@@ -14,8 +14,8 @@ import (
 
 type buscadorVacio struct{}
 
-func (buscadorVacio) Buscar(context.Context, string, string, string) ([]busquedadominio.Viaje, error) {
-	return nil, nil
+func (buscadorVacio) Buscar(context.Context, string, string, string) (busquedadominio.Resultado, error) {
+	return busquedadominio.Resultado{}, nil
 }
 
 func (buscadorVacio) Ciudades(context.Context) ([]string, error) {

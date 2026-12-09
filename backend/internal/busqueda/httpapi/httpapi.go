@@ -16,7 +16,7 @@ import (
 const cacheCiudades = "public, max-age=3600"
 
 type Buscador interface {
-	Buscar(ctx context.Context, origen, destino, fecha string) ([]dominio.Viaje, error)
+	Buscar(ctx context.Context, origen, destino, fecha string) (dominio.Resultado, error)
 	Ciudades(ctx context.Context) ([]string, error)
 }
 
@@ -62,16 +62,41 @@ type viaje struct {
 	AsientosLibres      int        `json:"asientosLibres"`
 }
 
+type conexion struct {
+	Primero             viaje `json:"primero"`
+	Segundo             viaje `json:"segundo"`
+	EsperaMinutos       int   `json:"esperaMinutos"`
+	DuracionMinutos     int   `json:"duracionMinutos"`
+	PrecioDesdeCentimos int64 `json:"precioDesdeCentimos"`
+}
+
+type resultado struct {
+	Viajes     []viaje    `json:"viajes"`
+	Conexiones []conexion `json:"conexiones"`
+}
+
 func (m manejador) viajes(w http.ResponseWriter, r *http.Request) {
 	consulta := r.URL.Query()
-	viajes, err := m.buscador.Buscar(r.Context(), consulta.Get("origen"), consulta.Get("destino"), consulta.Get("fecha"))
+	encontrado, err := m.buscador.Buscar(r.Context(), consulta.Get("origen"), consulta.Get("destino"), consulta.Get("fecha"))
 	if err != nil {
 		responderError(w, r, err)
 		return
 	}
-	respuesta := make([]viaje, len(viajes))
-	for i, v := range viajes {
-		respuesta[i] = aViaje(v)
+	respuesta := resultado{
+		Viajes:     make([]viaje, len(encontrado.Viajes)),
+		Conexiones: make([]conexion, len(encontrado.Conexiones)),
+	}
+	for i, v := range encontrado.Viajes {
+		respuesta.Viajes[i] = aViaje(v)
+	}
+	for i, c := range encontrado.Conexiones {
+		respuesta.Conexiones[i] = conexion{
+			Primero:             aViaje(c.Primero),
+			Segundo:             aViaje(c.Segundo),
+			EsperaMinutos:       int(c.Espera().Minutes()),
+			DuracionMinutos:     int(c.Duracion().Minutes()),
+			PrecioDesdeCentimos: c.PrecioDesde(),
+		}
 	}
 	responder(w, r, http.StatusOK, respuesta)
 }

@@ -48,3 +48,9 @@ func Conexiones(primeros, segundos []Viaje) []Conexion {
 	}
 	return conexiones
 }
+
+// Resultado trae los viajes directos o, si no hay ninguno, las conexiones con un cambio.
+type Resultado struct {
+	Viajes     []Viaje
+	Conexiones []Conexion
+}

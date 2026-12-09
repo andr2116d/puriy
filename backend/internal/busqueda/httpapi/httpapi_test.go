@@ -17,15 +17,15 @@ import (
 )
 
 type buscadorFalso struct {
-	viajes   []dominio.Viaje
-	ciudades []string
-	err      error
-	pedido   [3]string
+	resultado dominio.Resultado
+	ciudades  []string
+	err       error
+	pedido    [3]string
 }
 
-func (b *buscadorFalso) Buscar(_ context.Context, origen, destino, fecha string) ([]dominio.Viaje, error) {
+func (b *buscadorFalso) Buscar(_ context.Context, origen, destino, fecha string) (dominio.Resultado, error) {
 	b.pedido = [3]string{origen, destino, fecha}
-	return b.viajes, b.err
+	return b.resultado, b.err
 }
 
 func (b *buscadorFalso) Ciudades(context.Context) ([]string, error) {
@@ -53,7 +53,7 @@ func cuerpo[T any](t *testing.T, respuesta *httptest.ResponseRecorder) T {
 func TestBuscarViajes(t *testing.T) {
 	lima := dominio.ZonaLima()
 	sube := time.Date(2026, 12, 11, 5, 0, 0, 0, lima)
-	buscador := &buscadorFalso{viajes: []dominio.Viaje{{
+	buscador := &buscadorFalso{resultado: dominio.Resultado{Viajes: []dominio.Viaje{{
 		SalidaID: 7,
 		Sube:     dominio.Parada{Orden: 2, Ciudad: "Trujillo", Terminal: "Terminal Trujillo", Hora: sube},
 		Baja:     dominio.Parada{Orden: 3, Ciudad: "Chiclayo", Terminal: "Terminal Chiclayo", Hora: sube.Add(4 * time.Hour)},
@@ -62,7 +62,7 @@ func TestBuscarViajes(t *testing.T) {
 			{TipoAsiento: "Cama 160°", PrecioCentimos: 4300},
 		},
 		AsientosLibres: 13,
-	}}}
+	}}}}
 
 	respuesta := pedir(t, buscador, "/api/viajes?origen=Trujillo&destino=Chiclayo&fecha=2026-12-11")
 
@@ -72,7 +72,7 @@ func TestBuscarViajes(t *testing.T) {
 	if diff := cmp.Diff([3]string{"Trujillo", "Chiclayo", "2026-12-11"}, buscador.pedido); diff != "" {
 		t.Errorf("pedido al buscador (-quiere +obtenido):\n%s", diff)
 	}
-	quiere := []map[string]any{{
+	viaje := map[string]any{
 		"salidaId":            float64(7),
 		"sube":                map[string]any{"orden": float64(2), "ciudad": "Trujillo", "terminal": "Terminal Trujillo", "hora": "2026-12-11T05:00:00-05:00"},
 		"baja":                map[string]any{"orden": float64(3), "ciudad": "Chiclayo", "terminal": "Terminal Chiclayo", "hora": "2026-12-11T09:00:00-05:00"},
@@ -83,8 +83,9 @@ func TestBuscarViajes(t *testing.T) {
 			map[string]any{"tipoAsiento": "Cama 160°", "precioCentimos": float64(4300)},
 		},
 		"asientosLibres": float64(13),
-	}}
-	if diff := cmp.Diff(quiere, cuerpo[[]map[string]any](t, respuesta)); diff != "" {
+	}
+	quiere := map[string]any{"viajes": []any{viaje}, "conexiones": []any{}}
+	if diff := cmp.Diff(quiere, cuerpo[map[string]any](t, respuesta)); diff != "" {
 		t.Errorf("cuerpo (-quiere +obtenido):\n%s", diff)
 	}
 }
@@ -92,8 +93,43 @@ func TestBuscarViajes(t *testing.T) {
 func TestBuscarViajesSinResultados(t *testing.T) {
 	respuesta := pedir(t, &buscadorFalso{}, "/api/viajes?origen=Lima&destino=Huaraz&fecha=2026-12-11")
 
-	if obtenido := respuesta.Body.String(); respuesta.Code != http.StatusOK || obtenido != "[]\n" {
-		t.Errorf("respuesta = %d %q, quiere 200 con una lista vacía", respuesta.Code, obtenido)
+	if obtenido := respuesta.Body.String(); respuesta.Code != http.StatusOK || obtenido != `{"viajes":[],"conexiones":[]}`+"\n" {
+		t.Errorf("respuesta = %d %q, quiere 200 con las listas vacías", respuesta.Code, obtenido)
+	}
+}
+
+func TestBuscarConexiones(t *testing.T) {
+	lima := dominio.ZonaLima()
+	tramo := func(id int64, origen, destino string, sube time.Time, horas int) dominio.Viaje {
+		return dominio.Viaje{
+			SalidaID:       id,
+			Sube:           dominio.Parada{Orden: 1, Ciudad: origen, Terminal: "Terminal " + origen, Hora: sube},
+			Baja:           dominio.Parada{Orden: 2, Ciudad: destino, Terminal: "Terminal " + destino, Hora: sube.Add(time.Duration(horas) * time.Hour)},
+			Servicios:      []dominio.Servicio{{TipoAsiento: "Semicama", PrecioCentimos: 5000}},
+			AsientosLibres: 20,
+		}
+	}
+	primero := tramo(1, "Huaraz", "Lima", time.Date(2026, 12, 11, 8, 0, 0, 0, lima), 8)
+	segundo := tramo(2, "Lima", "Ica", time.Date(2026, 12, 11, 17, 30, 0, 0, lima), 4)
+	buscador := &buscadorFalso{resultado: dominio.Resultado{Conexiones: []dominio.Conexion{{Primero: primero, Segundo: segundo}}}}
+
+	respuesta := pedir(t, buscador, "/api/viajes?origen=Huaraz&destino=Ica&fecha=2026-12-11")
+
+	conexiones := cuerpo[struct {
+		Conexiones []struct {
+			Primero             struct{ SalidaID int64 }
+			Segundo             struct{ SalidaID int64 }
+			EsperaMinutos       int
+			DuracionMinutos     int
+			PrecioDesdeCentimos int64
+		}
+	}](t, respuesta).Conexiones
+	if len(conexiones) != 1 {
+		t.Fatalf("conexiones = %d, quiere 1", len(conexiones))
+	}
+	c := conexiones[0]
+	if c.Primero.SalidaID != 1 || c.Segundo.SalidaID != 2 || c.EsperaMinutos != 90 || c.DuracionMinutos != 810 || c.PrecioDesdeCentimos != 10000 {
+		t.Errorf("conexión = %+v, quiere 1 y 2 con 90 minutos de espera, 810 en total y 10000 céntimos", c)
 	}
 }
 
