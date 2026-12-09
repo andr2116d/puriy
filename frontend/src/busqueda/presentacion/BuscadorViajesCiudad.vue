@@ -42,7 +42,9 @@ function mover(paso: number) {
 }
 
 function confirmar(evento: KeyboardEvent) {
-  const opcion = opciones.value[activa.value]
+  // Sin una opción marcada con las flechas, Enter toma la primera sugerencia de lo escrito.
+  const escrito = texto.value.trim() !== ''
+  const opcion = activa.value >= 0 ? opciones.value[activa.value] : escrito ? opciones.value[0] : undefined
   if (!abierta.value || !opcion) return
   evento.preventDefault()
   elegir(opcion)

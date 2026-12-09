@@ -46,6 +46,15 @@ describe('BuscadorViajesCiudad', () => {
     expect(campo.emitted('update:modelValue')?.at(-1)).toEqual(['Huánuco'])
   })
 
+  it('con Enter elige la primera ciudad sugerida', async () => {
+    const campo = montar()
+    await campo.get('input').setValue('chi')
+
+    await campo.get('input').trigger('keydown', { key: 'Enter' })
+
+    expect(campo.emitted('update:modelValue')?.at(-1)).toEqual(['Chiclayo'])
+  })
+
   it('cierra la lista con Escape', async () => {
     const campo = montar()
     await campo.get('input').setValue('l')
