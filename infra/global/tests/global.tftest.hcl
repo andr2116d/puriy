@@ -899,15 +899,19 @@ run "el_pipeline_lee_las_etiquetas_de_todo_lo_que_lee" {
   variables {
     etiquetas_por_servicio = {
       "acm"                  = "acm:ListTagsForCertificate"
+      "cloudfront"           = "cloudfront:ListTagsForResource"
       "cognito-idp"          = "cognito-idp:ListTagsForResource"
       "ecr"                  = "ecr:ListTagsForResource"
       "ecs"                  = "ecs:ListTagsForResource"
       "elasticloadbalancing" = "elasticloadbalancing:DescribeTags"
       "kms"                  = "kms:ListResourceTags"
+      "lambda"               = "lambda:ListTags"
       "logs"                 = "logs:ListTagsForResource"
       "rds"                  = "rds:ListTagsForResource"
       "route53"              = "route53:ListTagsForResource"
       "route53resolver"      = "route53resolver:ListTagsForResource"
+      "s3"                   = "s3:GetBucketTagging"
+      "sqs"                  = "sqs:ListQueueTags"
       "wafv2"                = "wafv2:ListTagsForResource"
     }
   }
@@ -916,11 +920,11 @@ run "el_pipeline_lee_las_etiquetas_de_todo_lo_que_lee" {
     condition = alltrue([
       for servicio, accion in var.etiquetas_por_servicio :
       contains(flatten([
-        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api] :
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_medios] :
         [for declaracion in politica.statement : declaracion.actions]
       ]), accion)
       if anytrue(flatten([
-        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api] :
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_medios] :
         [for declaracion in politica.statement : [for a in declaracion.actions : startswith(a, "${servicio}:")]]
       ]))
     ])
