@@ -318,6 +318,30 @@ run "cada_despliegue_solo_crea_y_cambia_la_red_de_su_entorno" {
     ]))
     error_message = "La política de la VPC solo debe tener permisos de EC2; el resto va en la de servicios."
   }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] :
+      anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_red[entorno].statement :
+        toset(["ec2:AuthorizeSecurityGroupEgress", "ec2:AuthorizeSecurityGroupIngress"]) == toset([for accion in declaracion.actions : accion if startswith(accion, "ec2:Authorize")])
+        && declaracion.resources == toset(["arn:aws:ec2:sa-east-1:123456789012:security-group-rule/*"])
+        && anytrue([for condicion in declaracion.condition : condicion.variable == "aws:RequestTag/Entorno" && condicion.values == tolist([entorno])])
+      ])
+    ])
+    error_message = "Cada despliegue debe poder crear reglas de entrada y salida que nazcan con la etiqueta de su entorno."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_red[entorno].statement :
+        anytrue([for condicion in declaracion.condition : condicion.variable == "aws:ResourceTag/Entorno" && condicion.values == tolist([entorno])])
+        if contains(declaracion.resources, "arn:aws:ec2:sa-east-1:123456789012:security-group/*") && anytrue([for accion in declaracion.actions : startswith(accion, "ec2:Authorize")])
+      ]
+    ]))
+    error_message = "Abrir una regla en un grupo de seguridad solo debe valer si el grupo ya es del entorno, así dev no abre nada en un grupo de prod."
+  }
 }
 
 run "el_plan_solo_lee_la_base_de_datos" {
