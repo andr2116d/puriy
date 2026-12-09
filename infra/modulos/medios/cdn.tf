@@ -48,7 +48,6 @@ resource "aws_cloudfront_distribution" "this" {
   #checkov:skip=CKV_AWS_174:con la dirección de CloudFront no se puede fijar la versión de TLS; sube a la versión moderna al usar un dominio propio
   #checkov:skip=CKV2_AWS_42:las fotos se sirven con la dirección de CloudFront, sin dominio propio ni certificado
   #checkov:skip=CKV_AWS_310:hay un solo origen; si S3 cae, la caché sigue sirviendo las fotos ya pedidas
-  #checkov:skip=CKV_AWS_305:la distribución solo sirve fotos por su ruta, no tiene una página de inicio
   #checkov:skip=CKV2_AWS_47:el WAF del módulo proteccion ya usa AWSManagedRulesKnownBadInputsRuleSet, que bloquea Log4j
   #checkov:skip=CKV_AWS_374:Puriy vende pasajes a viajeros de cualquier país, así que no se limita por ubicación
   enabled         = true
@@ -57,6 +56,9 @@ resource "aws_cloudfront_distribution" "this" {
   http_version    = "http2and3"
   price_class     = "PriceClass_All"
   web_acl_id      = var.web_acl_arn
+  # No hay página de inicio, pero así un pedido a la raíz busca ese archivo, que no existe, en vez de
+  # llegar a S3 como un pedido del listado del bucket.
+  default_root_object = "index.html"
 
   origin {
     origin_id                = "fotos"
