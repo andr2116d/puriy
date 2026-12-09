@@ -894,6 +894,8 @@ run "el_pipeline_lee_las_etiquetas_de_todo_lo_que_lee" {
       "rds"                  = "rds:ListTagsForResource"
       "route53"              = "route53:ListTagsForResource"
       "route53resolver"      = "route53resolver:ListTagsForResource"
+      "s3"                   = "s3:GetBucketTagging"
+      "secretsmanager"       = "secretsmanager:DescribeSecret"
       "sns"                  = "sns:ListTagsForResource"
       "sqs"                  = "sqs:ListQueueTags"
       "wafv2"                = "wafv2:ListTagsForResource"
@@ -904,11 +906,11 @@ run "el_pipeline_lee_las_etiquetas_de_todo_lo_que_lee" {
     condition = alltrue([
       for servicio, accion in var.etiquetas_por_servicio :
       contains(flatten([
-        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria] :
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria, data.aws_iam_policy_document.lectura_almacenamiento] :
         [for declaracion in politica.statement : declaracion.actions]
       ]), accion)
       if anytrue(flatten([
-        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria] :
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria, data.aws_iam_policy_document.lectura_almacenamiento] :
         [for declaracion in politica.statement : [for a in declaracion.actions : startswith(a, "${servicio}:")]]
       ]))
     ])
@@ -1177,6 +1179,7 @@ run "las_lecturas_van_juntas_en_pocas_politicas_y_las_tiene_cada_rol" {
       for documentos in [
         [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion],
         [data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria],
+        [data.aws_iam_policy_document.lectura_almacenamiento],
       ] : length(distinct(flatten([for documento in documentos : [for declaracion in documento.statement : declaracion.sid]]))) == length(flatten([for documento in documentos : [for declaracion in documento.statement : declaracion.sid]]))
     ])
     error_message = "Las declaraciones que van en una misma lectura deben tener Sids distintos."
@@ -1200,5 +1203,82 @@ run "las_lecturas_van_juntas_en_pocas_politicas_y_las_tiene_cada_rol" {
   assert {
     condition     = alltrue([for adjunto in aws_iam_role_policy_attachment.plan_lectura : adjunto.role == aws_iam_role.plan.name]) && length(aws_iam_role_policy_attachment.plan_lectura) == length(aws_iam_policy.lectura)
     error_message = "El rol del plan debe tener todas las lecturas."
+  }
+}
+
+run "el_plan_solo_lee_los_buckets_y_los_secretos" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_almacenamiento.statement : [
+        for accion in declaracion.actions :
+        !strcontains(accion, "*") && length(regexall("^[a-z0-9-]+:(Describe|Get|List)", accion)) > 0
+      ]
+    ]))
+    error_message = "La lectura de los buckets y los secretos solo debe tener acciones Describe, Get o List, sin comodines."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_almacenamiento.statement : [
+        for accion in declaracion.actions : accion != "secretsmanager:GetSecretValue"
+      ]
+    ]))
+    error_message = "El pipeline no debe leer el valor de ningún secreto."
+  }
+}
+
+run "cada_despliegue_solo_toca_los_buckets_y_los_secretos_de_su_entorno" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_almacenamiento[entorno].statement : [
+          for recurso in declaracion.resources : strcontains(recurso, ":puriy-project-${entorno}-") && !strcontains(join("", declaracion.actions), "*")
+        ] if declaracion.sid != "CifrarSecretosDelEntorno"
+      ]
+    ]))
+    error_message = "Los buckets y los secretos solo deben tocarse con el nombre del propio entorno, sin comodines en las acciones."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_almacenamiento[entorno].statement :
+        contains(declaracion.actions, "secretsmanager:CreateSecret")
+        && anytrue([for condicion in declaracion.condition : condicion.variable == "aws:RequestTag/Entorno" && condicion.values == tolist([entorno])])
+      ])
+    ])
+    error_message = "Un secreto debe nacer con la etiqueta de su entorno."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : alltrue([
+        for declaracion in data.aws_iam_policy_document.escritura_almacenamiento[entorno].statement :
+        anytrue([for condicion in declaracion.condition : condicion.variable == "kms:ViaService" && condicion.values == tolist(["secretsmanager.sa-east-1.amazonaws.com"])])
+        && anytrue([for condicion in declaracion.condition : condicion.variable == "aws:ResourceTag/Entorno" && condicion.values == tolist([entorno])])
+        if declaracion.sid == "CifrarSecretosDelEntorno"
+      ])
+    ])
+    error_message = "Cifrar un secreto solo debe usar las llaves del propio entorno, y solo a través de Secrets Manager."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : length(setsubtract([
+        "s3:PutBucketCORS",
+        "s3:PutBucketNotification",
+        "s3:PutBucketObjectLockConfiguration",
+      ], flatten([for declaracion in data.aws_iam_policy_document.escritura_almacenamiento[entorno].statement : declaracion.actions]))) == 0
+    ])
+    error_message = "El equipo necesita CORS para subir fotos, avisos a Lambda y el bloqueo de objetos del libro de reclamaciones."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_almacenamiento) == 3
+    error_message = "Cada despliegue debe tener la escritura de sus buckets y secretos."
   }
 }

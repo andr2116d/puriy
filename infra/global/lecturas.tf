@@ -20,6 +20,12 @@ locals {
         data.aws_iam_policy_document.lectura_mensajeria.json,
       ]
     }
+    servicios = {
+      contenido = "los buckets y los secretos"
+      documentos = [
+        data.aws_iam_policy_document.lectura_almacenamiento.json,
+      ]
+    }
   }
 
   # Una política administrada no puede pasar de 6144 caracteres sin contar los espacios.

@@ -6,31 +6,6 @@ locals {
 data "aws_iam_policy_document" "lectura_frontend" {
   #checkov:skip=CKV_AWS_356:listar las políticas de caché y de origen, y describir instancias y regiones para el origen privado, no aceptan un recurso
   statement {
-    sid = "LeerElBucketDeLaWeb"
-    actions = [
-      "s3:GetAccelerateConfiguration",
-      "s3:GetBucketAcl",
-      "s3:GetBucketCORS",
-      "s3:GetBucketLocation",
-      "s3:GetBucketLogging",
-      "s3:GetBucketObjectLockConfiguration",
-      "s3:GetBucketOwnershipControls",
-      "s3:GetBucketPolicy",
-      "s3:GetBucketPublicAccessBlock",
-      "s3:GetBucketRequestPayment",
-      "s3:GetBucketTagging",
-      "s3:GetBucketVersioning",
-      "s3:GetBucketWebsite",
-      "s3:GetEncryptionConfiguration",
-      "s3:GetLifecycleConfiguration",
-      "s3:GetReplicationConfiguration",
-      "s3:ListBucket",
-      "s3:ListBucketVersions",
-    ]
-    resources = ["arn:aws:s3:::${local.proyecto}-*-web-${var.cuenta_id}"]
-  }
-
-  statement {
     sid       = "LeerLosArchivosDeLaWeb"
     actions   = ["s3:GetObject", "s3:GetObjectTagging"]
     resources = ["arn:aws:s3:::${local.proyecto}-*-web-${var.cuenta_id}/*"]
@@ -85,23 +60,6 @@ data "aws_iam_policy_document" "lectura_frontend" {
 
 data "aws_iam_policy_document" "escritura_frontend" {
   for_each = local.ramas_por_entorno
-
-  statement {
-    sid = "S3BucketDeLaWebDelEntorno"
-    actions = [
-      "s3:CreateBucket",
-      "s3:DeleteBucket",
-      "s3:DeleteBucketPolicy",
-      "s3:PutBucketOwnershipControls",
-      "s3:PutBucketPolicy",
-      "s3:PutBucketPublicAccessBlock",
-      "s3:PutBucketTagging",
-      "s3:PutBucketVersioning",
-      "s3:PutEncryptionConfiguration",
-      "s3:PutLifecycleConfiguration",
-    ]
-    resources = ["arn:aws:s3:::${local.proyecto}-${each.key}-web-${var.cuenta_id}"]
-  }
 
   # Terraform escribe config.json con las etiquetas del entorno y el pipeline sube cada versión de
   # la web. Como el bucket guarda versiones, borrar el entorno elimina cada una.
