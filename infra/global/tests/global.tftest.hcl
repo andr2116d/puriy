@@ -1449,3 +1449,23 @@ run "cada_despliegue_solo_toca_la_operacion_de_su_entorno" {
     error_message = "Cada despliegue debe tener la escritura de la operación de su entorno."
   }
 }
+
+# Lo que una historia del equipo necesita y no estaba, encontrado al simular sus acciones con el rol
+# de despliegue de dev.
+run "la_busqueda_puede_guardar_respuestas_en_cloudfront" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : length(setsubtract([
+        "cloudfront:CreateCachePolicy",
+        "cloudfront:CreateOriginRequestPolicy",
+        "cloudfront:DeleteCachePolicy",
+        "cloudfront:DeleteOriginRequestPolicy",
+        "cloudfront:UpdateCachePolicy",
+        "cloudfront:UpdateOriginRequestPolicy",
+      ], flatten([for declaracion in data.aws_iam_policy_document.escritura_frontend[entorno].statement : declaracion.actions]))) == 0
+    ])
+    error_message = "La búsqueda guarda la lista de ciudades en CloudFront con su propia política de caché."
+  }
+}
