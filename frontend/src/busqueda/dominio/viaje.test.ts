@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { filtrarViajes, formatearSoles, ordenarViajes, tiposDeAsiento, type Viaje } from './viaje'
+import { filtrarViajes, formatearDuracion, formatearSoles, ordenarViajes, tiposDeAsiento, type Viaje } from './viaje'
 
 function viaje(salidaId: number, sube: string, minutos: number, servicios: Viaje['servicios']): Viaje {
   const hora = new Date(sube)
@@ -73,5 +73,15 @@ describe('tiposDeAsiento', () => {
 describe('formatearSoles', () => {
   it('muestra los céntimos como soles', () => {
     expect(formatearSoles(4500).replace(/\s/g, ' ')).toBe('S/ 45.00')
+  })
+})
+
+describe('formatearDuracion', () => {
+  it.each([
+    [45, '45 min'],
+    [120, '2 h'],
+    [545, '9 h 5 min'],
+  ])('%i minutos se leen como %s', (minutos, texto) => {
+    expect(formatearDuracion(minutos)).toBe(texto)
   })
 })

@@ -61,3 +61,28 @@ export function tiposDeAsiento(viajes: Viaje[]): string[] {
 export function formatearSoles(centimos: number): string {
   return soles.format(centimos / 100)
 }
+
+const formatoHora = new Intl.DateTimeFormat('es-PE', {
+  timeZone: 'America/Lima',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+const formatoDia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' })
+
+export function formatearHora(hora: Date): string {
+  return formatoHora.format(hora)
+}
+
+export function formatearDuracion(minutos: number): string {
+  const horas = Math.floor(minutos / 60)
+  const resto = minutos % 60
+  if (horas === 0) return `${resto} min`
+  return resto === 0 ? `${horas} h` : `${horas} h ${resto} min`
+}
+
+// Cuántos días de calendario de Lima pasan entre la subida y la bajada, para avisar el "+1 día".
+export function diasDeViaje(viaje: Viaje): number {
+  const [sube, baja] = [viaje.sube.hora, viaje.baja.hora].map((hora) => Date.parse(formatoDia.format(hora)))
+  return Math.round(((baja ?? 0) - (sube ?? 0)) / 86_400_000)
+}
