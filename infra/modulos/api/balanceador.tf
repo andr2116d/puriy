@@ -23,6 +23,19 @@ resource "aws_vpc_security_group_ingress_rule" "balanceador" {
   }
 }
 
+resource "aws_vpc_security_group_egress_rule" "balanceador" {
+  security_group_id            = aws_security_group.balanceador.id
+  description                  = "La API en las tareas."
+  ip_protocol                  = "tcp"
+  from_port                    = local.puerto
+  to_port                      = local.puerto
+  referenced_security_group_id = aws_security_group.tareas.id
+
+  tags = {
+    Name = "${local.nombre}-api-balanceador-tareas"
+  }
+}
+
 resource "aws_lb" "this" {
   #checkov:skip=CKV_AWS_91:el balanceador es interno y solo CloudFront llega a él; cada pedido ya queda en los registros del WAF de CloudFront
   #checkov:skip=CKV2_AWS_28:el WAF está en CloudFront, la única entrada al balanceador

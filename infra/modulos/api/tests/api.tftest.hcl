@@ -46,6 +46,42 @@ mock_provider "aws" {
     }
   }
 
+  mock_resource "aws_kms_key" {
+    defaults = {
+      arn = "arn:aws:kms:sa-east-1:123456789012:key/00000000-0000-0000-0000-000000000000"
+    }
+  }
+
+  mock_resource "aws_cloudwatch_log_group" {
+    defaults = {
+      arn = "arn:aws:logs:sa-east-1:123456789012:log-group:/puriy-project/dev/api"
+    }
+  }
+
+  mock_resource "aws_iam_role" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:role/puriy-project-dev-api"
+    }
+  }
+
+  mock_resource "aws_ecs_cluster" {
+    defaults = {
+      arn = "arn:aws:ecs:sa-east-1:123456789012:cluster/puriy-project-dev"
+    }
+  }
+
+  mock_resource "aws_ecs_task_definition" {
+    defaults = {
+      arn = "arn:aws:ecs:sa-east-1:123456789012:task-definition/puriy-project-dev-api:1"
+    }
+  }
+
+  mock_data "aws_ec2_managed_prefix_list" {
+    defaults = {
+      id = "pl-6aa54003"
+    }
+  }
+
   mock_resource "aws_acm_certificate_validation" {
     defaults = {
       certificate_arn = "arn:aws:acm:sa-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000"
@@ -61,6 +97,16 @@ variables {
   dominio                       = "api.dev.puriy.andr2116d.online"
   zona_id                       = "Z0123456789ABCDEFGHIJ"
   proteccion_borrado_habilitada = false
+  vpc_cidr_block                = "10.10.0.0/16"
+  imagen                        = "123456789012.dkr.ecr.sa-east-1.amazonaws.com/puriy-project-api:3f2a1b9c"
+  repositorio_imagen_arn        = "arn:aws:ecr:sa-east-1:123456789012:repository/puriy-project-api"
+  cpu                           = 256
+  memoria_mb                    = 512
+  tareas                        = 1
+  retencion_logs_dias           = 30
+  variables_entorno = {
+    COGNITO_EMISOR_PASAJEROS = "https://cognito-idp.sa-east-1.amazonaws.com/sa-east-1_Prueba123"
+  }
 }
 
 run "el_balanceador_es_interno_y_solo_habla_https" {
@@ -183,4 +229,234 @@ run "rechaza_un_dominio_fuera_de_puriy" {
   }
 
   expect_failures = [var.dominio]
+}
+
+run "la_api_corre_en_fargate_arm_sin_ip_publica" {
+  command = apply
+
+  assert {
+    condition     = aws_ecs_service.this.launch_type == "FARGATE" && aws_ecs_service.this.platform_version == "LATEST"
+    error_message = "La API debe correr en Fargate, sin servidores que mantener."
+  }
+
+  assert {
+    condition = (
+      one(aws_ecs_service.this.network_configuration).assign_public_ip == false
+      && toset(one(aws_ecs_service.this.network_configuration).subnets) == toset(var.subred_ids)
+      && one(aws_ecs_service.this.network_configuration).security_groups == toset([aws_security_group.tareas.id])
+    )
+    error_message = "Las tareas deben quedar en las subredes privadas, sin IP pública y con su propio grupo de seguridad."
+  }
+
+  assert {
+    condition     = one(aws_ecs_task_definition.this.runtime_platform).cpu_architecture == "ARM64" && aws_ecs_task_definition.this.network_mode == "awsvpc"
+    error_message = "La tarea debe correr en ARM, que cuesta menos, con su propia interfaz de red."
+  }
+
+  assert {
+    condition     = aws_ecs_task_definition.this.cpu == "256" && aws_ecs_task_definition.this.memory == "512" && aws_ecs_service.this.desired_count == 1
+    error_message = "El tamaño y la cantidad de tareas deben salir de las variables del entorno."
+  }
+
+  assert {
+    condition     = one(aws_ecs_service.this.load_balancer).target_group_arn == aws_lb_target_group.this.arn && one(aws_ecs_service.this.load_balancer).container_port == 8080
+    error_message = "El servicio debe registrar sus tareas en el balanceador, en el puerto de la API."
+  }
+}
+
+run "el_contenedor_corre_con_el_disco_de_solo_lectura" {
+  command = apply
+
+  assert {
+    condition     = jsondecode(aws_ecs_task_definition.this.container_definitions)[0].readonlyRootFilesystem && jsondecode(aws_ecs_task_definition.this.container_definitions)[0].image == var.imagen
+    error_message = "El contenedor debe usar la imagen pedida y no poder escribir en su disco, así nadie deja nada guardado en él."
+  }
+
+  assert {
+    condition = (
+      contains(jsondecode(aws_ecs_task_definition.this.container_definitions)[0].environment, { name = "PUERTO", value = "8080" })
+      && contains(jsondecode(aws_ecs_task_definition.this.container_definitions)[0].environment, { name = "COGNITO_EMISOR_PASAJEROS", value = "https://cognito-idp.sa-east-1.amazonaws.com/sa-east-1_Prueba123" })
+    )
+    error_message = "El contenedor debe recibir el puerto y las variables del entorno."
+  }
+
+  assert {
+    condition     = jsondecode(aws_ecs_task_definition.this.container_definitions)[0].logConfiguration.options["awslogs-group"] == aws_cloudwatch_log_group.this.name
+    error_message = "El contenedor debe escribir sus logs en el grupo de la API."
+  }
+}
+
+run "un_despliegue_que_falla_vuelve_solo_a_la_version_anterior" {
+  command = apply
+
+  assert {
+    condition     = one(aws_ecs_service.this.deployment_circuit_breaker).enable && one(aws_ecs_service.this.deployment_circuit_breaker).rollback
+    error_message = "Si las tareas nuevas no pasan la revisión de salud, ECS debe volver solo a la versión anterior."
+  }
+
+  assert {
+    condition     = aws_ecs_service.this.wait_for_steady_state && aws_ecs_service.this.deployment_minimum_healthy_percent == 100
+    error_message = "El despliegue debe esperar a que las tareas nuevas estén sanas, sin bajar las viejas antes."
+  }
+}
+
+run "la_ejecucion_y_la_tarea_tienen_roles_separados" {
+  command = apply
+
+  assert {
+    condition     = aws_ecs_task_definition.this.execution_role_arn == aws_iam_role.ejecucion.arn && aws_ecs_task_definition.this.task_role_arn == aws_iam_role.tarea.arn
+    error_message = "Bajar la imagen y escribir logs debe ir en un rol, y lo que hace la API en otro."
+  }
+
+  assert {
+    condition = alltrue([
+      for declaracion in data.aws_iam_policy_document.confianza_tareas.statement :
+      anytrue([for principal in declaracion.principals : principal.identifiers == toset(["ecs-tasks.amazonaws.com"])])
+      && anytrue([for condicion in declaracion.condition : condicion.variable == "aws:SourceAccount" && condicion.values == tolist(["123456789012"])])
+    ])
+    error_message = "Los roles solo los debe poder asumir ECS de esta cuenta."
+  }
+
+  assert {
+    condition = alltrue([
+      for declaracion in data.aws_iam_policy_document.permisos_ejecucion.statement :
+      declaracion.resources == toset(["*"]) ? declaracion.actions == toset(["ecr:GetAuthorizationToken"]) : alltrue([for recurso in declaracion.resources : contains([var.repositorio_imagen_arn, "${aws_cloudwatch_log_group.this.arn}:*"], recurso)])
+    ])
+    error_message = "El rol de ejecución solo debe bajar la imagen de su repositorio y escribir en el grupo de logs de la API."
+  }
+}
+
+run "los_logs_quedan_cifrados_en_la_ruta_del_entorno" {
+  command = apply
+
+  assert {
+    condition     = aws_cloudwatch_log_group.this.name == "/puriy-project/dev/api" && aws_cloudwatch_log_group.this.kms_key_id == aws_kms_key.this.arn
+    error_message = "Los logs deben ir cifrados en /puriy-project/dev/api, la ruta que el pipeline ya puede crear."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_log_group.this.retention_in_days == 30 && aws_kms_key.this.enable_key_rotation
+    error_message = "Los logs deben guardarse los días pedidos, con una llave que rota sola."
+  }
+}
+
+run "las_tareas_solo_aceptan_al_balanceador_y_solo_salen_por_https" {
+  command = apply
+
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.tareas.referenced_security_group_id == aws_security_group.balanceador.id && aws_vpc_security_group_ingress_rule.tareas.from_port == 8080
+    error_message = "Las tareas solo deben aceptar al balanceador, en el puerto de la API."
+  }
+
+  assert {
+    condition     = aws_vpc_security_group_egress_rule.balanceador.referenced_security_group_id == aws_security_group.tareas.id && aws_vpc_security_group_egress_rule.balanceador.from_port == 8080
+    error_message = "El balanceador solo debe poder hablar con las tareas."
+  }
+
+  assert {
+    condition = (
+      aws_vpc_security_group_egress_rule.servicios_privados.cidr_ipv4 == "10.10.0.0/16" && aws_vpc_security_group_egress_rule.servicios_privados.from_port == 443
+      && aws_vpc_security_group_egress_rule.s3.prefix_list_id == "pl-6aa54003" && aws_vpc_security_group_egress_rule.s3.from_port == 443
+    )
+    error_message = "Las tareas solo deben salir por HTTPS a los endpoints de la VPC y a S3, de donde ECR baja las capas de la imagen."
+  }
+}
+
+run "prod_corre_mas_tareas_y_mas_grandes" {
+  command = plan
+
+  variables {
+    entorno    = "prod"
+    dominio    = "api.puriy.andr2116d.online"
+    cpu        = 4096
+    memoria_mb = 30720
+    tareas     = 2
+  }
+
+  assert {
+    condition     = aws_ecs_task_definition.this.cpu == "4096" && aws_ecs_task_definition.this.memory == "30720" && aws_ecs_service.this.desired_count == 2
+    error_message = "Prod debe aceptar el tamaño más grande de Fargate y una tarea por zona."
+  }
+}
+
+run "acepta_la_memoria_maxima_de_la_tarea_mas_chica" {
+  command = plan
+
+  variables {
+    memoria_mb = 2048
+  }
+
+  assert {
+    condition     = aws_ecs_task_definition.this.memory == "2048"
+    error_message = "Con 256 de CPU, Fargate acepta hasta 2048 MB."
+  }
+}
+
+run "rechaza_una_cpu_que_fargate_no_ofrece" {
+  command = plan
+
+  variables {
+    cpu = 300
+  }
+
+  expect_failures = [var.cpu]
+}
+
+run "rechaza_una_memoria_que_no_va_con_la_cpu" {
+  command = plan
+
+  variables {
+    memoria_mb = 4096
+  }
+
+  expect_failures = [var.memoria_mb]
+}
+
+run "rechaza_un_servicio_sin_tareas" {
+  command = plan
+
+  variables {
+    tareas = 0
+  }
+
+  expect_failures = [var.tareas]
+}
+
+run "rechaza_una_imagen_sin_etiqueta_fija" {
+  command = plan
+
+  variables {
+    imagen = "123456789012.dkr.ecr.sa-east-1.amazonaws.com/puriy-project-api:latest"
+  }
+
+  expect_failures = [var.imagen]
+}
+
+run "rechaza_una_retencion_que_cloudwatch_no_acepta" {
+  command = plan
+
+  variables {
+    retencion_logs_dias = 45
+  }
+
+  expect_failures = [var.retencion_logs_dias]
+}
+
+run "entrega_lo_que_necesitan_cloudfront_la_base_y_el_autoescalado" {
+  command = apply
+
+  assert {
+    condition     = output.ecs_cluster_name == aws_ecs_cluster.this.name && output.ecs_service_name == aws_ecs_service.this.name
+    error_message = "Las salidas deben dar el clúster y el servicio, que el autoescalado necesita."
+  }
+
+  assert {
+    condition     = output.grupo_seguridad_tareas_id == aws_security_group.tareas.id && output.rol_tarea_name == aws_iam_role.tarea.name
+    error_message = "Las salidas deben dar el grupo de las tareas, para abrirles la base, y su rol, para darles permisos."
+  }
+
+  assert {
+    condition     = output.balanceador_arn == aws_lb.this.arn && output.certificado_domain_name == "api.dev.puriy.andr2116d.online"
+    error_message = "Las salidas deben dar el balanceador y el nombre de su certificado, que CloudFront necesita para llegar a él."
+  }
 }
