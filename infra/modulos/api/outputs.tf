@@ -32,3 +32,13 @@ output "ecs_service_name" {
   description = "Servicio de ECS de la API, al que el autoescalado le cambia la cantidad de tareas."
   value       = aws_ecs_service.this.name
 }
+
+output "ecs_service_trabajador_name" {
+  description = "Nombre del servicio de ECS del trabajador del núcleo, para sus alarmas y tableros."
+  value       = aws_ecs_service.trabajador.name
+}
+
+output "rol_trabajador_name" {
+  description = "Nombre del rol de la tarea del trabajador, por si una historia necesita darle otro permiso."
+  value       = aws_iam_role.trabajador.name
+}

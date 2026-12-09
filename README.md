@@ -102,6 +102,14 @@ if err := postgres.Guardar(ctx, tx, evento); err != nil {
 
 - El trabajador publica los eventos en el orden en que se guardaron, de a uno por vez aunque haya dos tareas, y espera a lo sumo un segundo cuando no hay pendientes.
 - Si SNS falla, el evento queda pendiente y se reintenta, con los siguientes detrás, sin desordenarse.
+- En AWS, cada tema se le da al trabajador en el módulo `api` del entorno, y con eso recibe también el permiso para publicar ahí:
+
+  ```hcl
+  temas_eventos = {
+    ventas = { tema_arn = module.ventas.tema_arn, llave_arn = module.ventas.llave_arn }
+  }
+  ```
+
 - En local, el ARN del tema de LocalStack va en `TEMAS_EVENTOS` del servicio `trabajador` de `compose.yaml`, como `{"ventas": "arn:aws:sns:sa-east-1:000000000000:puriy-project-local-ventas.fifo"}`.
 
 ## Qué puede crear cada historia
@@ -119,7 +127,8 @@ El pipeline de cada entorno ya tiene permiso para crear lo que piden las histori
 | KMS | llaves propias, como la de los datos personales | por etiqueta |
 | ElastiCache | la caché de Valkey, sus grupos y sus usuarios | por nombre |
 | AppSync Events | el tiempo real de los asientos | por etiqueta |
-| CloudWatch | alarmas y tableros | por nombre |
+| CloudWatch | alarmas, tableros y filtros de métricas sobre los logs del entorno | por nombre |
+| CloudFront | distribuciones, OAC y políticas de caché, de origen y de cabeceras, como la que guarda la lista de ciudades | sin límite por entorno: CloudFront no lo permite, y a prod lo protege su rama |
 | X-Ray | grupos y reglas de muestreo; el nombre de una regla no pasa de 32 caracteres | por nombre |
 | EventBridge Scheduler | grupos de horarios y sus horarios | por nombre del grupo |
 | Application Auto Scaling | el autoescalado del servicio de la API | solo servicios de ECS |
@@ -128,6 +137,25 @@ El pipeline de cada entorno ya tiene permiso para crear lo que piden las histori
 El valor de un secreto no pasa por Terraform: lo pone una persona en la consola o con `aws secretsmanager put-secret-value`, o se escribe con un argumento de solo escritura (`secret_string_wo`). Así no queda en el estado ni en el plan.
 
 Si una historia necesita un servicio que no está en la tabla, su permiso se agrega en `infra/global`, que se aplica a mano antes de mergear el PR.
+
+## Respaldos
+
+AWS Backup copia la base de prod todos los días y la guarda 35 días, y la de los domingos 185 días. Cada copia va también a us-east-1, para recuperar la base si São Paulo cae. Dev hace lo mismo con copias diarias por 7 días, así cada noche prueba también la copia a us-east-1, y qa no tiene, porque se rehace.
+
+Los planes viven en `infra/global/respaldo.tf` y no en cada entorno, porque AWS no deja limitarlos por entorno: si los creara el pipeline, dev podría borrar los de prod. Cada plan elige la base de su entorno por la etiqueta `Entorno`, así empieza a copiarla apenas existe.
+
+Para recuperar la base, se busca la copia en la bóveda y se restaura en una base nueva, sin tocar la que está en uso:
+
+```sh
+aws backup list-recovery-points-by-backup-vault --region sa-east-1 \
+  --backup-vault-name puriy-project-prod-respaldo \
+  --query 'RecoveryPoints[].[CreationDate,RecoveryPointArn]' --output table
+aws rds restore-db-instance-from-db-snapshot --region sa-east-1 \
+  --db-instance-identifier puriy-project-prod-recuperada \
+  --db-snapshot-identifier <instantánea awsbackup:job-... de la copia elegida>
+```
+
+Si São Paulo no responde, se hace lo mismo en us-east-1 con la bóveda `puriy-project-prod-respaldo-copia`.
 
 ## Iniciar sesión en local
 
