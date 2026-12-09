@@ -1018,6 +1018,18 @@ run "cada_despliegue_solo_toca_la_web_de_su_entorno" {
     error_message = "Borrar un certificado de la web solo debe valer para los del propio entorno."
   }
 
+  # El provider pone las etiquetas por defecto también en config.json, y al borrar el entorno
+  # elimina cada versión guardada del archivo.
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_frontend[entorno].statement :
+        length(setsubtract(["s3:PutObject", "s3:PutObjectTagging", "s3:DeleteObject", "s3:DeleteObjectVersion"], declaracion.actions)) == 0
+      ])
+    ])
+    error_message = "Terraform debe poder subir config.json con sus etiquetas y borrar todas sus versiones."
+  }
+
   assert {
     condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_frontend) == 3
     error_message = "Cada despliegue debe tener la escritura de la web de su propio entorno."

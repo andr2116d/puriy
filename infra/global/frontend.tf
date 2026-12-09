@@ -25,6 +25,7 @@ data "aws_iam_policy_document" "lectura_frontend" {
       "s3:GetLifecycleConfiguration",
       "s3:GetReplicationConfiguration",
       "s3:ListBucket",
+      "s3:ListBucketVersions",
     ]
     resources = ["arn:aws:s3:::${local.proyecto}-*-web-${var.cuenta_id}"]
   }
@@ -102,10 +103,11 @@ data "aws_iam_policy_document" "escritura_frontend" {
     resources = ["arn:aws:s3:::${local.proyecto}-${each.key}-web-${var.cuenta_id}"]
   }
 
-  # Terraform escribe config.json y el pipeline sube cada versión de la web.
+  # Terraform escribe config.json con las etiquetas del entorno y el pipeline sube cada versión de
+  # la web. Como el bucket guarda versiones, borrar el entorno elimina cada una.
   statement {
     sid       = "S3ArchivosDeLaWebDelEntorno"
-    actions   = ["s3:DeleteObject", "s3:PutObject"]
+    actions   = ["s3:DeleteObject", "s3:DeleteObjectVersion", "s3:PutObject", "s3:PutObjectTagging"]
     resources = ["arn:aws:s3:::${local.proyecto}-${each.key}-web-${var.cuenta_id}/*"]
   }
 
