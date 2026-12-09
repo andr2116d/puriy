@@ -145,6 +145,14 @@ jobs:
       - name: Subir la imagen de la API si todavía no está
         run: .github/scripts/subir-imagen-api.sh "$ENTORNO" puriy-project-api "$TF_VAR_etiqueta_backend"
 
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Subir las Lambdas si todavía no están
+        run: .github/scripts/subir-lambdas.sh "$ENTORNO" "puriy-project-artefactos-$TF_VAR_cuenta_id" "$TF_VAR_etiqueta_backend"
+
       - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: 1.17.3
