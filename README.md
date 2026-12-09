@@ -102,6 +102,14 @@ if err := postgres.Guardar(ctx, tx, evento); err != nil {
 
 - El trabajador publica los eventos en el orden en que se guardaron, de a uno por vez aunque haya dos tareas, y espera a lo sumo un segundo cuando no hay pendientes.
 - Si SNS falla, el evento queda pendiente y se reintenta, con los siguientes detrás, sin desordenarse.
+- En AWS, cada tema se le da al trabajador en el módulo `api` del entorno, y con eso recibe también el permiso para publicar ahí:
+
+  ```hcl
+  temas_eventos = {
+    ventas = { tema_arn = module.ventas.tema_arn, llave_arn = module.ventas.llave_arn }
+  }
+  ```
+
 - En local, el ARN del tema de LocalStack va en `TEMAS_EVENTOS` del servicio `trabajador` de `compose.yaml`, como `{"ventas": "arn:aws:sns:sa-east-1:000000000000:puriy-project-local-ventas.fifo"}`.
 
 ## Qué puede crear cada historia
