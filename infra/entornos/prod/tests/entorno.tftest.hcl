@@ -8,8 +8,8 @@ mock_provider "aws" {
 }
 
 variables {
-  cuenta_id           = "123456789012"
-  imagen_api_etiqueta = "0000000000000000000000000000000000000000"
+  cuenta_id        = "123456789012"
+  etiqueta_backend = "0000000000000000000000000000000000000000"
 }
 
 # Con el provider simulado, lo que AWS calcula al crear queda sin conocer en el plan, igual que en un

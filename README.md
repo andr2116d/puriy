@@ -36,6 +36,34 @@ En AWS, cada tarea de ECS corre primero el contenedor de migraciones con el usua
 
 Una migración ya fusionada en `dev` nunca se edita: para cambiar algo se crea otra. Las tablas que se crean le dan permisos a `puriy_api` solas, por la primera migración.
 
+## Agregar una Lambda
+
+Cada Lambda es un programa en `backend/cmd/<nombre>/main.go` que arranca con `lambda.Start` de `aws-lambda-go`. El pipeline la reconoce sola: la construye para ARM una vez en dev y despliega el mismo zip en qa y prod.
+
+En cada entorno se agrega con el módulo `funcion`, que ya le da su propio rol, sus logs, sus trazas y su cola de errores:
+
+```hcl
+module "redimensionar_foto" {
+  source = "../../modulos/funcion"
+
+  proyecto            = local.proyecto
+  entorno             = local.entorno
+  nombre              = "redimensionar-foto"
+  descripcion         = "Crea las versiones chicas de cada foto de un bus."
+  retencion_logs_dias = 30
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/redimensionar-foto/${var.etiqueta_backend}.zip"
+  }
+  permisos_json = data.aws_iam_policy_document.redimensionar_foto.json
+  invocadores = {
+    bucket-de-fotos = { servicio = "s3.amazonaws.com", origen_arn = "<ARN del bucket>" }
+  }
+}
+```
+
+`permisos_json` lleva solo las acciones y los ARN que usa su código, e `invocadores` los servicios que la llaman, cada uno desde su recurso. Si la Lambda llega a la base, se le pasa `red` con las subredes privadas y su grupo de seguridad.
+
 ## Iniciar sesión en local
 
 Cognito de LocalStack arranca sin cuentas, así que para entrar en `http://localhost:5173/iniciar-sesion` primero se crea una. Con la contraseña marcada como permanente, Cognito no pide cambiarla al entrar:
@@ -80,7 +108,7 @@ Para planear un entorno en local hacen falta la cuenta y la etiqueta de la image
 
 ```sh
 export TF_VAR_cuenta_id=<cuenta de AWS>
-export TF_VAR_imagen_api_etiqueta=$(git rev-parse HEAD:backend)
+export TF_VAR_etiqueta_backend=$(git rev-parse HEAD:backend)
 terraform -chdir=infra/entornos/dev init
 terraform -chdir=infra/entornos/dev plan -lock=false
 ```
