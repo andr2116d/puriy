@@ -70,11 +70,12 @@ data "aws_iam_policy_document" "escritura_operacion" {
   }
 
   # El autoescalado por objetivo crea y borra sus propias alarmas con las credenciales de quien pide
-  # la política, y las nombra con el servicio de ECS.
+  # la política, y las nombra con el clúster y el servicio de ECS:
+  # TargetTracking-service/<clúster>/<servicio>-AlarmHigh-<id>.
   statement {
     sid       = "AlarmasDelAutoescalado"
     actions   = ["cloudwatch:DeleteAlarms", "cloudwatch:DescribeAlarms", "cloudwatch:PutMetricAlarm"]
-    resources = ["${local.arn_cloudwatch}:alarm:TargetTracking-service/${local.proyecto}-${each.key}-*"]
+    resources = ["${local.arn_cloudwatch}:alarm:TargetTracking-service/${local.proyecto}-${each.key}/*"]
   }
 
   statement {
