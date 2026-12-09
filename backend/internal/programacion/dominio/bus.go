@@ -24,3 +24,24 @@ func RevisarCambioDeBus(asientosDelBus, vendidos []int) error {
 	}
 	return nil
 }
+
+// Bus es un bus con su mapa de asientos. Cada piso tiene un solo tipo de asiento.
+type Bus struct {
+	Placa       string
+	Comodidades []string
+	Pisos       []Piso
+	Asientos    []Asiento
+}
+
+type Piso struct {
+	Numero      int
+	TipoAsiento string
+}
+
+// Asiento es un lugar del mapa: su número en el boleto y dónde está en su piso.
+type Asiento struct {
+	Numero  int
+	Piso    int
+	Fila    int
+	Columna int
+}
