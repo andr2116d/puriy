@@ -326,3 +326,26 @@ func TestPedirSubida(t *testing.T) {
 		t.Errorf("clave (-quiere +obtenido):\n%s", diff)
 	}
 }
+
+func TestGuardarRuta(t *testing.T) {
+	t.Run("una parada en una terminal que no existe hace fallar la ruta entera", func(t *testing.T) {
+		pool := basedatosprueba.Migrada(t).API
+		repositorio := postgres.NuevoRepositorio(pool)
+		ruta := dominio.Ruta{Nombre: "Lima - Nadie", Paradas: []dominio.Parada{
+			{Terminal: "Terminal que no existe"},
+			{Terminal: "Otra que tampoco", MinutosDesdeAnterior: 60},
+		}}
+
+		err := repositorio.EnTransaccionDeCarga(t.Context(), func(tx aplicacion.TransaccionDeCarga) error {
+			_, err := tx.GuardarRuta(t.Context(), ruta)
+			return err
+		})
+
+		if !errors.Is(err, dominio.ErrNoExiste) {
+			t.Errorf("GuardarRuta() con terminales que no existen = %v, quiere ErrNoExiste", err)
+		}
+		if rutas := contar(t, pool, "SELECT count(*) FROM rutas"); rutas != 0 {
+			t.Errorf("quedaron %d rutas, quiere 0: una ruta sin sus paradas no debe guardarse", rutas)
+		}
+	})
+}

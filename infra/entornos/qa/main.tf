@@ -95,6 +95,8 @@ module "api" {
     COGNITO_CLIENTE_PASAJEROS = module.identidad.cliente_ids["pasajeros"]
     COGNITO_CLIENTE_PERSONAL  = module.identidad.cliente_ids["personal"]
     BUCKET_MEDIOS             = module.medios.bucket_id
+    # Prod no la tiene: ahí nadie puede cargar las rutas de ejemplo.
+    DATOS_DE_EJEMPLO = "true"
   }
 
   temas_eventos = {
@@ -113,6 +115,10 @@ module "frontend" {
   vpc_id          = module.red.vpc_id
   balanceador_arn = module.api.balanceador_arn
   dominio_api     = module.api.certificado_domain_name
+
+  # La web muestra las fotos desde su CloudFront y sube los originales directo al bucket.
+  origenes_imagenes = [module.medios.origen_fotos]
+  origenes_subida   = [module.medios.origen_subida]
 
   configuracion = {
     cognito = {

@@ -18,7 +18,7 @@ if [[ ${#lambdas[@]} -eq 0 ]]; then
   exit 0
 fi
 
-salida=$(mktemp -d)
+faltan=()
 for nombre in "${lambdas[@]}"; do
   clave="lambdas/$nombre/$etiqueta.zip"
   if aws s3api head-object --bucket "$bucket" --key "$clave" > /dev/null 2>&1; then
@@ -30,12 +30,18 @@ for nombre in "${lambdas[@]}"; do
     echo "::error::El zip de la Lambda $nombre no está en $bucket/$clave. Solo dev construye las Lambdas, así que este código debe pasar primero por dev."
     exit 1
   fi
-  (
-    cd backend
-    GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -tags lambda.norpc -trimpath -ldflags="-s -w" \
-      -o "$salida/$nombre/bootstrap" "./cmd/$nombre"
-  )
-  (cd "$salida/$nombre" && zip -q -X "$salida/$nombre.zip" bootstrap)
+  faltan+=("$nombre")
+done
+
+if [[ ${#faltan[@]} -eq 0 ]]; then
+  exit 0
+fi
+
+# Se compilan igual que en local, con el mismo script que usa Docker Compose.
+salida=$(mktemp -d)
+"$(dirname "$0")/compilar-funciones.sh" "$salida"
+for nombre in "${faltan[@]}"; do
+  clave="lambdas/$nombre/$etiqueta.zip"
   aws s3 cp "$salida/$nombre.zip" "s3://$bucket/$clave" --only-show-errors
   echo "La Lambda $nombre quedó en $bucket/$clave."
 done

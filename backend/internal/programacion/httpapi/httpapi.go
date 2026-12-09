@@ -43,6 +43,8 @@ type Fotos interface {
 	PedirSubida(ctx context.Context, quien string, busID int64, tipoContenido string) (aplicacion.Subida, error)
 }
 
+// Servicios son los casos de uso que atiende la administración. Carga queda vacía en prod: ahí nadie
+// puede cargar las rutas de ejemplo.
 type Servicios struct {
 	Programacion Programacion
 	Consulta     Consulta
@@ -60,7 +62,6 @@ func Registrar(ruteador *http.ServeMux, autorizacion *accesoaplicacion.Autorizac
 	m := manejador{Servicios: servicios}
 	soloAdministracion := accesohttp.Exigir(autorizacion, accesodominio.Administracion)
 	rutas := map[string]http.HandlerFunc{
-		"POST /api/admin/datos-iniciales":                      m.cargarDatosIniciales,
 		"GET /api/admin/salidas":                               m.salidas,
 		"POST /api/admin/salidas/repetidas":                    m.programarRepetidas,
 		"PUT /api/admin/salidas/{id}/bus":                      m.cambiarBus,
@@ -69,6 +70,9 @@ func Registrar(ruteador *http.ServeMux, autorizacion *accesoaplicacion.Autorizac
 		"POST /api/admin/salidas/{id}/cancelacion":             m.cancelar,
 		"GET /api/admin/salidas/{id}/precio":                   m.precio,
 		"POST /api/admin/buses/{id}/fotos":                     m.pedirSubida,
+	}
+	if servicios.Carga != nil {
+		rutas["POST /api/admin/datos-iniciales"] = m.cargarDatosIniciales
 	}
 	for patron, manejar := range rutas {
 		ruteador.Handle(patron, soloAdministracion(manejar))
@@ -280,7 +284,7 @@ func (m manejador) pedirSubida(w http.ResponseWriter, r *http.Request) {
 func idDeLaRuta(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		http.Error(w, "El número de la ruta no es válido.", http.StatusBadRequest)
+		http.Error(w, "El número de la salida o del bus no es válido.", http.StatusBadRequest)
 		return 0, false
 	}
 	return id, true

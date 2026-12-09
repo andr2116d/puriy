@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/andr2116d/puriy/backend/internal/acceso/cognito"
@@ -16,6 +17,8 @@ type configuracion struct {
 	base     basedatos.Configuracion
 	// bucketMedios es donde se suben las fotos de los buses con un enlace firmado.
 	bucketMedios string
+	// datosDeEjemplo deja cargar las 50 rutas de ejemplo. Solo se prende en dev, qa y local.
+	datosDeEjemplo bool
 }
 
 func leerConfiguracion(variable func(string) string) (configuracion, error) {
@@ -56,6 +59,12 @@ func leerConfiguracion(variable func(string) string) (configuracion, error) {
 	c.bucketMedios, err = requerida(variable, "BUCKET_MEDIOS")
 	if err != nil {
 		return configuracion{}, err
+	}
+	if texto := variable("DATOS_DE_EJEMPLO"); texto != "" {
+		c.datosDeEjemplo, err = strconv.ParseBool(texto)
+		if err != nil {
+			return configuracion{}, fmt.Errorf("DATOS_DE_EJEMPLO debe ser true o false: %w", err)
+		}
 	}
 	return c, nil
 }

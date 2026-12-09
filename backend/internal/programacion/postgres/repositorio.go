@@ -300,11 +300,16 @@ func (t *transaccion) GuardarRuta(ctx context.Context, ruta dominio.Ruta) (int64
 		return 0, err
 	}
 	for i, p := range ruta.Paradas {
-		_, err := t.tx.Exec(ctx, `
+		resultado, err := t.tx.Exec(ctx, `
 			INSERT INTO paradas (ruta_id, orden, terminal_id, minutos_desde_anterior)
 			SELECT $1, $2, id, $4 FROM terminales WHERE nombre = $3`, id, i+1, p.Terminal, p.MinutosDesdeAnterior)
 		if err != nil {
 			return 0, fmt.Errorf("guardar la parada %s: %w", p.Terminal, err)
+		}
+		// Si la terminal no existe, el INSERT con SELECT no agrega nada y no falla; sin esta revisión
+		// la ruta quedaría con paradas de menos.
+		if resultado.RowsAffected() == 0 {
+			return 0, fmt.Errorf("terminal %s: %w", p.Terminal, dominio.ErrNoExiste)
 		}
 	}
 	return id, nil

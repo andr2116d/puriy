@@ -1,5 +1,6 @@
 import { campo, pedirConToken } from '../../acceso/infraestructura/pedirConToken'
 import type { ApiProgramacion } from '../aplicacion/puertos'
+import { CargaNoDisponibleError } from '../dominio/errores'
 import type { ResumenCarga, ResumenSalida } from '../dominio/salida'
 
 async function pedir(ruta: string, tokenAcceso: string, metodo?: string): Promise<unknown> {
@@ -57,7 +58,11 @@ function aResumenSalida(cuerpo: unknown): ResumenSalida {
 export function crearApiProgramacion(): ApiProgramacion {
   return {
     async cargarDatosIniciales(tokenAcceso) {
-      return aResumenCarga(await pedir('/api/admin/datos-iniciales', tokenAcceso, 'POST'))
+      const ruta = '/api/admin/datos-iniciales'
+      const { estado, cuerpo } = await pedirConToken(ruta, tokenAcceso, 'POST')
+      if (estado === 404) throw new CargaNoDisponibleError()
+      if (estado !== 200) throw new Error(`la API respondió ${estado} en ${ruta}`)
+      return aResumenCarga(cuerpo)
     },
 
     async proximasSalidas(tokenAcceso) {

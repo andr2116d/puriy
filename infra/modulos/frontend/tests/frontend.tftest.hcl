@@ -344,3 +344,32 @@ run "rechaza_un_waf_que_no_es_de_cloudfront" {
 
   expect_failures = [var.web_acl_arn]
 }
+
+run "la_web_muestra_y_sube_fotos_solo_desde_sus_origenes" {
+  command = plan
+
+  variables {
+    origenes_imagenes = ["https://d0123456789abc.cloudfront.net"]
+    origenes_subida   = ["https://puriy-project-dev-medios-123456789012.s3.sa-east-1.amazonaws.com"]
+  }
+
+  assert {
+    condition = alltrue([
+      for directiva in [
+        "img-src 'self' data: https://d0123456789abc.cloudfront.net",
+        "connect-src 'self' https://cognito-idp.sa-east-1.amazonaws.com https://puriy-project-dev-medios-123456789012.s3.sa-east-1.amazonaws.com",
+      ] : strcontains(one(one(aws_cloudfront_response_headers_policy.this.security_headers_config).content_security_policy).content_security_policy, directiva)
+    ])
+    error_message = "La CSP debe dejar ver las fotos de CloudFront y subir el original al bucket, y nada más."
+  }
+}
+
+run "rechaza_un_origen_de_imagenes_sin_https" {
+  command = plan
+
+  variables {
+    origenes_imagenes = ["http://d0123456789abc.cloudfront.net"]
+  }
+
+  expect_failures = [var.origenes_imagenes]
+}

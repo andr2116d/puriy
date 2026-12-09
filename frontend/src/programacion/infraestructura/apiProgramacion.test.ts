@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { SesionVencidaError, SinPermisoError } from '../../acceso/dominio/errores'
+import { CargaNoDisponibleError } from '../dominio/errores'
 import { crearApiProgramacion } from './apiProgramacion'
 
 function responderCon(estado: number, cuerpo: unknown = {}) {
@@ -38,6 +39,7 @@ describe('apiProgramacion.cargarDatosIniciales', () => {
   it.each([
     [401, SesionVencidaError],
     [403, SinPermisoError],
+    [404, CargaNoDisponibleError],
   ])('traduce la respuesta %i', async (estado, error) => {
     responderCon(estado)
 

@@ -118,12 +118,13 @@ resource "aws_cloudfront_response_headers_policy" "this" {
       override        = true
     }
 
-    # La web solo habla con su propia API y con Cognito; cualquier otro origen se bloquea.
+    # La web solo habla con su propia API, con Cognito y con los orígenes que recibe, como el bucket
+    # donde sube las fotos; cualquier otro origen se bloquea.
     content_security_policy {
       content_security_policy = join("; ", [
         "default-src 'self'",
-        "connect-src 'self' https://cognito-idp.${var.configuracion.cognito.region}.amazonaws.com",
-        "img-src 'self' data:",
+        join(" ", concat(["connect-src 'self' https://cognito-idp.${var.configuracion.cognito.region}.amazonaws.com"], var.origenes_subida)),
+        join(" ", concat(["img-src 'self' data:"], var.origenes_imagenes)),
         "style-src 'self' 'unsafe-inline'",
         "script-src 'self'",
         "frame-ancestors 'none'",

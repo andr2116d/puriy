@@ -253,3 +253,17 @@ run "sin_rol_de_subida_no_da_permisos" {
     error_message = "Sin un rol que firme las subidas, como en local, no se agrega ningún permiso."
   }
 }
+
+run "entrega_los_origenes_que_la_web_debe_permitir" {
+  command = apply
+
+  assert {
+    condition     = output.origen_fotos == "https://d0123456789abc.cloudfront.net"
+    error_message = "La web debe poder mostrar las fotos desde la dirección de CloudFront."
+  }
+
+  assert {
+    condition     = output.origen_subida == "https://${aws_s3_bucket.this.id}.s3.sa-east-1.amazonaws.com"
+    error_message = "La web debe poder subir el original al bucket con el enlace firmado, que apunta al bucket en su región."
+  }
+}
