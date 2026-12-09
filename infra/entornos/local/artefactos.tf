@@ -1,12 +1,12 @@
 # En AWS el bucket de artefactos vive en global y el pipeline sube los zips. En local no hay global,
 # así que el entorno crea el bucket y sube el zip que compila Docker Compose. La clave lleva el hash
 # del zip para que la función se actualice cuando cambia el código.
+#trivy:ignore:AVD-AWS-0089 solo existe en LocalStack y no tiene a quién entregar logs de acceso
+#trivy:ignore:AVD-AWS-0132 solo existe en LocalStack, donde no hay una llave propia que cuidar
 resource "aws_s3_bucket" "artefactos" {
   #checkov:skip=CKV_AWS_18:solo existe en LocalStack para guardar el zip local
-  #checkov:skip=CKV_AWS_21:solo existe en LocalStack para guardar el zip local
   #checkov:skip=CKV_AWS_144:solo existe en LocalStack para guardar el zip local
   #checkov:skip=CKV_AWS_145:solo existe en LocalStack para guardar el zip local
-  #checkov:skip=CKV2_AWS_6:solo existe en LocalStack para guardar el zip local
   #checkov:skip=CKV2_AWS_61:solo existe en LocalStack para guardar el zip local
   #checkov:skip=CKV2_AWS_62:solo existe en LocalStack para guardar el zip local
   bucket        = "${local.proyecto}-artefactos"
@@ -14,6 +14,22 @@ resource "aws_s3_bucket" "artefactos" {
 
   tags = {
     Name = "${local.proyecto}-artefactos"
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "artefactos" {
+  bucket                  = aws_s3_bucket.artefactos.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_versioning" "artefactos" {
+  bucket = aws_s3_bucket.artefactos.id
+
+  versioning_configuration {
+    status = "Enabled"
   }
 }
 
