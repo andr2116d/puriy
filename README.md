@@ -212,7 +212,9 @@ docker run --rm -v "$PWD:/repo" -w /repo bridgecrew/checkov:3.4.14 \
 
 ## Desplegar
 
-Cada merge a `dev`, `qa` o `main` despliega su entorno: dev, qa o prod. `infra/global`, con los permisos del pipeline, la zona DNS y el repositorio de imágenes, no se despliega solo: se aplica a mano antes de mergear el PR que lo cambia, porque los entornos dependen de él.
+Cada merge a `dev`, `qa` o `main` despliega su entorno: dev, qa o prod. Antes de aplicar, Checkov revisa también el plan, con los valores que se conocen recién ahí. Una excepción con `#checkov:skip` vale también en el plan, pero solo para el recurso de su módulo.
+
+`infra/global`, con los permisos del pipeline, la zona DNS y el repositorio de imágenes, no se despliega solo: se aplica a mano antes de mergear el PR que lo cambia, porque los entornos dependen de él.
 
 La imagen de la API se construye una sola vez. Su etiqueta es el hash de git de la carpeta `backend`, así el mismo código tiene la misma etiqueta aunque el commit de qa o de main sea otro. Dev la construye para ARM y la sube a ECR si todavía no está. Qa y prod despliegan exactamente esa misma imagen y fallan si no la encuentran, porque eso quiere decir que el código no pasó por dev.
 

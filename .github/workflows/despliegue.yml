@@ -59,11 +59,18 @@ jobs:
           echo "huella=$(.github/scripts/huella-plan.sh "$directorio" plan.tfplan)" >> "$GITHUB_OUTPUT"
           terraform -chdir="$directorio" show -json plan.tfplan > plan.json
 
+      # Las excepciones se leen de la revisión del código del entorno, que ubica cada recurso en su
+      # módulo; la del plan las confunde entre recursos con el mismo nombre en distintos módulos.
       - name: Revisar el plan con Checkov
         if: steps.plan.outputs.hay_cambios == 'true'
         run: |
           docker run --rm -v "$PWD:/repo" -w /repo bridgecrew/checkov:3.4.14 \
-            -f plan.json --framework terraform_plan --repo-root-for-plan-enrichment /repo --compact
+            -f plan.json --framework terraform_plan --repo-root-for-plan-enrichment /repo \
+            -o json --output-file-path checkov-plan --soft-fail > /dev/null
+          docker run --rm -v "$PWD:/repo" -w /repo bridgecrew/checkov:3.4.14 \
+            -d "infra/entornos/$ENTORNO" --framework terraform --external-checks-dir .github/checkov \
+            -o json --output-file-path checkov-codigo --soft-fail > /dev/null
+          .github/scripts/revisar-plan-checkov.sh checkov-plan/results_json.json checkov-codigo/results_json.json
 
       - name: Instalar Infracost
         if: steps.plan.outputs.hay_cambios == 'true'
