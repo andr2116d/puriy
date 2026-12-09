@@ -176,3 +176,18 @@ variable "base_datos" {
   description = "Base de la API: dónde está, su grupo de seguridad, su ID interno para el permiso de IAM, y el secreto y la llave del administrador, que solo usan las migraciones."
   nullable    = false
 }
+
+variable "temas_eventos" {
+  type = map(object({
+    tema_arn  = string
+    llave_arn = string
+  }))
+  description = "Tema SNS FIFO y llave de cada clase de evento, como ventas o salidas, donde el trabajador publica los eventos que guarda el núcleo. Mientras no haya ninguno, el trabajador no puede publicar en ningún lado."
+  default     = {}
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for tema in values(var.temas_eventos) : can(regex("^arn:aws:sns:[a-z0-9-]+:[0-9]{12}:[a-zA-Z0-9_-]+\\.fifo$", tema.tema_arn))])
+    error_message = "Cada tema debe ser el ARN de un tema SNS FIFO, que termina en .fifo."
+  }
+}

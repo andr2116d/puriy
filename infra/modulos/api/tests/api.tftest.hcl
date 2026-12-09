@@ -584,3 +584,126 @@ run "las_migraciones_corren_antes_que_la_api_con_el_administrador" {
     error_message = "La llave del secreto solo se debe poder usar a través de Secrets Manager."
   }
 }
+
+run "el_trabajador_corre_con_la_misma_imagen_y_otro_programa" {
+  command = apply
+
+  assert {
+    condition = (
+      one(jsondecode(aws_ecs_task_definition.trabajador.container_definitions)).image == var.imagen
+      && one(jsondecode(aws_ecs_task_definition.trabajador.container_definitions)).entryPoint == ["/trabajador"]
+      && one(jsondecode(aws_ecs_task_definition.trabajador.container_definitions)).readonlyRootFilesystem
+      && aws_ecs_task_definition.trabajador.runtime_platform[0].cpu_architecture == "ARM64"
+    )
+    error_message = "El trabajador debe correr el programa trabajador de la misma imagen, en ARM y sin poder escribir en su disco."
+  }
+
+  assert {
+    condition = alltrue([
+      for variable in [
+        { name = "BASE_DATOS_HOST", value = "puriy-project-dev.abc.sa-east-1.rds.amazonaws.com" },
+        { name = "BASE_DATOS_USUARIO", value = "puriy_api" },
+        { name = "BASE_DATOS_TLS", value = "true" },
+        { name = "TEMAS_EVENTOS", value = "{}" },
+      ] : contains(one(jsondecode(aws_ecs_task_definition.trabajador.container_definitions)).environment, variable)
+    ]) && try(length(one(jsondecode(aws_ecs_task_definition.trabajador.container_definitions)).secrets), 0) == 0
+    error_message = "El trabajador debe entrar a la base como puriy_api por TLS, sin ninguna contraseña, y arrancar aunque el entorno no tenga temas."
+  }
+
+  assert {
+    condition = (
+      aws_ecs_service.trabajador.desired_count == 1
+      && length(aws_ecs_service.trabajador.load_balancer) == 0
+      && one(aws_ecs_service.trabajador.capacity_provider_strategy).capacity_provider == "FARGATE_SPOT"
+      && aws_ecs_service.trabajador.network_configuration[0].assign_public_ip == false
+      && aws_ecs_service.trabajador.deployment_circuit_breaker[0].rollback
+    )
+    error_message = "El trabajador debe ser una sola tarea privada, sin balanceador, en Spot fuera de prod y con vuelta atrás si un despliegue falla."
+  }
+
+  assert {
+    condition     = aws_ecs_service.trabajador.deployment_minimum_healthy_percent == 100 && aws_ecs_service.trabajador.deployment_maximum_percent == 200
+    error_message = "Al desplegar, la tarea nueva debe arrancar antes de detener la vieja; el candado de la base evita que publiquen las dos."
+  }
+}
+
+run "el_trabajador_tiene_sus_propios_roles_y_solo_publica_en_los_temas_del_entorno" {
+  command = apply
+
+  variables {
+    temas_eventos = {
+      ventas = {
+        tema_arn  = "arn:aws:sns:sa-east-1:123456789012:puriy-project-dev-ventas.fifo"
+        llave_arn = "arn:aws:kms:sa-east-1:123456789012:key/22222222-2222-2222-2222-222222222222"
+      }
+    }
+  }
+
+  assert {
+    condition     = aws_iam_role.trabajador.name != aws_iam_role.tarea.name && aws_iam_role.ejecucion_trabajador.name != aws_iam_role.ejecucion.name
+    error_message = "El trabajador debe tener su propio rol de tarea y de ejecución, separados de los de la API."
+  }
+
+  assert {
+    condition = !anytrue(flatten([
+      for declaracion in data.aws_iam_policy_document.bajar_imagen_y_escribir_logs.statement : [
+        for accion in declaracion.actions : startswith(accion, "secretsmanager:") || startswith(accion, "kms:")
+      ]
+    ])) && aws_iam_role_policy.ejecucion_trabajador.role == aws_iam_role.ejecucion_trabajador.id
+    error_message = "La ejecución del trabajador solo debe bajar la imagen y escribir logs, sin poder leer el secreto del administrador de la base."
+  }
+
+  assert {
+    condition     = contains(one(jsondecode(aws_ecs_task_definition.trabajador.container_definitions)).environment, { name = "TEMAS_EVENTOS", value = jsonencode({ ventas = "arn:aws:sns:sa-east-1:123456789012:puriy-project-dev-ventas.fifo" }) })
+    error_message = "El trabajador debe recibir el ARN del tema de cada clase de evento."
+  }
+
+  assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.permisos_trabajador.statement :
+      declaracion.actions == toset(["sns:Publish"]) && declaracion.resources == toset(["arn:aws:sns:sa-east-1:123456789012:puriy-project-dev-ventas.fifo"])
+    ])
+    error_message = "El trabajador solo debe publicar en los temas de su entorno."
+  }
+
+  assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.permisos_trabajador.statement :
+      declaracion.actions == toset(["kms:Decrypt", "kms:GenerateDataKey"]) && declaracion.resources == toset(["arn:aws:kms:sa-east-1:123456789012:key/22222222-2222-2222-2222-222222222222"])
+      && anytrue([for condicion in declaracion.condition : condicion.variable == "kms:ViaService" && condicion.values == tolist(["sns.sa-east-1.amazonaws.com"])])
+    ])
+    error_message = "La llave de cada tema solo se debe usar a través de SNS."
+  }
+
+  assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.permisos_trabajador.statement :
+      declaracion.actions == toset(["rds-db:connect"]) && declaracion.resources == toset(["arn:aws:rds-db:sa-east-1:123456789012:dbuser:db-ABCDEFGHIJKLMNOP/puriy_api"])
+    ])
+    error_message = "El trabajador debe entrar a la base como puriy_api por IAM."
+  }
+}
+
+run "sin_temas_el_trabajador_no_puede_publicar_en_ningun_lado" {
+  command = apply
+
+  assert {
+    condition     = !anytrue(flatten([for declaracion in data.aws_iam_policy_document.permisos_trabajador.statement : [for accion in declaracion.actions : startswith(accion, "sns:") || startswith(accion, "kms:")]]))
+    error_message = "Sin temas, el rol del trabajador no debe tener permisos de SNS ni de KMS."
+  }
+}
+
+run "rechaza_un_tema_que_no_es_fifo" {
+  command = plan
+
+  variables {
+    temas_eventos = {
+      ventas = {
+        tema_arn  = "arn:aws:sns:sa-east-1:123456789012:puriy-project-dev-ventas"
+        llave_arn = "arn:aws:kms:sa-east-1:123456789012:key/22222222-2222-2222-2222-222222222222"
+      }
+    }
+  }
+
+  expect_failures = [var.temas_eventos]
+}
