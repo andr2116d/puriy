@@ -334,3 +334,13 @@ run "rechaza_un_dominio_fuera_de_puriy" {
 
   expect_failures = [var.dominio]
 }
+
+run "rechaza_un_waf_que_no_es_de_cloudfront" {
+  command = plan
+
+  variables {
+    web_acl_arn = "arn:aws:wafv2:sa-east-1:123456789012:regional/webacl/puriy-project-dev-api/00000000-0000-0000-0000-000000000000"
+  }
+
+  expect_failures = [var.web_acl_arn]
+}

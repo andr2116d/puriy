@@ -166,9 +166,3 @@ module "salidas" {
   entorno  = local.entorno
   tema     = "salidas"
 }
-
-# La regla de PostgreSQL se identificaba por el ID del grupo de las tareas; ahora por su nombre.
-moved {
-  from = module.base_datos.aws_vpc_security_group_ingress_rule.postgres["sg-0ecb071d70884305d"]
-  to   = module.base_datos.aws_vpc_security_group_ingress_rule.postgres["api"]
-}
