@@ -23,6 +23,7 @@ type Transaccion interface {
 	BloquearSalida(ctx context.Context, id int64) (Salida, error)
 	AsientosVendidos(ctx context.Context, salidaID int64) ([]int, error)
 	AsientosDelBus(ctx context.Context, busID int64) ([]int, error)
+	// CambiarBus falla con dominio.ErrBusOcupado si el bus nuevo ya tiene otra salida a esa hora.
 	CambiarBus(ctx context.Context, salidaID, busID int64) error
 	Ruta(ctx context.Context, id int64) (dominio.Ruta, error)
 	// CrearSalidas falla con dominio.ErrBusOcupado si una salida se cruza con otra del mismo bus.
