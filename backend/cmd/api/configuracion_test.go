@@ -7,6 +7,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/andr2116d/puriy/backend/internal/acceso/cognito"
+	"github.com/andr2116d/puriy/backend/internal/basedatos"
 )
 
 func variables(valores map[string]string) func(string) string {
@@ -19,6 +20,10 @@ func completas() map[string]string {
 		"COGNITO_CLIENTE_PASAJEROS": "cliente-pasajeros",
 		"COGNITO_EMISOR_PERSONAL":   "https://cognito-idp.sa-east-1.amazonaws.com/sa-east-1_Personal",
 		"COGNITO_CLIENTE_PERSONAL":  "cliente-personal",
+		"BASE_DATOS_HOST":           "puriy-project-dev.abc.sa-east-1.rds.amazonaws.com",
+		"BASE_DATOS_NOMBRE":         "puriy",
+		"BASE_DATOS_USUARIO":        "puriy_api",
+		"BASE_DATOS_TLS":            "true",
 	}
 }
 
@@ -42,6 +47,13 @@ func TestLeerConfiguracion(t *testing.T) {
 				ClienteID: "cliente-personal",
 				Personal:  true,
 			},
+		},
+		base: basedatos.Configuracion{
+			Host:    "puriy-project-dev.abc.sa-east-1.rds.amazonaws.com",
+			Puerto:  5432,
+			Nombre:  "puriy",
+			Usuario: "puriy_api",
+			TLS:     true,
 		},
 	}
 	if diff := cmp.Diff(quiere, obtenida, cmp.AllowUnexported(configuracion{})); diff != "" {

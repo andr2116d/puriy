@@ -152,3 +152,17 @@ variable "salida_internet_habilitada" {
   description = "Si las tareas pueden salir por HTTPS a internet a través del NAT de la red, para bajar las llaves de Cognito y llamar a la pasarela de pago. El filtro de DNS de la red sigue limitando a qué dominios llegan."
   nullable    = false
 }
+
+variable "base_datos" {
+  type = object({
+    host                      = string
+    puerto                    = number
+    nombre                    = string
+    resource_id               = string
+    grupo_seguridad_id        = string
+    secreto_administrador_arn = string
+    llave_arn                 = string
+  })
+  description = "Base de la API: dónde está, su grupo de seguridad, su ID interno para el permiso de IAM, y el secreto y la llave del administrador, que solo usan las migraciones."
+  nullable    = false
+}

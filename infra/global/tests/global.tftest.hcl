@@ -797,6 +797,14 @@ run "el_plan_solo_lee_la_api" {
   }
 
   assert {
+    condition = alltrue([
+      for accion in ["ecs:ListServiceDeployments", "ecs:DescribeServiceDeployments", "ecs:DescribeServiceRevisions"] :
+      anytrue([for declaracion in data.aws_iam_policy_document.lectura_api.statement : contains(declaracion.actions, accion)])
+    ])
+    error_message = "El despliegue debe poder leer los despliegues del servicio: Terraform los consulta mientras espera que las tareas nuevas estén sanas."
+  }
+
+  assert {
     condition     = contains(keys(aws_iam_role_policy_attachment.despliegue_lectura_api), "dev") && aws_iam_role_policy_attachment.plan_lectura_api.role == aws_iam_role.plan.name
     error_message = "El plan y cada despliegue deben poder leer la API."
   }

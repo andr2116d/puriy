@@ -15,6 +15,17 @@ data "aws_iam_policy_document" "lectura_api" {
     resources = ["${local.arn_ecs}:cluster/${local.proyecto}-*", "${local.arn_ecs}:service/${local.proyecto}-*/*", "${local.arn_ecs}:task-definition/${local.proyecto}-*:*"]
   }
 
+  # Terraform consulta los despliegues del servicio mientras espera que las tareas nuevas estén sanas.
+  statement {
+    sid     = "LeerLosDespliegues"
+    actions = ["ecs:DescribeServiceDeployments", "ecs:DescribeServiceRevisions", "ecs:ListServiceDeployments"]
+    resources = [
+      "${local.arn_ecs}:service/${local.proyecto}-*/*",
+      "${local.arn_ecs}:service-deployment/${local.proyecto}-*/*/*",
+      "${local.arn_ecs}:service-revision/${local.proyecto}-*/*/*",
+    ]
+  }
+
   # AWS no deja limitar por recurso las acciones de esta declaración: o se dan sobre todo o no se dan.
   statement {
     sid = "LeerLoQueNoSeLimitaPorRecurso"

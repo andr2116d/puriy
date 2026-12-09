@@ -159,6 +159,26 @@ data "aws_iam_policy_document" "permisos_ejecucion" {
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
     resources = ["${aws_cloudwatch_log_group.this.arn}:*"]
   }
+
+  # ECS lee el secreto del administrador al arrancar la tarea y se lo da solo al contenedor de
+  # migraciones; la API nunca lo ve.
+  statement {
+    sid       = "LeerElSecretoDelAdministrador"
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = [var.base_datos.secreto_administrador_arn]
+  }
+
+  statement {
+    sid       = "DescifrarElSecreto"
+    actions   = ["kms:Decrypt"]
+    resources = [var.base_datos.llave_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["secretsmanager.${data.aws_region.this.region}.amazonaws.com"]
+    }
+  }
 }
 
 resource "aws_iam_role" "ejecucion" {
@@ -177,7 +197,6 @@ resource "aws_iam_role_policy" "ejecucion" {
   policy = data.aws_iam_policy_document.permisos_ejecucion.json
 }
 
-# Por ahora la API no llama a otros servicios de AWS, así que su rol todavía no tiene permisos.
 resource "aws_iam_role" "tarea" {
   name               = "${local.nombre}-api-tarea"
   description        = "Lo asume la API para llamar a otros servicios de AWS."
@@ -185,5 +204,34 @@ resource "aws_iam_role" "tarea" {
 
   tags = {
     Name = "${local.nombre}-api-tarea"
+  }
+}
+
+# El permiso nombra al usuario de la base por el ID interno de RDS, así solo vale para puriy_api en
+# la base de este entorno.
+data "aws_iam_policy_document" "permisos_tarea" {
+  statement {
+    sid       = "EntrarALaBaseComoPuriyApi"
+    actions   = ["rds-db:connect"]
+    resources = ["arn:aws:rds-db:${data.aws_region.this.region}:${data.aws_caller_identity.this.account_id}:dbuser:${var.base_datos.resource_id}/${local.usuario_base_datos}"]
+  }
+}
+
+resource "aws_iam_role_policy" "tarea" {
+  name   = "entrar-a-la-base"
+  role   = aws_iam_role.tarea.id
+  policy = data.aws_iam_policy_document.permisos_tarea.json
+}
+
+resource "aws_vpc_security_group_egress_rule" "base_datos" {
+  security_group_id            = aws_security_group.tareas.id
+  description                  = "PostgreSQL en la base."
+  ip_protocol                  = "tcp"
+  from_port                    = 5432
+  to_port                      = 5432
+  referenced_security_group_id = var.base_datos.grupo_seguridad_id
+
+  tags = {
+    Name = "${local.nombre}-api-base-datos"
   }
 }

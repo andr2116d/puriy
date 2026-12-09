@@ -109,6 +109,15 @@ variables {
   variables_entorno = {
     COGNITO_EMISOR_PASAJEROS = "https://cognito-idp.sa-east-1.amazonaws.com/sa-east-1_Prueba123"
   }
+  base_datos = {
+    host                      = "puriy-project-dev.abc.sa-east-1.rds.amazonaws.com"
+    puerto                    = 5432
+    nombre                    = "puriy"
+    resource_id               = "db-ABCDEFGHIJKLMNOP"
+    grupo_seguridad_id        = "sg-0basedatos0000000"
+    secreto_administrador_arn = "arn:aws:secretsmanager:sa-east-1:123456789012:secret:rds!db-abc-123456"
+    llave_arn                 = "arn:aws:kms:sa-east-1:123456789012:key/11111111-1111-1111-1111-111111111111"
+  }
 }
 
 run "el_balanceador_es_interno_y_solo_habla_https" {
@@ -275,20 +284,20 @@ run "el_contenedor_corre_con_el_disco_de_solo_lectura" {
   command = apply
 
   assert {
-    condition     = jsondecode(aws_ecs_task_definition.this.container_definitions)[0].readonlyRootFilesystem && jsondecode(aws_ecs_task_definition.this.container_definitions)[0].image == var.imagen
+    condition     = one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "api"]).readonlyRootFilesystem && one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "api"]).image == var.imagen
     error_message = "El contenedor debe usar la imagen pedida y no poder escribir en su disco, así nadie deja nada guardado en él."
   }
 
   assert {
     condition = (
-      contains(jsondecode(aws_ecs_task_definition.this.container_definitions)[0].environment, { name = "PUERTO", value = "8080" })
-      && contains(jsondecode(aws_ecs_task_definition.this.container_definitions)[0].environment, { name = "COGNITO_EMISOR_PASAJEROS", value = "https://cognito-idp.sa-east-1.amazonaws.com/sa-east-1_Prueba123" })
+      contains(one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "api"]).environment, { name = "PUERTO", value = "8080" })
+      && contains(one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "api"]).environment, { name = "COGNITO_EMISOR_PASAJEROS", value = "https://cognito-idp.sa-east-1.amazonaws.com/sa-east-1_Prueba123" })
     )
     error_message = "El contenedor debe recibir el puerto y las variables del entorno."
   }
 
   assert {
-    condition     = jsondecode(aws_ecs_task_definition.this.container_definitions)[0].logConfiguration.options["awslogs-group"] == aws_cloudwatch_log_group.this.name
+    condition     = one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "api"]).logConfiguration.options["awslogs-group"] == aws_cloudwatch_log_group.this.name
     error_message = "El contenedor debe escribir sus logs en el grupo de la API."
   }
 }
@@ -332,9 +341,9 @@ run "la_ejecucion_y_la_tarea_tienen_roles_separados" {
   assert {
     condition = alltrue([
       for declaracion in data.aws_iam_policy_document.permisos_ejecucion.statement :
-      declaracion.resources == toset(["*"]) ? declaracion.actions == toset(["ecr:GetAuthorizationToken"]) : alltrue([for recurso in declaracion.resources : contains([var.repositorio_imagen_arn, "${aws_cloudwatch_log_group.this.arn}:*"], recurso)])
+      declaracion.resources == toset(["*"]) ? declaracion.actions == toset(["ecr:GetAuthorizationToken"]) : alltrue([for recurso in declaracion.resources : contains([var.repositorio_imagen_arn, "${aws_cloudwatch_log_group.this.arn}:*", var.base_datos.secreto_administrador_arn, var.base_datos.llave_arn], recurso)])
     ])
-    error_message = "El rol de ejecución solo debe bajar la imagen de su repositorio y escribir en el grupo de logs de la API."
+    error_message = "El rol de ejecución solo debe bajar la imagen de su repositorio, escribir en el grupo de logs de la API y leer el secreto del administrador de su base."
   }
 }
 
@@ -494,5 +503,84 @@ run "entrega_lo_que_necesitan_cloudfront_la_base_y_el_autoescalado" {
   assert {
     condition     = output.balanceador_arn == aws_lb.this.arn && output.certificado_domain_name == "api.dev.puriy.andr2116d.online"
     error_message = "Las salidas deben dar el balanceador y el nombre de su certificado, que CloudFront necesita para llegar a él."
+  }
+}
+
+run "la_api_entra_a_la_base_con_su_usuario_por_iam" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for variable in [
+        { name = "BASE_DATOS_HOST", value = "puriy-project-dev.abc.sa-east-1.rds.amazonaws.com" },
+        { name = "BASE_DATOS_PUERTO", value = "5432" },
+        { name = "BASE_DATOS_NOMBRE", value = "puriy" },
+        { name = "BASE_DATOS_USUARIO", value = "puriy_api" },
+        { name = "BASE_DATOS_TLS", value = "true" },
+      ] : contains(one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "api"]).environment, variable)
+    ])
+    error_message = "La API debe entrar a la base como puriy_api, por TLS."
+  }
+
+  assert {
+    condition     = !anytrue([for variable in one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "api"]).environment : variable.name == "BASE_DATOS_CONTRASENA"]) && try(length(one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "api"]).secrets), 0) == 0
+    error_message = "La API no debe recibir ninguna contraseña: entra con un token de IAM."
+  }
+
+  assert {
+    condition = alltrue([
+      for declaracion in data.aws_iam_policy_document.permisos_tarea.statement :
+      declaracion.actions == toset(["rds-db:connect"]) && declaracion.resources == toset(["arn:aws:rds-db:sa-east-1:123456789012:dbuser:db-ABCDEFGHIJKLMNOP/puriy_api"])
+    ])
+    error_message = "El rol de la API solo debe poder entrar a su base como puriy_api."
+  }
+
+  assert {
+    condition     = aws_vpc_security_group_egress_rule.base_datos.referenced_security_group_id == "sg-0basedatos0000000" && aws_vpc_security_group_egress_rule.base_datos.from_port == 5432 && aws_vpc_security_group_egress_rule.base_datos.to_port == 5432
+    error_message = "Las tareas deben poder llegar a la base solo por el puerto de PostgreSQL."
+  }
+}
+
+run "las_migraciones_corren_antes_que_la_api_con_el_administrador" {
+  command = apply
+
+  assert {
+    condition = (
+      one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "migraciones"]).essential == false
+      && one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "migraciones"]).entryPoint == ["/migrar"]
+      && one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "migraciones"]).image == var.imagen
+      && one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "migraciones"]).readonlyRootFilesystem
+    )
+    error_message = "Las migraciones deben correr con el programa migrar de la misma imagen, sin poder escribir en su disco, y terminar sin detener la tarea."
+  }
+
+  assert {
+    condition     = contains(one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "api"]).dependsOn, { containerName = "migraciones", condition = "SUCCESS" })
+    error_message = "La API solo debe arrancar si las migraciones terminaron bien."
+  }
+
+  assert {
+    condition = toset(one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "migraciones"]).secrets) == toset([
+      { name = "BASE_DATOS_USUARIO", valueFrom = "arn:aws:secretsmanager:sa-east-1:123456789012:secret:rds!db-abc-123456:username::" },
+      { name = "BASE_DATOS_CONTRASENA", valueFrom = "arn:aws:secretsmanager:sa-east-1:123456789012:secret:rds!db-abc-123456:password::" },
+    ])
+    error_message = "Las migraciones deben entrar con el usuario y la contraseña del administrador, leídos del secreto que crea RDS."
+  }
+
+  assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.permisos_ejecucion.statement :
+      declaracion.actions == toset(["secretsmanager:GetSecretValue"]) && declaracion.resources == toset(["arn:aws:secretsmanager:sa-east-1:123456789012:secret:rds!db-abc-123456"])
+    ])
+    error_message = "Solo el rol de ejecución debe poder leer el secreto del administrador, para dárselo al contenedor de migraciones."
+  }
+
+  assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.permisos_ejecucion.statement :
+      declaracion.actions == toset(["kms:Decrypt"]) && declaracion.resources == toset(["arn:aws:kms:sa-east-1:123456789012:key/11111111-1111-1111-1111-111111111111"])
+      && anytrue([for condicion in declaracion.condition : condicion.variable == "kms:ViaService" && condicion.values == tolist(["secretsmanager.sa-east-1.amazonaws.com"])])
+    ])
+    error_message = "La llave del secreto solo se debe poder usar a través de Secrets Manager."
   }
 }
