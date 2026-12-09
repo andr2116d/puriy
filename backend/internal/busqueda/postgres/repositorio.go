@@ -23,6 +23,7 @@ func NuevoRepositorio(pool *pgxpool.Pool) *Repositorio {
 // La hora de cada parada es la salida más los minutos acumulados desde la primera. La ciudad la
 // fija la ruta; la terminal puede ser otra de la misma ciudad si la salida la cambió. Un asiento
 // está ocupado en el tramo si su venta se cruza con él, aunque empiece o termine en otra parada.
+// Un origen o destino nulo vale cualquier ciudad, para armar las conexiones.
 const consultaViajes = `
 WITH horas AS (
 	SELECT p.ruta_id, p.orden, p.terminal_id, te.ciudad,
@@ -38,8 +39,8 @@ tramos AS (
 		COALESCE(ro.terminal_id, o.terminal_id) AS terminal_sube,
 		COALESCE(rd.terminal_id, d.terminal_id) AS terminal_baja
 	FROM salidas s
-	JOIN horas o ON o.ruta_id = s.ruta_id AND o.ciudad = $1
-	JOIN horas d ON d.ruta_id = s.ruta_id AND d.ciudad = $2 AND d.orden > o.orden
+	JOIN horas o ON o.ruta_id = s.ruta_id AND ($1::text IS NULL OR o.ciudad = $1)
+	JOIN horas d ON d.ruta_id = s.ruta_id AND ($2::text IS NULL OR d.ciudad = $2) AND d.orden > o.orden
 	LEFT JOIN terminales_de_salida ro ON ro.salida_id = s.id AND ro.orden = o.orden
 	LEFT JOIN terminales_de_salida rd ON rd.salida_id = s.id AND rd.orden = d.orden
 	WHERE NOT s.cancelada AND tstzrange(s.sale_en, s.llega_en) && tstzrange($3, $4)
@@ -63,9 +64,35 @@ ORDER BY t.sube_en, t.salida_id`
 // dentro de [desde, hasta), ordenadas por esa hora. Solo ofrece los tipos de asiento del bus que
 // tienen tarifa en el tramo.
 func (r *Repositorio) Viajes(ctx context.Context, origen, destino string, desde, hasta time.Time) ([]dominio.Viaje, error) {
-	filas, err := r.pool.Query(ctx, consultaViajes, origen, destino, desde, hasta)
+	viajes, err := r.viajes(ctx, &origen, &destino, desde, hasta)
 	if err != nil {
 		return nil, fmt.Errorf("buscar viajes de %s a %s: %w", origen, destino, err)
+	}
+	return viajes, nil
+}
+
+// ViajesDesde devuelve los viajes que salen del origen hacia cualquier ciudad con tarifa.
+func (r *Repositorio) ViajesDesde(ctx context.Context, origen string, desde, hasta time.Time) ([]dominio.Viaje, error) {
+	viajes, err := r.viajes(ctx, &origen, nil, desde, hasta)
+	if err != nil {
+		return nil, fmt.Errorf("buscar viajes desde %s: %w", origen, err)
+	}
+	return viajes, nil
+}
+
+// ViajesHacia devuelve los viajes que llegan al destino desde cualquier ciudad con tarifa.
+func (r *Repositorio) ViajesHacia(ctx context.Context, destino string, desde, hasta time.Time) ([]dominio.Viaje, error) {
+	viajes, err := r.viajes(ctx, nil, &destino, desde, hasta)
+	if err != nil {
+		return nil, fmt.Errorf("buscar viajes hacia %s: %w", destino, err)
+	}
+	return viajes, nil
+}
+
+func (r *Repositorio) viajes(ctx context.Context, origen, destino *string, desde, hasta time.Time) ([]dominio.Viaje, error) {
+	filas, err := r.pool.Query(ctx, consultaViajes, origen, destino, desde, hasta)
+	if err != nil {
+		return nil, err
 	}
 	zona := dominio.ZonaLima()
 	return pgx.CollectRows(filas, func(fila pgx.CollectableRow) (dominio.Viaje, error) {

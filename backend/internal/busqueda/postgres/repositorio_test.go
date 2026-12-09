@@ -248,3 +248,43 @@ func TestCiudades(t *testing.T) {
 		t.Errorf("Ciudades() (-quiere +obtenido), una vez cada una aunque tenga dos terminales:\n%s", diff)
 	}
 }
+
+func tramosDe(viajes []dominio.Viaje) []string {
+	var tramos []string
+	for _, v := range viajes {
+		tramos = append(tramos, v.Sube.Ciudad+"-"+v.Baja.Ciudad)
+	}
+	return tramos
+}
+
+func TestViajesHaciaCualquierCiudad(t *testing.T) {
+	ruta := rutaDelNorte(t)
+	repositorio := postgres.NuevoRepositorio(ruta.pool)
+	ruta.salida(t, enLima(t, "2026-12-10 20:00"))
+	dia := func(texto string) (time.Time, time.Time) {
+		desde := enLima(t, texto+" 00:00")
+		return desde, desde.AddDate(0, 0, 1)
+	}
+
+	t.Run("desde un origen trae cada destino con tarifa", func(t *testing.T) {
+		desde, hasta := dia("2026-12-10")
+		viajes, err := repositorio.ViajesDesde(t.Context(), "Lima", desde, hasta)
+		if err != nil {
+			t.Fatalf("ViajesDesde() = %v", err)
+		}
+		if diff := cmp.Diff([]string{"Lima-Tumbes"}, tramosDe(viajes)); diff != "" {
+			t.Errorf("ViajesDesde(Lima) (-quiere +obtenido):\n%s", diff)
+		}
+	})
+
+	t.Run("hacia un destino trae cada origen con tarifa", func(t *testing.T) {
+		desde, hasta := dia("2026-12-11")
+		viajes, err := repositorio.ViajesHacia(t.Context(), "Chiclayo", desde, hasta)
+		if err != nil {
+			t.Fatalf("ViajesHacia() = %v", err)
+		}
+		if diff := cmp.Diff([]string{"Trujillo-Chiclayo"}, tramosDe(viajes)); diff != "" {
+			t.Errorf("ViajesHacia(Chiclayo) (-quiere +obtenido):\n%s", diff)
+		}
+	})
+}
