@@ -82,10 +82,11 @@ jobs:
             terraform -chdir="$directorio" validate
           done
 
-      # Las pruebas usan el provider simulado: no necesitan credenciales ni crean nada en AWS.
+      # Las pruebas usan el provider simulado: no necesitan credenciales ni crean nada en AWS. Las de
+      # cada entorno planean todo junto desde cero, como el primer despliegue de qa o prod.
       - name: Pruebas
         run: |
-          for directorio in infra/global infra/modulos/*/; do
+          for directorio in infra/global infra/modulos/*/ infra/entornos/{dev,qa,prod}/; do
             terraform -chdir="$directorio" init -backend=false -input=false
             terraform -chdir="$directorio" test
           done

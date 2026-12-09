@@ -123,6 +123,10 @@ Cada merge a `dev`, `qa` o `main` despliega su entorno: dev, qa o prod. `infra/g
 
 La imagen de la API se construye una sola vez. Su etiqueta es el hash de git de la carpeta `backend`, así el mismo código tiene la misma etiqueta aunque el commit de qa o de main sea otro. Dev la construye para ARM y la sube a ECR si todavía no está. Qa y prod despliegan exactamente esa misma imagen y fallan si no la encuentran, porque eso quiere decir que el código no pasó por dev.
 
+La web se publica en cada push, aunque la infraestructura no cambie: el pipeline la construye, la sube al bucket del entorno e invalida la caché de CloudFront. Los archivos de `assets/` llevan un hash en el nombre y se guardan un año; `index.html` no se guarda. El `config.json` de cada entorno, con sus clientes de Cognito, lo escribe Terraform, así el mismo build sirve en los tres.
+
+Los tres entornos viven en una misma cuenta de AWS. Casi todo se limita por el nombre o la etiqueta de cada entorno, pero CloudFront no lo permite: una distribución, su origen privado y sus políticas no aceptan condiciones por etiqueta ni llevan el entorno en su ARN. Lo que protege a prod es que su rol solo lo asume la rama `main`. Separar cada entorno en su propia cuenta cerraría ese límite.
+
 Para planear un entorno en local hacen falta la cuenta y la etiqueta de la imagen:
 
 ```sh

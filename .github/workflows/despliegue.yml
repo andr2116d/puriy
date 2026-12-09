@@ -173,3 +173,45 @@ jobs:
 
       - name: Aplicar
         run: terraform -chdir="infra/entornos/$ENTORNO" apply -input=false plan.tfplan
+
+  # La web se publica en cada push, haya o no cambios de infraestructura, porque un cambio solo de
+  # la web no cambia el plan de Terraform.
+  web:
+    name: Web
+    needs: [plan, apply]
+    if: >-
+      !cancelled()
+      && needs.plan.result == 'success'
+      && contains(fromJSON('["success", "skipped"]'), needs.apply.result)
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'main' && 'prod' || github.ref_name }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Construir la web
+        run: |
+          npm ci
+          npm run build -w frontend
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROL_DESPLIEGUE_ARN }}
+          aws-region: sa-east-1
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: Subir la web e invalidar la caché
+        run: |
+          terraform -chdir="infra/entornos/$ENTORNO" init -input=false -lockfile=readonly
+          .github/scripts/subir-web.sh "infra/entornos/$ENTORNO" frontend/dist
