@@ -233,3 +233,18 @@ func TestViajesConOtraTerminal(t *testing.T) {
 		t.Errorf("Sube.Terminal = %q, quiere la terminal que usa la salida, Terminal Lima Norte", terminal)
 	}
 }
+
+func TestCiudades(t *testing.T) {
+	ruta := rutaDelNorte(t)
+	ejecutar(t, ruta.pool, "INSERT INTO terminales (nombre, ciudad) VALUES ('Terminal Huánuco', 'Huánuco')")
+
+	ciudades, err := postgres.NuevoRepositorio(ruta.pool).Ciudades(t.Context())
+	if err != nil {
+		t.Fatalf("Ciudades() = %v", err)
+	}
+
+	quiere := []string{"Chiclayo", "Huánuco", "Lima", "Piura", "Trujillo", "Tumbes"}
+	if diff := cmp.Diff(quiere, ciudades); diff != "" {
+		t.Errorf("Ciudades() (-quiere +obtenido), una vez cada una aunque tenga dos terminales:\n%s", diff)
+	}
+}

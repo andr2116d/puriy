@@ -89,3 +89,12 @@ func (r *Repositorio) Viajes(ctx context.Context, origen, destino string, desde,
 		return v, nil
 	})
 }
+
+// Ciudades devuelve cada ciudad con al menos una terminal, una sola vez y en orden alfabético.
+func (r *Repositorio) Ciudades(ctx context.Context) ([]string, error) {
+	filas, err := r.pool.Query(ctx, "SELECT DISTINCT ciudad FROM terminales ORDER BY ciudad")
+	if err != nil {
+		return nil, fmt.Errorf("leer las ciudades: %w", err)
+	}
+	return pgx.CollectRows(filas, pgx.RowTo[string])
+}
