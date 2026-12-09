@@ -114,6 +114,10 @@ module "frontend" {
   balanceador_arn = module.api.balanceador_arn
   dominio_api     = module.api.certificado_domain_name
 
+  # La web muestra las fotos desde su CloudFront y sube los originales directo al bucket.
+  origenes_imagenes = [module.medios.origen_fotos]
+  origenes_subida   = [module.medios.origen_subida]
+
   configuracion = {
     cognito = {
       region            = var.region

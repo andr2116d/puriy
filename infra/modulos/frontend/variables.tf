@@ -89,3 +89,27 @@ variable "retencion_versiones_dias" {
     error_message = "Las versiones viejas deben guardarse al menos un día."
   }
 }
+
+variable "origenes_imagenes" {
+  type        = list(string)
+  description = "Orígenes además de la propia web desde donde se muestran imágenes, como el CloudFront de las fotos de los buses."
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for origen in var.origenes_imagenes : can(regex("^https://[a-z0-9.-]+$", origen))])
+    error_message = "Cada origen de imágenes debe ser https:// con un nombre de servidor, sin ruta."
+  }
+}
+
+variable "origenes_subida" {
+  type        = list(string)
+  description = "Orígenes además de la propia API a los que el navegador sube archivos con un enlace firmado, como el bucket de las fotos."
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for origen in var.origenes_subida : can(regex("^https://[a-z0-9.-]+$", origen))])
+    error_message = "Cada origen de subida debe ser https:// con un nombre de servidor, sin ruta."
+  }
+}
