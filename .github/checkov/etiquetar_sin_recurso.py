@@ -17,13 +17,17 @@ def _etiqueta(accion):
     return verbo.startswith(VERBOS_DE_ETIQUETA)
 
 
-def _solo_lo_que_nace(condiciones):
-    """La declaración solo vale para algo sin etiqueta de entorno o que se está creando."""
+def _no_toca_lo_de_otros(condiciones):
+    """La declaración solo vale para algo que se está creando, sin etiqueta de entorno o del propio
+    entorno. KMS revisa al crear la etiqueta que se le pone a la llave, así que ahí sirve la
+    comparación con la etiqueta actual y no la condición Null."""
     for condicion in condiciones or []:
         prueba = _lista(condicion.get("test"))[0]
         variable = _lista(condicion.get("variable"))[0]
         valores = [str(v).lower() for v in _lista(condicion.get("values"))]
         if prueba == "Null" and variable == "aws:ResourceTag/Entorno" and valores == ["true"]:
+            return True
+        if prueba in ("StringEquals", "StringEqualsIfExists") and variable == "aws:ResourceTag/Entorno":
             return True
         if variable == "ec2:CreateAction":
             return True
@@ -35,7 +39,7 @@ class EtiquetarSinRecurso(BaseDataCheck):
 
     def __init__(self):
         super().__init__(
-            name="Etiquetar sobre cualquier recurso exige que el recurso no tenga todavía etiqueta de entorno",
+            name="Etiquetar sobre cualquier recurso exige que el recurso no tenga etiqueta de otro entorno",
             id="CKV_PURIY_1",
             categories=[CheckCategories.IAM],
             supported_data=["aws_iam_policy_document"],
@@ -50,7 +54,7 @@ class EtiquetarSinRecurso(BaseDataCheck):
             recursos = _lista(declaracion.get("resources", []))
             if efecto != "Allow" or "*" not in recursos or not any(_etiqueta(a) for a in acciones):
                 continue
-            if not _solo_lo_que_nace(declaracion.get("condition")):
+            if not _no_toca_lo_de_otros(declaracion.get("condition")):
                 return CheckResult.FAILED
         return CheckResult.PASSED
 
