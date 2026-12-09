@@ -461,7 +461,7 @@ run "ningun_rol_se_pasa_sin_decir_a_que_servicio" {
   assert {
     condition = alltrue(flatten([
       for entorno in ["dev", "qa", "prod"] : [
-        for declaracion in concat(data.aws_iam_policy_document.escritura_red_servicios[entorno].statement, data.aws_iam_policy_document.escritura_base_datos[entorno].statement, data.aws_iam_policy_document.escritura_api[entorno].statement) :
+        for declaracion in concat(data.aws_iam_policy_document.escritura_red_servicios[entorno].statement, data.aws_iam_policy_document.escritura_base_datos[entorno].statement, data.aws_iam_policy_document.escritura_api[entorno].statement, data.aws_iam_policy_document.escritura_funciones[entorno].statement) :
         anytrue([
           for condicion in declaracion.condition :
           condicion.variable == "iam:PassedToService" && length(condicion.values) == 1 && !strcontains(condicion.values[0], "*")
@@ -474,7 +474,7 @@ run "ningun_rol_se_pasa_sin_decir_a_que_servicio" {
   assert {
     condition = alltrue(flatten([
       for entorno in ["dev", "qa", "prod"] : [
-        for declaracion in concat(data.aws_iam_policy_document.escritura_red_servicios[entorno].statement, data.aws_iam_policy_document.escritura_base_datos[entorno].statement, data.aws_iam_policy_document.escritura_api[entorno].statement) :
+        for declaracion in concat(data.aws_iam_policy_document.escritura_red_servicios[entorno].statement, data.aws_iam_policy_document.escritura_base_datos[entorno].statement, data.aws_iam_policy_document.escritura_api[entorno].statement, data.aws_iam_policy_document.escritura_funciones[entorno].statement) :
         declaracion.actions == toset(["iam:PassRole"]) if contains(declaracion.actions, "iam:PassRole")
       ]
     ]))
@@ -904,10 +904,12 @@ run "el_pipeline_lee_las_etiquetas_de_todo_lo_que_lee" {
       "ecs"                  = "ecs:ListTagsForResource"
       "elasticloadbalancing" = "elasticloadbalancing:DescribeTags"
       "kms"                  = "kms:ListResourceTags"
+      "lambda"               = "lambda:ListTags"
       "logs"                 = "logs:ListTagsForResource"
       "rds"                  = "rds:ListTagsForResource"
       "route53"              = "route53:ListTagsForResource"
       "route53resolver"      = "route53resolver:ListTagsForResource"
+      "sqs"                  = "sqs:ListQueueTags"
       "wafv2"                = "wafv2:ListTagsForResource"
     }
   }
@@ -916,14 +918,120 @@ run "el_pipeline_lee_las_etiquetas_de_todo_lo_que_lee" {
     condition = alltrue([
       for servicio, accion in var.etiquetas_por_servicio :
       contains(flatten([
-        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api] :
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_funciones] :
         [for declaracion in politica.statement : declaracion.actions]
       ]), accion)
       if anytrue(flatten([
-        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api] :
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_funciones] :
         [for declaracion in politica.statement : [for a in declaracion.actions : startswith(a, "${servicio}:")]]
       ]))
     ])
     error_message = "Si el pipeline lee algo de un servicio, también debe poder leer sus etiquetas; si no, el plan falla al refrescarlo."
+  }
+}
+
+run "los_artefactos_se_guardan_una_vez_privados_y_cifrados" {
+  command = apply
+
+  assert {
+    condition     = aws_s3_bucket.artefactos.bucket == "puriy-project-artefactos-123456789012" && aws_s3_bucket_versioning.artefactos.versioning_configuration[0].status == "Enabled"
+    error_message = "Debe haber un solo bucket de artefactos para los tres entornos, con versiones."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_s3_bucket_public_access_block.artefactos.block_public_acls,
+      aws_s3_bucket_public_access_block.artefactos.block_public_policy,
+      aws_s3_bucket_public_access_block.artefactos.ignore_public_acls,
+      aws_s3_bucket_public_access_block.artefactos.restrict_public_buckets,
+    ])
+    error_message = "El bucket de artefactos debe bloquear todo acceso público."
+  }
+
+  assert {
+    condition     = one(one(aws_s3_bucket_server_side_encryption_configuration.artefactos.rule).apply_server_side_encryption_by_default).kms_master_key_id == aws_kms_key.artefactos.arn
+    error_message = "Los artefactos deben cifrarse con su propia llave."
+  }
+
+  assert {
+    condition     = output.bucket_artefactos_id == aws_s3_bucket.artefactos.id
+    error_message = "La salida debe dar el bucket donde el pipeline sube los zip de las Lambdas."
+  }
+}
+
+run "el_plan_solo_lee_las_funciones" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_funciones.statement : [
+        for accion in declaracion.actions :
+        !strcontains(accion, "*") && length(regexall("^[a-z0-9-]+:(Describe|Get|List)", accion)) > 0
+      ]
+    ]))
+    error_message = "La lectura de las funciones solo debe tener acciones Describe, Get o List, sin comodines."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_funciones.statement : [
+        for recurso in declaracion.resources : strcontains(recurso, "puriy-project-") && recurso != "*"
+      ]
+    ]))
+    error_message = "La lectura de las funciones solo debe tocar recursos de Puriy."
+  }
+
+  assert {
+    condition     = contains(keys(aws_iam_role_policy_attachment.despliegue_lectura_funciones), "dev") && aws_iam_role_policy_attachment.plan_lectura_funciones.role == aws_iam_role.plan.name
+    error_message = "El plan y cada despliegue deben poder leer las funciones."
+  }
+}
+
+run "cada_despliegue_solo_toca_las_funciones_de_su_entorno" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_funciones[entorno].statement : [
+          for accion in declaracion.actions : !strcontains(accion, "*")
+        ]
+      ]
+    ]))
+    error_message = "La escritura de las funciones no debe usar comodines en las acciones."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_funciones[entorno].statement : [
+          for recurso in declaracion.resources : strcontains(recurso, "puriy-project-${entorno}-")
+        ] if contains(["FuncionesDelEntorno", "ColasDelEntorno", "PasarRolesALasFunciones"], declaracion.sid)
+      ]
+    ]))
+    error_message = "Las funciones, sus colas y sus roles solo deben tocarse con el nombre del propio entorno."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_funciones[entorno].statement :
+        declaracion.actions == toset(["iam:PassRole"]) && anytrue([for condicion in declaracion.condition : condicion.variable == "iam:PassedToService" && condicion.values == tolist(["lambda.amazonaws.com"])])
+      ])
+    ])
+    error_message = "Los roles de las funciones solo deben pasarse a Lambda."
+  }
+
+  assert {
+    condition = (
+      anytrue([for declaracion in data.aws_iam_policy_document.escritura_funciones["dev"].statement : contains(declaracion.actions, "s3:PutObject")])
+      && alltrue([for entorno in ["qa", "prod"] : alltrue([for declaracion in data.aws_iam_policy_document.escritura_funciones[entorno].statement : !contains(declaracion.actions, "s3:PutObject")])])
+    )
+    error_message = "Solo dev debe subir los zip de las Lambdas: qa y prod despliegan los mismos que pasaron por dev."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_funciones) == 3
+    error_message = "Cada despliegue debe tener la escritura de las funciones de su propio entorno."
   }
 }
