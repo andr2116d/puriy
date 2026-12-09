@@ -59,6 +59,21 @@ services:
       timeout: 5s
       retries: 20
 
+  funciones:
+    # Compila el zip de cada función con el mismo script que el pipeline, para que la
+    # infraestructura local las suba a LocalStack.
+    image: golang:1.27
+    working_dir: /repo
+    entrypoint: ["bash", ".github/scripts/compilar-funciones.sh", "/funciones"]
+    environment:
+      GOMODCACHE: /cache-go/mod
+      GOCACHE: /cache-go/compilacion
+    volumes:
+      - ./backend:/repo/backend:ro
+      - ./.github/scripts:/repo/.github/scripts:ro
+      - cache-go:/cache-go
+      - funciones:/funciones
+
   infra-local:
     image: hashicorp/terraform:1.17.3
     working_dir: /infra/entornos/local
@@ -77,9 +92,12 @@ services:
       - ./infra:/infra:ro
       - cache-terraform:/cache-terraform
       - estado-infra-local:/estado
+      - funciones:/funciones:ro
     depends_on:
       localstack:
         condition: service_healthy
+      funciones:
+        condition: service_completed_successfully
 
   api:
     build: ./backend
@@ -107,3 +125,5 @@ volumes:
   cache-terraform:
   datos-localstack:
   estado-infra-local:
+  cache-go:
+  funciones:

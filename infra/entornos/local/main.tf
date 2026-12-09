@@ -38,3 +38,35 @@ module "proteccion" {
   entorno             = local.entorno
   retencion_logs_dias = 30
 }
+
+module "medios" {
+  source = "../../modulos/medios"
+
+  proyecto                  = local.proyecto
+  entorno                   = local.entorno
+  web_acl_arn               = module.proteccion.web_acl_arn
+  funcion_redimensionar_arn = module.redimensionar_foto.lambda_function_arn
+  origenes_permitidos       = ["http://localhost:5173"]
+}
+
+module "redimensionar_foto" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "redimensionar-foto"
+  descripcion            = "Crea los tamaños de cada foto nueva de un bus."
+  codigo_bucket          = aws_s3_object.redimensionar_foto.bucket
+  codigo_clave           = aws_s3_object.redimensionar_foto.key
+  memoria_mb             = 1024
+  tiempo_limite_segundos = 60
+  retencion_logs_dias    = 30
+
+  variables_entorno = {
+    BUCKET_MEDIOS = module.medios.bucket_id
+    # LocalStack solo reconoce el bucket en el nombre del servidor si empieza con s3.
+    AWS_ENDPOINT_URL_S3 = "http://s3.localhost.localstack.cloud:4566"
+  }
+
+  permisos = module.medios.permisos_redimensionar
+}
