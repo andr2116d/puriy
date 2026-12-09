@@ -19,22 +19,16 @@ services:
       retries: 30
 
   migraciones:
-    # La imagen de goose no trae shell; esta capa le agrega uno para poder terminar bien cuando
-    # todavía no hay ninguna migración.
-    build:
-      dockerfile_inline: |
-        FROM ghcr.io/pressly/goose:v3.30.2 AS goose
-        FROM busybox:1.37
-        COPY --from=goose /usr/local/bin/goose /usr/local/bin/goose
-    entrypoint: ["sh", "-c"]
-    command:
-      - if ls /migraciones/*.sql > /dev/null 2>&1; then exec goose up; fi; echo "Todavía no hay migraciones."
+    # La misma imagen de la API corre las migraciones con el usuario dueño de las tablas, igual que en
+    # AWS.
+    build: ./backend
+    entrypoint: ["/migrar"]
     environment:
-      GOOSE_DRIVER: postgres
-      GOOSE_DBSTRING: postgres://puriy:puriy@postgres:5432/puriy?sslmode=disable
-      GOOSE_MIGRATION_DIR: /migraciones
-    volumes:
-      - ./backend/migraciones:/migraciones:ro
+      BASE_DATOS_HOST: postgres
+      BASE_DATOS_NOMBRE: puriy
+      BASE_DATOS_USUARIO: puriy
+      BASE_DATOS_CONTRASENA: puriy
+      BASE_DATOS_TLS: "false"
     depends_on:
       postgres:
         condition: service_healthy
@@ -95,6 +89,11 @@ services:
       COGNITO_CLIENTE_PASAJEROS: pasajeroslocal
       COGNITO_EMISOR_PERSONAL: http://localhost.localstack.cloud:4566/sa-east-1_PersonalLocal
       COGNITO_CLIENTE_PERSONAL: personallocal
+      BASE_DATOS_HOST: postgres
+      BASE_DATOS_NOMBRE: puriy
+      BASE_DATOS_USUARIO: puriy_api
+      BASE_DATOS_CONTRASENA: puriy_api
+      BASE_DATOS_TLS: "false"
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
