@@ -110,6 +110,32 @@ func TestConectar(t *testing.T) {
 	})
 }
 
+func TestConectarComoTarea(t *testing.T) {
+	t.Run("con contraseña entra sin pedir credenciales de AWS", func(t *testing.T) {
+		t.Setenv("AWS_CONFIG_FILE", "/no-existe")
+		t.Setenv("AWS_SHARED_CREDENTIALS_FILE", "/no-existe")
+		config := nuevoPostgres(t, "secreta")
+		config.Contrasena = "secreta"
+
+		pool, err := basedatos.ConectarComoTarea(t.Context(), config)
+		if err != nil {
+			t.Fatalf("ConectarComoTarea() = %v, quiere nil", err)
+		}
+		t.Cleanup(pool.Close)
+	})
+
+	t.Run("sin contraseña firma un token de IAM y la base lo rechaza si no es de RDS", func(t *testing.T) {
+		t.Setenv("AWS_REGION", "sa-east-1")
+		t.Setenv("AWS_ACCESS_KEY_ID", "AKIAPRUEBA")
+		t.Setenv("AWS_SECRET_ACCESS_KEY", "secreta")
+		config := nuevoPostgres(t, "secreta")
+
+		if _, err := basedatos.ConectarComoTarea(t.Context(), config); err == nil {
+			t.Error("ConectarComoTarea() sin contraseña contra un PostgreSQL común = nil, quiere el rechazo del token")
+		}
+	})
+}
+
 func TestLeerConfiguracion(t *testing.T) {
 	variables := func(valores map[string]string) func(string) string {
 		return func(nombre string) string { return valores[nombre] }

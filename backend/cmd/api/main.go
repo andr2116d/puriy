@@ -11,9 +11,6 @@ import (
 	"syscall"
 	"time"
 
-	awsconfig "github.com/aws/aws-sdk-go-v2/config"
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/andr2116d/puriy/backend/internal/acceso/aplicacion"
 	"github.com/andr2116d/puriy/backend/internal/acceso/cognito"
 	"github.com/andr2116d/puriy/backend/internal/basedatos"
@@ -42,7 +39,7 @@ func run(ctx context.Context, variable func(string) string) error {
 	if err != nil {
 		return fmt.Errorf("leer configuración: %w", err)
 	}
-	pool, err := conectarBase(ctx, config.base)
+	pool, err := basedatos.ConectarComoTarea(ctx, config.base)
 	if err != nil {
 		return err
 	}
@@ -77,22 +74,4 @@ func run(ctx context.Context, variable func(string) string) error {
 		return fmt.Errorf("escuchar en el puerto %s: %w", puerto, err)
 	}
 	return nil
-}
-
-// conectarBase entra con contraseña si la hay, como en local; si no, con un token de IAM firmado con
-// las credenciales del rol de la tarea, como en AWS.
-func conectarBase(ctx context.Context, config basedatos.Configuracion) (*pgxpool.Pool, error) {
-	var firmar basedatos.Firmador
-	if config.Contrasena == "" {
-		aws, err := awsconfig.LoadDefaultConfig(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("leer las credenciales de AWS: %w", err)
-		}
-		firmar = basedatos.NuevoFirmadorIAM(config, aws.Region, aws.Credentials)
-	}
-	pool, err := basedatos.Conectar(ctx, config, firmar)
-	if err != nil {
-		return nil, fmt.Errorf("conectar a la base: %w", err)
-	}
-	return pool, nil
 }
