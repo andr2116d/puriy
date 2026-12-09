@@ -767,6 +767,14 @@ run "el_plan_solo_lee_la_api" {
   }
 
   assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.lectura_api.statement :
+      contains(declaracion.actions, "ecr:ListTagsForResource") && contains(declaracion.actions, "ecr:DescribeRepositories")
+    ])
+    error_message = "Leer el repositorio incluye leer sus etiquetas: Terraform las pide al buscarlo y, sin ese permiso, el plan falla."
+  }
+
+  assert {
     condition     = contains(keys(aws_iam_role_policy_attachment.despliegue_lectura_api), "dev") && aws_iam_role_policy_attachment.plan_lectura_api.role == aws_iam_role.plan.name
     error_message = "El plan y cada despliegue deben poder leer la API."
   }
