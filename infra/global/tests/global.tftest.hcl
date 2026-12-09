@@ -909,6 +909,7 @@ run "el_pipeline_lee_las_etiquetas_de_todo_lo_que_lee" {
       "rds"                  = "rds:ListTagsForResource"
       "route53"              = "route53:ListTagsForResource"
       "route53resolver"      = "route53resolver:ListTagsForResource"
+      "sns"                  = "sns:ListTagsForResource"
       "sqs"                  = "sqs:ListQueueTags"
       "wafv2"                = "wafv2:ListTagsForResource"
     }
@@ -918,11 +919,11 @@ run "el_pipeline_lee_las_etiquetas_de_todo_lo_que_lee" {
     condition = alltrue([
       for servicio, accion in var.etiquetas_por_servicio :
       contains(flatten([
-        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_funciones] :
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria] :
         [for declaracion in politica.statement : declaracion.actions]
       ]), accion)
       if anytrue(flatten([
-        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_funciones] :
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria] :
         [for declaracion in politica.statement : [for a in declaracion.actions : startswith(a, "${servicio}:")]]
       ]))
     ])
@@ -1033,5 +1034,55 @@ run "cada_despliegue_solo_toca_las_funciones_de_su_entorno" {
   assert {
     condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_funciones) == 3
     error_message = "Cada despliegue debe tener la escritura de las funciones de su propio entorno."
+  }
+}
+
+run "el_plan_solo_lee_la_mensajeria" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_mensajeria.statement : [
+        for accion in declaracion.actions :
+        !strcontains(accion, "*") && length(regexall("^[a-z0-9-]+:(Describe|Get|List)", accion)) > 0
+      ]
+    ]))
+    error_message = "La lectura de la mensajería solo debe tener acciones Describe, Get o List, sin comodines."
+  }
+
+  assert {
+    condition     = contains(keys(aws_iam_role_policy_attachment.despliegue_lectura_mensajeria), "dev") && aws_iam_role_policy_attachment.plan_lectura_mensajeria.role == aws_iam_role.plan.name
+    error_message = "El plan y cada despliegue deben poder leer la mensajería."
+  }
+}
+
+run "cada_despliegue_solo_toca_los_temas_de_su_entorno" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_mensajeria[entorno].statement : [
+          for recurso in declaracion.resources : strcontains(recurso, ":puriy-project-${entorno}-") && !strcontains(join("", declaracion.actions), "*")
+        ]
+      ]
+    ]))
+    error_message = "Los temas solo deben tocarse con el nombre del propio entorno, sin comodines en las acciones."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : alltrue([
+        for declaracion in data.aws_iam_policy_document.escritura_mensajeria[entorno].statement :
+        anytrue([for condicion in declaracion.condition : condicion.variable == "sns:Endpoint" && condicion.values == tolist(["arn:aws:sqs:sa-east-1:123456789012:puriy-project-${entorno}-*"])])
+        if contains(declaracion.actions, "sns:Subscribe")
+      ])
+    ])
+    error_message = "Cada entorno solo debe suscribir a sus temas sus propias colas."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_mensajeria) == 3
+    error_message = "Cada despliegue debe tener la escritura de la mensajería de su propio entorno."
   }
 }
