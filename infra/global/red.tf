@@ -66,7 +66,7 @@ data "aws_iam_policy_document" "lectura_red" {
 
   statement {
     sid       = "LeerGruposDeLogs"
-    actions   = ["logs:DescribeLogGroups", "logs:ListTagsForResource"]
+    actions   = ["logs:DescribeLogGroups", "logs:DescribeMetricFilters", "logs:ListTagsForResource"]
     resources = ["${local.arn_logs}:log-group:*"]
   }
 
@@ -290,8 +290,10 @@ data "aws_iam_policy_document" "escritura_red_servicios" {
       "logs:AssociateKmsKey",
       "logs:CreateLogGroup",
       "logs:DeleteLogGroup",
+      "logs:DeleteMetricFilter",
       "logs:DeleteRetentionPolicy",
       "logs:DisassociateKmsKey",
+      "logs:PutMetricFilter",
       "logs:PutRetentionPolicy",
       "logs:TagResource",
       "logs:UntagResource",

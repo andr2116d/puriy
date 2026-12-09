@@ -1484,3 +1484,18 @@ run "el_autoescalado_puede_crear_sus_alarmas" {
     error_message = "El autoescalado nombra sus alarmas con el clúster, que se llama puriy-project-<entorno> sin guion final."
   }
 }
+
+run "las_alarmas_de_errores_pueden_medir_los_logs" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_red_servicios[entorno].statement :
+        length(setsubtract(["logs:DeleteMetricFilter", "logs:PutMetricFilter"], declaracion.actions)) == 0
+        && declaracion.resources == toset(["arn:aws:logs:sa-east-1:123456789012:log-group:/puriy-project/${entorno}/*"])
+      ])
+    ]) && contains(flatten([for declaracion in data.aws_iam_policy_document.lectura_red.statement : declaracion.actions]), "logs:DescribeMetricFilters")
+    error_message = "Las alarmas de errores cuentan líneas de los logs del entorno con filtros de métricas."
+  }
+}
