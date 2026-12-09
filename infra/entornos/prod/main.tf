@@ -92,6 +92,7 @@ module "api" {
     COGNITO_EMISOR_PERSONAL   = module.identidad.emisores["personal"]
     COGNITO_CLIENTE_PASAJEROS = module.identidad.cliente_ids["pasajeros"]
     COGNITO_CLIENTE_PERSONAL  = module.identidad.cliente_ids["personal"]
+    BUCKET_MEDIOS             = module.medios.bucket_id
   }
 }
 
@@ -102,6 +103,7 @@ module "medios" {
   entorno                   = local.entorno
   web_acl_arn               = module.proteccion.web_acl_arn
   funcion_redimensionar_arn = module.redimensionar_foto.lambda_function_arn
+  rol_subida_name           = module.api.rol_tarea_name
   origenes_permitidos       = ["https://puriy.andr2116d.online"]
 }
 
