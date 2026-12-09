@@ -14,6 +14,8 @@ type configuracion struct {
 	puerto   string
 	emisores []cognito.Emisor
 	base     basedatos.Configuracion
+	// bucketMedios es donde se suben las fotos de los buses con un enlace firmado.
+	bucketMedios string
 }
 
 func leerConfiguracion(variable func(string) string) (configuracion, error) {
@@ -51,6 +53,10 @@ func leerConfiguracion(variable func(string) string) (configuracion, error) {
 		return configuracion{}, err
 	}
 	c.base = base
+	c.bucketMedios, err = requerida(variable, "BUCKET_MEDIOS")
+	if err != nil {
+		return configuracion{}, err
+	}
 	return c, nil
 }
 
