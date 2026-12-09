@@ -82,6 +82,17 @@ func TestCargarDatosIniciales(t *testing.T) {
 		}
 	})
 
+	t.Run("Lima tiene otra terminal para embarcar en el norte de la ciudad", func(t *testing.T) {
+		base := &cargaEnMemoria{terminales: map[string]string{}}
+		if _, err := aplicacion.NuevaCargaInicial(base, ahora).Cargar(t.Context(), "admin-1"); err != nil {
+			t.Fatalf("Cargar() = %v, quiere nil", err)
+		}
+
+		if ciudad := base.terminales["Terminal Lima Norte"]; ciudad != "Lima" {
+			t.Errorf("ciudad de Terminal Lima Norte = %q, quiere Lima", ciudad)
+		}
+	})
+
 	t.Run("las salidas empiezan mañana a las 20:00 de Lima y llegan según su ruta", func(t *testing.T) {
 		base := &cargaEnMemoria{terminales: map[string]string{}}
 		if _, err := aplicacion.NuevaCargaInicial(base, ahora).Cargar(t.Context(), "admin-1"); err != nil {

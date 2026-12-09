@@ -67,8 +67,10 @@ func (c *CargaInicial) Cargar(ctx context.Context, quien string) (ResumenCarga, 
 			return nil
 		}
 		for _, ciudad := range ciudadesDelCatalogo() {
-			if err := tx.GuardarTerminal(ctx, nombreTerminal(ciudad), ciudad); err != nil {
-				return fmt.Errorf("guardar la terminal de %s: %w", ciudad, err)
+			for _, nombre := range append([]string{nombreTerminal(ciudad)}, terminalesAlternas()[ciudad]...) {
+				if err := tx.GuardarTerminal(ctx, nombre, ciudad); err != nil {
+					return fmt.Errorf("guardar la terminal %s: %w", nombre, err)
+				}
 			}
 		}
 		var salidas []NuevaSalida

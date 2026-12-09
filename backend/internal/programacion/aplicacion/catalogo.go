@@ -54,6 +54,12 @@ func nombreTerminal(ciudad string) string {
 	return "Terminal " + ciudad
 }
 
+// terminalesAlternas son las otras terminales de una ciudad, donde una salida puede embarcar en
+// lugar de la terminal principal.
+func terminalesAlternas() map[string][]string {
+	return map[string][]string{"Lima": {"Terminal Lima Norte"}}
+}
+
 // rutasDelCatalogo arma cada corredor de ida y de vuelta.
 func rutasDelCatalogo() ([]dominio.Ruta, error) {
 	var rutas []dominio.Ruta
