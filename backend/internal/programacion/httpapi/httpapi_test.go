@@ -40,6 +40,8 @@ type servicioFalso struct {
 	saleEn   time.Time
 	busID    int64
 	limite   int
+	parada   int
+	terminal int64
 }
 
 func (s *servicioFalso) CambiarBus(_ context.Context, quien string, _, busID int64) error {
@@ -57,6 +59,11 @@ func (s *servicioFalso) ProgramarRepetidas(_ context.Context, quien string, prog
 
 func (s *servicioFalso) Reprogramar(_ context.Context, quien string, _ int64, saleEn time.Time) error {
 	s.quien, s.saleEn = quien, saleEn
+	return s.err
+}
+
+func (s *servicioFalso) CambiarTerminal(_ context.Context, quien string, _ int64, orden int, terminalID int64) error {
+	s.quien, s.parada, s.terminal = quien, orden, terminalID
 	return s.err
 }
 
@@ -114,6 +121,7 @@ func TestSoloAdministracion(t *testing.T) {
 		{http.MethodPost, "/api/admin/salidas/repetidas"},
 		{http.MethodPut, "/api/admin/salidas/1/bus"},
 		{http.MethodPut, "/api/admin/salidas/1/hora"},
+		{http.MethodPut, "/api/admin/salidas/1/paradas/1/terminal"},
 		{http.MethodPost, "/api/admin/salidas/1/cancelacion"},
 		{http.MethodGet, "/api/admin/salidas/1/precio"},
 		{http.MethodPost, "/api/admin/buses/1/fotos"},
@@ -170,6 +178,42 @@ func TestCambiarBus(t *testing.T) {
 		respuesta := pedir(t, &servicioFalso{err: errors.Join(dominio.ErrFaltanAsientosVendidos, errors.New("SQLSTATE 23P01"))}, http.MethodPut, "/api/admin/salidas/1/bus", "token-admin", `{"busId": 20}`)
 		if strings.Contains(respuesta.Body.String(), "SQLSTATE") {
 			t.Errorf("cuerpo = %s, quiere sin detalles de la base", respuesta.Body)
+		}
+	})
+}
+
+func TestCambiarTerminal(t *testing.T) {
+	pruebas := []struct {
+		nombre string
+		ruta   string
+		cuerpo string
+		err    error
+		quiere int
+	}{
+		{nombre: "cambia y no devuelve nada", ruta: "/api/admin/salidas/1/paradas/1/terminal", cuerpo: `{"terminalId": 3}`, quiere: http.StatusNoContent},
+		{nombre: "una terminal de otra ciudad no se acepta", ruta: "/api/admin/salidas/1/paradas/1/terminal", cuerpo: `{"terminalId": 2}`, err: dominio.ErrOtraCiudad, quiere: http.StatusUnprocessableEntity},
+		{nombre: "una salida cancelada es un conflicto", ruta: "/api/admin/salidas/1/paradas/1/terminal", cuerpo: `{"terminalId": 3}`, err: dominio.ErrSalidaCancelada, quiere: http.StatusConflict},
+		{nombre: "una parada o terminal que no existe", ruta: "/api/admin/salidas/1/paradas/9/terminal", cuerpo: `{"terminalId": 3}`, err: dominio.ErrNoExiste, quiere: http.StatusNotFound},
+		{nombre: "una parada que no es un número", ruta: "/api/admin/salidas/1/paradas/lima/terminal", cuerpo: `{"terminalId": 3}`, quiere: http.StatusBadRequest},
+		{nombre: "la parada cero no existe en ninguna ruta", ruta: "/api/admin/salidas/1/paradas/0/terminal", cuerpo: `{"terminalId": 3}`, quiere: http.StatusBadRequest},
+		{nombre: "sin terminal", ruta: "/api/admin/salidas/1/paradas/1/terminal", cuerpo: `{}`, quiere: http.StatusBadRequest},
+		{nombre: "un cuerpo que no es JSON", ruta: "/api/admin/salidas/1/paradas/1/terminal", cuerpo: `norte`, quiere: http.StatusBadRequest},
+	}
+	for _, p := range pruebas {
+		t.Run(p.nombre, func(t *testing.T) {
+			respuesta := pedir(t, &servicioFalso{err: p.err}, http.MethodPut, p.ruta, "token-admin", p.cuerpo)
+
+			if respuesta.Code != p.quiere {
+				t.Errorf("PUT %s = %d %s, quiere %d", p.ruta, respuesta.Code, respuesta.Body, p.quiere)
+			}
+		})
+	}
+
+	t.Run("el cambio lo firma quien tiene la sesión", func(t *testing.T) {
+		servicio := &servicioFalso{}
+		pedir(t, servicio, http.MethodPut, "/api/admin/salidas/1/paradas/2/terminal", "token-admin", `{"terminalId": 3, "hechoPor": "otro"}`)
+		if servicio.quien != "admin-1" || servicio.parada != 2 || servicio.terminal != 3 {
+			t.Errorf("CambiarTerminal(quien %q, parada %d, terminal %d), quiere admin-1, 2 y 3", servicio.quien, servicio.parada, servicio.terminal)
 		}
 	})
 }

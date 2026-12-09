@@ -26,6 +26,7 @@ type Programacion interface {
 	CambiarBus(ctx context.Context, quien string, salidaID, busID int64) error
 	ProgramarRepetidas(ctx context.Context, quien string, programa aplicacion.Programa) ([]int64, error)
 	Reprogramar(ctx context.Context, quien string, salidaID int64, saleEn time.Time) error
+	CambiarTerminal(ctx context.Context, quien string, salidaID int64, orden int, terminalID int64) error
 	Cancelar(ctx context.Context, quien string, salidaID int64) error
 }
 
@@ -59,14 +60,15 @@ func Registrar(ruteador *http.ServeMux, autorizacion *accesoaplicacion.Autorizac
 	m := manejador{Servicios: servicios}
 	soloAdministracion := accesohttp.Exigir(autorizacion, accesodominio.Administracion)
 	rutas := map[string]http.HandlerFunc{
-		"POST /api/admin/datos-iniciales":          m.cargarDatosIniciales,
-		"GET /api/admin/salidas":                   m.salidas,
-		"POST /api/admin/salidas/repetidas":        m.programarRepetidas,
-		"PUT /api/admin/salidas/{id}/bus":          m.cambiarBus,
-		"PUT /api/admin/salidas/{id}/hora":         m.reprogramar,
-		"POST /api/admin/salidas/{id}/cancelacion": m.cancelar,
-		"GET /api/admin/salidas/{id}/precio":       m.precio,
-		"POST /api/admin/buses/{id}/fotos":         m.pedirSubida,
+		"POST /api/admin/datos-iniciales":                      m.cargarDatosIniciales,
+		"GET /api/admin/salidas":                               m.salidas,
+		"POST /api/admin/salidas/repetidas":                    m.programarRepetidas,
+		"PUT /api/admin/salidas/{id}/bus":                      m.cambiarBus,
+		"PUT /api/admin/salidas/{id}/hora":                     m.reprogramar,
+		"PUT /api/admin/salidas/{id}/paradas/{orden}/terminal": m.cambiarTerminal,
+		"POST /api/admin/salidas/{id}/cancelacion":             m.cancelar,
+		"GET /api/admin/salidas/{id}/precio":                   m.precio,
+		"POST /api/admin/buses/{id}/fotos":                     m.pedirSubida,
 	}
 	for patron, manejar := range rutas {
 		ruteador.Handle(patron, soloAdministracion(manejar))
@@ -192,6 +194,33 @@ func (m manejador) reprogramar(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (m manejador) cambiarTerminal(w http.ResponseWriter, r *http.Request) {
+	salidaID, ok := idDeLaRuta(w, r)
+	if !ok {
+		return
+	}
+	orden, err := strconv.Atoi(r.PathValue("orden"))
+	if err != nil || orden < 1 {
+		http.Error(w, "El número de la parada no es válido.", http.StatusBadRequest)
+		return
+	}
+	var pedido struct {
+		TerminalID int64 `json:"terminalId"`
+	}
+	if !leer(w, r, &pedido) {
+		return
+	}
+	if pedido.TerminalID <= 0 {
+		http.Error(w, "Falta la terminal nueva.", http.StatusBadRequest)
+		return
+	}
+	if err := m.Programacion.CambiarTerminal(r.Context(), quien(r), salidaID, orden, pedido.TerminalID); err != nil {
+		responderError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (m manejador) cancelar(w http.ResponseWriter, r *http.Request) {
 	salidaID, ok := idDeLaRuta(w, r)
 	if !ok {
@@ -291,6 +320,7 @@ func erroresConocidos() []struct {
 		{dominio.ErrFueraDeLosNoventaDias, http.StatusUnprocessableEntity},
 		{dominio.ErrSalidaPasada, http.StatusUnprocessableEntity},
 		{dominio.ErrTarifaInvalida, http.StatusUnprocessableEntity},
+		{dominio.ErrOtraCiudad, http.StatusUnprocessableEntity},
 		{fotodominio.ErrFormatoNoSoportado, http.StatusUnsupportedMediaType},
 	}
 }
