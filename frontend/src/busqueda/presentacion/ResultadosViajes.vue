@@ -33,19 +33,19 @@ function quitarFiltros() {
 </script>
 
 <template>
-  <div class="grid gap-6 lg:grid-cols-[14rem_1fr] lg:gap-10">
+  <div class="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
     <aside
       aria-label="Filtros"
-      class="flex gap-x-8 gap-y-2 overflow-x-auto border-b border-noche/10 pb-4 lg:flex-col lg:overflow-visible lg:border-0 lg:pb-0"
+      class="grid gap-x-10 gap-y-3 border-b border-noche/10 pb-4 sm:flex sm:flex-wrap lg:flex-col lg:border-0 lg:pb-0"
     >
       <fieldset
         v-if="tipos.length > 1"
-        class="shrink-0"
+        class="min-w-0"
       >
         <legend class="mb-2 text-sm font-medium">
           Tipo de servicio
         </legend>
-        <div class="flex gap-2 lg:flex-col lg:gap-0">
+        <div class="flex flex-wrap gap-x-5 lg:flex-col">
           <label class="opcion">
             <input
               v-model="tipoAsiento"
@@ -66,11 +66,11 @@ function quitarFiltros() {
           </label>
         </div>
       </fieldset>
-      <fieldset class="shrink-0">
+      <fieldset class="min-w-0">
         <legend class="mb-2 text-sm font-medium">
           Hora de salida
         </legend>
-        <div class="flex gap-2 lg:flex-col lg:gap-0">
+        <div class="flex flex-wrap gap-x-5 lg:flex-col">
           <label
             v-for="opcion in franjas"
             :key="opcion.valor"

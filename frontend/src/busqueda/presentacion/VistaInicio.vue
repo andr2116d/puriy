@@ -24,10 +24,6 @@ function buscar(pedido: PedidoBusqueda) {
   <EncabezadoSitio />
   <main>
     <section class="relative overflow-hidden bg-noche pb-16 text-arena sm:pb-24">
-      <div
-        class="pointer-events-none absolute -top-24 right-[-6rem] size-[22rem] rounded-full bg-amanecer/90 blur-[1px] motion-safe:animate-amanecer sm:size-[30rem]"
-        aria-hidden="true"
-      />
       <div class="relative mx-auto grid w-[min(1280px,calc(100%-3rem))] gap-10 pt-14 sm:pt-20 lg:grid-cols-[1.05fr_1fr] lg:items-center">
         <div>
           <p class="mb-6 flex items-center gap-2.5 text-[10px] font-medium tracking-[0.23em] text-arena/70">
