@@ -224,6 +224,46 @@ func TestCancelarConVentas(t *testing.T) {
 	}
 }
 
+func TestCambiarTerminal(t *testing.T) {
+	pool, repositorio, ahora := baseCargada(t)
+	salida := idDe(t, pool, "SELECT s.id FROM salidas s JOIN rutas r ON r.id = s.ruta_id WHERE r.nombre = 'Lima - Tumbes' ORDER BY s.sale_en LIMIT 1")
+	norte := idDe(t, pool, "SELECT id FROM terminales WHERE nombre = 'Terminal Lima Norte'")
+	trujillo := idDe(t, pool, "SELECT id FROM terminales WHERE nombre = 'Terminal Trujillo'")
+	if _, err := pool.Exec(t.Context(), "INSERT INTO asientos_vendidos (salida_id, asiento, origen, destino) VALUES ($1, 12, 1, 2)", salida); err != nil {
+		t.Fatalf("vender el asiento 12: %v", err)
+	}
+	programacion := aplicacion.NuevaProgramacion(repositorio, ahora)
+
+	if err := programacion.CambiarTerminal(t.Context(), "admin-1", salida, 1, norte); err != nil {
+		t.Fatalf("CambiarTerminal(a Lima Norte) = %v, quiere nil", err)
+	}
+
+	var usada int64
+	if err := pool.QueryRow(t.Context(), "SELECT terminal_id FROM terminales_de_salida WHERE salida_id = $1 AND orden = 1", salida).Scan(&usada); err != nil || usada != norte {
+		t.Errorf("terminal de la parada 1 = (%d, %v), quiere %d", usada, err, norte)
+	}
+	var datos map[string]any
+	if err := pool.QueryRow(t.Context(), "SELECT datos FROM eventos").Scan(&datos); err != nil {
+		t.Fatalf("leer el evento: %v", err)
+	}
+	if datos["motivo"] != "cambio_de_terminal" || datos["parada"] != float64(1) || datos["terminal"] != "Terminal Lima Norte" {
+		evento, _ := json.Marshal(datos)
+		t.Errorf("datos = %s, quiere el cambio a Terminal Lima Norte en la parada 1", evento)
+	}
+	var hechoPor string
+	if err := pool.QueryRow(t.Context(), "SELECT hecho_por FROM cambios WHERE accion = 'cambiar_terminal' AND entidad_id = $1", salida).Scan(&hechoPor); err != nil || hechoPor != "admin-1" {
+		t.Errorf("cambio registrado por (%q, %v), quiere admin-1", hechoPor, err)
+	}
+
+	// La parada 1 ahora está en Lima Norte, y Trujillo sigue siendo otra ciudad.
+	if err := programacion.CambiarTerminal(t.Context(), "admin-1", salida, 1, trujillo); !errors.Is(err, dominio.ErrOtraCiudad) {
+		t.Errorf("CambiarTerminal(a Trujillo) = %v, quiere %v", err, dominio.ErrOtraCiudad)
+	}
+	if err := programacion.CambiarTerminal(t.Context(), "admin-1", salida, 9, norte); !errors.Is(err, dominio.ErrNoExiste) {
+		t.Errorf("CambiarTerminal(parada 9) = %v, quiere %v", err, dominio.ErrNoExiste)
+	}
+}
+
 func TestPrecioDeTramo(t *testing.T) {
 	pool, repositorio, _ := baseCargada(t)
 	salida := idDe(t, pool, "SELECT s.id FROM salidas s JOIN rutas r ON r.id = s.ruta_id WHERE r.nombre = 'Lima - Tumbes' LIMIT 1")

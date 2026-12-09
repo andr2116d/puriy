@@ -207,6 +207,37 @@ func (t *transaccion) Cancelar(ctx context.Context, salidaID int64) error {
 	return err
 }
 
+func (t *transaccion) TerminalDeParada(ctx context.Context, salidaID int64, orden int) (dominio.Terminal, error) {
+	var terminal dominio.Terminal
+	err := t.tx.QueryRow(ctx, `
+		SELECT te.id, te.nombre, te.ciudad
+		FROM salidas s
+		JOIN paradas p ON p.ruta_id = s.ruta_id AND p.orden = $2
+		LEFT JOIN terminales_de_salida r ON r.salida_id = s.id AND r.orden = p.orden
+		JOIN terminales te ON te.id = COALESCE(r.terminal_id, p.terminal_id)
+		WHERE s.id = $1`, salidaID, orden).Scan(&terminal.ID, &terminal.Nombre, &terminal.Ciudad)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dominio.Terminal{}, fmt.Errorf("parada %d de la salida %d: %w", orden, salidaID, dominio.ErrNoExiste)
+	}
+	return terminal, err
+}
+
+func (t *transaccion) Terminal(ctx context.Context, id int64) (dominio.Terminal, error) {
+	terminal := dominio.Terminal{ID: id}
+	err := t.tx.QueryRow(ctx, "SELECT nombre, ciudad FROM terminales WHERE id = $1", id).Scan(&terminal.Nombre, &terminal.Ciudad)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dominio.Terminal{}, fmt.Errorf("terminal %d: %w", id, dominio.ErrNoExiste)
+	}
+	return terminal, err
+}
+
+func (t *transaccion) CambiarTerminal(ctx context.Context, salidaID int64, orden int, terminalID int64) error {
+	_, err := t.tx.Exec(ctx, `
+		INSERT INTO terminales_de_salida (salida_id, orden, terminal_id) VALUES ($1, $2, $3)
+		ON CONFLICT (salida_id, orden) DO UPDATE SET terminal_id = excluded.terminal_id`, salidaID, orden, terminalID)
+	return traducir(err)
+}
+
 func (t *transaccion) GuardarFoto(ctx context.Context, busID int64, clave string) error {
 	_, err := t.tx.Exec(ctx, "INSERT INTO fotos_bus (clave, bus_id) VALUES ($1, $2)", clave, busID)
 	return traducir(err)
@@ -228,10 +259,15 @@ type salidaModificada struct {
 	Motivo      string     `json:"motivo"`
 	SaleEnAntes time.Time  `json:"saleEnAntes"`
 	SaleEn      *time.Time `json:"saleEn,omitempty"`
+	Parada      int        `json:"parada,omitempty"`
+	Terminal    string     `json:"terminal,omitempty"`
 }
 
 func (t *transaccion) GuardarSalidaModificada(ctx context.Context, evento aplicacion.SalidaModificada) error {
-	contenido := salidaModificada{SalidaID: evento.SalidaID, Motivo: evento.Motivo, SaleEnAntes: evento.SaleEnAntes}
+	contenido := salidaModificada{
+		SalidaID: evento.SalidaID, Motivo: evento.Motivo, SaleEnAntes: evento.SaleEnAntes,
+		Parada: evento.Parada, Terminal: evento.Terminal,
+	}
 	if !evento.SaleEn.IsZero() {
 		contenido.SaleEn = &evento.SaleEn
 	}
