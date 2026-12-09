@@ -2,6 +2,7 @@ import { onMounted, ref } from 'vue'
 
 import { mensajeDeError } from '../../acceso/presentacion/mensajes'
 import { useSesionVencida } from '../../acceso/presentacion/useSesionVencida'
+import { CargaNoDisponibleError } from '../dominio/errores'
 import type { ResumenCarga, ResumenSalida } from '../dominio/salida'
 import { useProgramacion } from './llaveProgramacion'
 
@@ -17,7 +18,8 @@ export function useSalidasProgramadas() {
 
   async function manejar(causa: unknown) {
     if (await volverSiVencio(causa)) return
-    error.value = mensajeDeError(causa)
+    error.value =
+      causa instanceof CargaNoDisponibleError ? 'Las rutas de ejemplo solo se cargan en dev y qa.' : mensajeDeError(causa)
   }
 
   async function listar() {

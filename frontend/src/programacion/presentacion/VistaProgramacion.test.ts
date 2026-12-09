@@ -10,6 +10,7 @@ import { SesionVencidaError, SinPermisoError } from '../../acceso/dominio/errore
 import type { Rol } from '../../acceso/dominio/rol'
 import { llaveAcceso } from '../../acceso/presentacion/llaveAcceso'
 import type { Programacion, ResultadoCarga } from '../aplicacion/programacion'
+import { CargaNoDisponibleError } from '../dominio/errores'
 import type { ResumenSalida } from '../dominio/salida'
 import { llaveProgramacion } from './llaveProgramacion'
 
@@ -121,6 +122,21 @@ describe('VistaProgramacion', () => {
     await flushPromises()
 
     expect(app.find('[role="alert"]').text()).toBe('Esta sección no es parte de tu panel.')
+  })
+
+  it('explica que la carga de ejemplo no está en este entorno', async () => {
+    const { app } = await montar(
+      programacionCon({
+        cargarDatosIniciales: async () => {
+          throw new CargaNoDisponibleError()
+        },
+      }),
+    )
+
+    await app.find('[data-test="cargar-datos"]').trigger('click')
+    await flushPromises()
+
+    expect(app.find('[role="alert"]').text()).toBe('Las rutas de ejemplo solo se cargan en dev y qa.')
   })
 
   it('pide iniciar sesión de nuevo si la sesión terminó', async () => {
