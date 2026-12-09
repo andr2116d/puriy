@@ -600,3 +600,22 @@ run "cada_despliegue_solo_toca_el_waf_de_su_entorno" {
     error_message = "Cada despliegue debe tener la escritura del WAF de su propio entorno."
   }
 }
+
+run "la_zona_de_puriy_es_publica_y_cuelga_del_dominio" {
+  command = plan
+
+  assert {
+    condition     = aws_route53_zone.this.name == "puriy.andr2116d.online"
+    error_message = "La zona debe ser puriy.andr2116d.online, el subdominio que GoDaddy delega a Route 53."
+  }
+
+  assert {
+    condition     = length(aws_route53_zone.this.vpc) == 0
+    error_message = "La zona debe ser pública, porque la resuelve cualquiera en internet."
+  }
+
+  assert {
+    condition     = !aws_route53_zone.this.force_destroy
+    error_message = "Borrar la zona no debe llevarse sus registros sin aviso."
+  }
+}
