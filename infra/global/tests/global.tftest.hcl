@@ -1469,3 +1469,18 @@ run "la_busqueda_puede_guardar_respuestas_en_cloudfront" {
     error_message = "La búsqueda guarda la lista de ciudades en CloudFront con su propia política de caché."
   }
 }
+
+run "el_autoescalado_puede_crear_sus_alarmas" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_operacion[entorno].statement :
+        declaracion.resources == toset(["arn:aws:cloudwatch:sa-east-1:123456789012:alarm:TargetTracking-service/puriy-project-${entorno}/*"])
+        if declaracion.sid == "AlarmasDelAutoescalado"
+      ])
+    ])
+    error_message = "El autoescalado nombra sus alarmas con el clúster, que se llama puriy-project-<entorno> sin guion final."
+  }
+}
