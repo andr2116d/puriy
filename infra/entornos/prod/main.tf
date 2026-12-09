@@ -96,6 +96,10 @@ module "api" {
     COGNITO_CLIENTE_PERSONAL  = module.identidad.cliente_ids["personal"]
     BUCKET_MEDIOS             = module.medios.bucket_id
   }
+
+  temas_eventos = {
+    salidas = { tema_arn = module.salidas.tema_arn, llave_arn = module.salidas.llave_arn }
+  }
 }
 
 module "frontend" {
