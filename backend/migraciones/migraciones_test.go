@@ -64,6 +64,43 @@ func TestRutas(t *testing.T) {
 	})
 }
 
+func TestBuses(t *testing.T) {
+	pool := basedatosprueba.NuevaBaseMigrada(t)
+	bus := insertarConID(t, pool, "INSERT INTO buses (placa, comodidades) VALUES ('ABC-123', '{wifi,baño}') RETURNING id")
+	ejecutarSinError(t, pool, "INSERT INTO pisos (bus_id, numero, tipo_asiento) VALUES ($1, 1, 'Cama 160°')", bus)
+	ejecutarSinError(t, pool, "INSERT INTO asientos (bus_id, numero, piso, fila, columna) VALUES ($1, 1, 1, 1, 1)", bus)
+
+	t.Run("no repite la placa", func(t *testing.T) {
+		err := ejecutar(t, pool, "INSERT INTO buses (placa) VALUES ('ABC-123')")
+		quiereCodigo(t, err, codigoRepetido)
+	})
+
+	t.Run("la placa tiene tres letras o números, un guion y tres números", func(t *testing.T) {
+		err := ejecutar(t, pool, "INSERT INTO buses (placa) VALUES ('abc123')")
+		quiereCodigo(t, err, codigoRestriccion)
+	})
+
+	t.Run("un bus tiene uno o dos pisos", func(t *testing.T) {
+		err := ejecutar(t, pool, "INSERT INTO pisos (bus_id, numero, tipo_asiento) VALUES ($1, 3, 'Semicama')", bus)
+		quiereCodigo(t, err, codigoRestriccion)
+	})
+
+	t.Run("un asiento va en un piso que el bus tiene", func(t *testing.T) {
+		err := ejecutar(t, pool, "INSERT INTO asientos (bus_id, numero, piso, fila, columna) VALUES ($1, 2, 2, 1, 1)", bus)
+		quiereCodigo(t, err, codigoSinReferencia)
+	})
+
+	t.Run("dos asientos no ocupan el mismo lugar del mapa", func(t *testing.T) {
+		err := ejecutar(t, pool, "INSERT INTO asientos (bus_id, numero, piso, fila, columna) VALUES ($1, 2, 1, 1, 1)", bus)
+		quiereCodigo(t, err, codigoRepetido)
+	})
+
+	t.Run("una foto es de un bus que existe", func(t *testing.T) {
+		err := ejecutar(t, pool, "INSERT INTO fotos_bus (clave, bus_id) VALUES ('originales/buses/999/frente.jpg', 999)")
+		quiereCodigo(t, err, codigoSinReferencia)
+	})
+}
+
 func ejecutar(t *testing.T, pool *pgxpool.Pool, sql string, argumentos ...any) error {
 	t.Helper()
 	_, err := pool.Exec(t.Context(), sql, argumentos...)
