@@ -31,6 +31,7 @@ resource "aws_ecs_task_definition" "this" {
   memory                   = tostring(var.memoria_mb)
   execution_role_arn       = aws_iam_role.ejecucion.arn
   task_role_arn            = aws_iam_role.tarea.arn
+  skip_destroy             = true
 
   container_definitions = jsonencode([
     {

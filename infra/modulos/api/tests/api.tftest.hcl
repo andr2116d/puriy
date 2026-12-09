@@ -295,6 +295,11 @@ run "un_despliegue_que_falla_vuelve_solo_a_la_version_anterior" {
   }
 
   assert {
+    condition     = aws_ecs_task_definition.this.skip_destroy
+    error_message = "Cada versión nueva debe dejar la anterior sin borrar: así se puede volver a ella, y el pipeline no necesita permiso para borrar tareas de toda la cuenta."
+  }
+
+  assert {
     condition     = aws_ecs_service.this.wait_for_steady_state && aws_ecs_service.this.deployment_minimum_healthy_percent == 100
     error_message = "El despliegue debe esperar a que las tareas nuevas estén sanas, sin bajar las viejas antes."
   }
