@@ -71,6 +71,13 @@ variable "servicios_privados" {
   nullable    = false
 }
 
+variable "endpoints_por_zona" {
+  type        = bool
+  description = "Si cada endpoint privado está en todas las zonas. En una sola cuesta la mitad, aunque si cae esa zona los servicios privados dejan de responder."
+  default     = true
+  nullable    = false
+}
+
 variable "retencion_logs_dias" {
   type        = number
   description = "Días que se guardan los registros del tráfico de la red."
