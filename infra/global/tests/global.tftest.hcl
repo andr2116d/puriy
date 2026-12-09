@@ -883,24 +883,28 @@ run "el_pipeline_lee_las_etiquetas_de_todo_lo_que_lee" {
   # recurso, los demás servicios las piden con una acción aparte.
   variables {
     etiquetas_por_servicio = {
-      "acm"                  = "acm:ListTagsForCertificate"
-      "appsync"              = "appsync:ListTagsForResource"
-      "cognito-idp"          = "cognito-idp:ListTagsForResource"
-      "ecr"                  = "ecr:ListTagsForResource"
-      "ecs"                  = "ecs:ListTagsForResource"
-      "elasticache"          = "elasticache:ListTagsForResource"
-      "elasticloadbalancing" = "elasticloadbalancing:DescribeTags"
-      "kms"                  = "kms:ListResourceTags"
-      "lambda"               = "lambda:ListTags"
-      "logs"                 = "logs:ListTagsForResource"
-      "rds"                  = "rds:ListTagsForResource"
-      "route53"              = "route53:ListTagsForResource"
-      "route53resolver"      = "route53resolver:ListTagsForResource"
-      "s3"                   = "s3:GetBucketTagging"
-      "secretsmanager"       = "secretsmanager:DescribeSecret"
-      "sns"                  = "sns:ListTagsForResource"
-      "sqs"                  = "sqs:ListQueueTags"
-      "wafv2"                = "wafv2:ListTagsForResource"
+      "acm"                     = "acm:ListTagsForCertificate"
+      "application-autoscaling" = "application-autoscaling:ListTagsForResource"
+      "appsync"                 = "appsync:ListTagsForResource"
+      "cloudwatch"              = "cloudwatch:ListTagsForResource"
+      "cognito-idp"             = "cognito-idp:ListTagsForResource"
+      "ecr"                     = "ecr:ListTagsForResource"
+      "ecs"                     = "ecs:ListTagsForResource"
+      "elasticache"             = "elasticache:ListTagsForResource"
+      "elasticloadbalancing"    = "elasticloadbalancing:DescribeTags"
+      "kms"                     = "kms:ListResourceTags"
+      "lambda"                  = "lambda:ListTags"
+      "logs"                    = "logs:ListTagsForResource"
+      "rds"                     = "rds:ListTagsForResource"
+      "route53"                 = "route53:ListTagsForResource"
+      "route53resolver"         = "route53resolver:ListTagsForResource"
+      "s3"                      = "s3:GetBucketTagging"
+      "scheduler"               = "scheduler:ListTagsForResource"
+      "secretsmanager"          = "secretsmanager:DescribeSecret"
+      "sns"                     = "sns:ListTagsForResource"
+      "sqs"                     = "sqs:ListQueueTags"
+      "wafv2"                   = "wafv2:ListTagsForResource"
+      "xray"                    = "xray:ListTagsForResource"
     }
   }
 
@@ -908,11 +912,11 @@ run "el_pipeline_lee_las_etiquetas_de_todo_lo_que_lee" {
     condition = alltrue([
       for servicio, accion in var.etiquetas_por_servicio :
       contains(flatten([
-        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria, data.aws_iam_policy_document.lectura_almacenamiento, data.aws_iam_policy_document.lectura_cache, data.aws_iam_policy_document.lectura_tiempo_real] :
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria, data.aws_iam_policy_document.lectura_almacenamiento, data.aws_iam_policy_document.lectura_cache, data.aws_iam_policy_document.lectura_tiempo_real, data.aws_iam_policy_document.lectura_operacion] :
         [for declaracion in politica.statement : declaracion.actions]
       ]), accion)
       if anytrue(flatten([
-        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria, data.aws_iam_policy_document.lectura_almacenamiento, data.aws_iam_policy_document.lectura_cache, data.aws_iam_policy_document.lectura_tiempo_real] :
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria, data.aws_iam_policy_document.lectura_almacenamiento, data.aws_iam_policy_document.lectura_cache, data.aws_iam_policy_document.lectura_tiempo_real, data.aws_iam_policy_document.lectura_operacion] :
         [for declaracion in politica.statement : [for a in declaracion.actions : startswith(a, "${servicio}:")]]
       ]))
     ])
@@ -1181,7 +1185,7 @@ run "las_lecturas_van_juntas_en_pocas_politicas_y_las_tiene_cada_rol" {
       for documentos in [
         [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion],
         [data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria],
-        [data.aws_iam_policy_document.lectura_almacenamiento, data.aws_iam_policy_document.lectura_cache, data.aws_iam_policy_document.lectura_tiempo_real],
+        [data.aws_iam_policy_document.lectura_almacenamiento, data.aws_iam_policy_document.lectura_cache, data.aws_iam_policy_document.lectura_tiempo_real, data.aws_iam_policy_document.lectura_operacion],
       ] : length(distinct(flatten([for documento in documentos : [for declaracion in documento.statement : declaracion.sid]]))) == length(flatten([for documento in documentos : [for declaracion in documento.statement : declaracion.sid]]))
     ])
     error_message = "Las declaraciones que van en una misma lectura deben tener Sids distintos."
@@ -1377,5 +1381,71 @@ run "cada_despliegue_solo_toca_el_tiempo_real_de_su_entorno" {
   assert {
     condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_tiempo_real) == 3
     error_message = "Cada despliegue debe tener la escritura del tiempo real de su entorno."
+  }
+}
+
+run "el_plan_solo_lee_la_operacion" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_operacion.statement : [
+        for accion in declaracion.actions :
+        !strcontains(accion, "*") && length(regexall("^[a-z0-9-]+:(Describe|Get|List)", accion)) > 0
+      ]
+    ]))
+    error_message = "La lectura de la operación solo debe tener acciones Describe, Get o List, sin comodines."
+  }
+}
+
+run "cada_despliegue_solo_toca_la_operacion_de_su_entorno" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno in ["dev", "qa", "prod"] : [
+        for declaracion in data.aws_iam_policy_document.escritura_operacion[entorno].statement : [
+          for recurso in declaracion.resources : strcontains(recurso, "puriy-project-${entorno}-")
+        ] if contains(["AlarmasDelEntorno", "TablerosDelEntorno", "TrazasDelEntorno", "HorariosDelEntorno", "PasarRolesALosHorarios"], declaracion.sid)
+      ]
+    ]))
+    error_message = "Las alarmas, los tableros, las trazas y los horarios solo deben tocarse con el nombre del propio entorno."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : alltrue([
+        for declaracion in data.aws_iam_policy_document.escritura_operacion[entorno].statement :
+        anytrue([for condicion in declaracion.condition : condicion.variable == "application-autoscaling:service-namespace" && condicion.values == tolist(["ecs"])])
+        if anytrue([for accion in declaracion.actions : startswith(accion, "application-autoscaling:") && accion != "application-autoscaling:TagResource"])
+      ])
+    ])
+    error_message = "El autoescalado solo debe valer para servicios de ECS."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : alltrue([
+        for declaracion in data.aws_iam_policy_document.escritura_operacion[entorno].statement :
+        anytrue([for condicion in declaracion.condition : condicion.variable == "aws:RequestTag/Entorno" && condicion.values == tolist([entorno])])
+        if contains(declaracion.actions, "application-autoscaling:TagResource")
+      ])
+    ])
+    error_message = "Un objetivo de autoescalado solo debe etiquetarse con el propio entorno."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_operacion[entorno].statement :
+        declaracion.actions == toset(["iam:PassRole"]) && anytrue([for condicion in declaracion.condition : condicion.variable == "iam:PassedToService" && condicion.values == tolist(["scheduler.amazonaws.com"])])
+      ])
+    ])
+    error_message = "Los roles de los horarios solo deben pasarse a EventBridge Scheduler."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_operacion) == 3
+    error_message = "Cada despliegue debe tener la escritura de la operación de su entorno."
   }
 }
