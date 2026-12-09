@@ -927,3 +927,42 @@ run "el_pipeline_lee_las_etiquetas_de_todo_lo_que_lee" {
     error_message = "Si el pipeline lee algo de un servicio, también debe poder leer sus etiquetas; si no, el plan falla al refrescarlo."
   }
 }
+
+run "los_zips_de_las_funciones_se_guardan_una_vez_para_los_tres_entornos" {
+  command = apply
+
+  assert {
+    condition     = aws_s3_bucket.artefactos.bucket == "puriy-project-artefactos" && aws_s3_bucket_versioning.artefactos.versioning_configuration[0].status == "Enabled"
+    error_message = "Debe haber un solo bucket de artefactos para los tres entornos, con versionado para que un zip pisado se pueda recuperar."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_s3_bucket_public_access_block.artefactos.block_public_acls,
+      aws_s3_bucket_public_access_block.artefactos.block_public_policy,
+      aws_s3_bucket_public_access_block.artefactos.ignore_public_acls,
+      aws_s3_bucket_public_access_block.artefactos.restrict_public_buckets,
+    ])
+    error_message = "El bucket de artefactos debe bloquear todo acceso público."
+  }
+
+  assert {
+    condition     = one(one(aws_s3_bucket_server_side_encryption_configuration.artefactos.rule).apply_server_side_encryption_by_default).kms_master_key_id == aws_kms_key.artefactos.arn && aws_kms_key.artefactos.enable_key_rotation
+    error_message = "Los zips deben cifrarse con su propia llave, que rota sola."
+  }
+
+  assert {
+    condition     = one(aws_s3_bucket_ownership_controls.artefactos.rule).object_ownership == "BucketOwnerEnforced" && aws_s3_bucket_policy.artefactos.policy == data.aws_iam_policy_document.solo_tls["artefactos"].json
+    error_message = "El bucket debe ser dueño de sus objetos y aceptar solo conexiones con TLS 1.2 o más."
+  }
+
+  assert {
+    condition     = one(one(aws_s3_bucket_lifecycle_configuration.artefactos.rule).noncurrent_version_expiration).noncurrent_days == 90
+    error_message = "Las versiones pisadas de un zip deben borrarse a los 90 días."
+  }
+
+  assert {
+    condition     = output.bucket_artefactos_id == aws_s3_bucket.artefactos.id
+    error_message = "La salida debe dar el bucket de artefactos, donde el pipeline sube los zips."
+  }
+}

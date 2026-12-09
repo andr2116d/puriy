@@ -27,3 +27,8 @@ output "repositorio_api_url" {
   description = "Repositorio de la imagen de la API, compartido por los tres entornos. El pipeline sube aquí cada imagen nueva."
   value       = aws_ecr_repository.api.repository_url
 }
+
+output "bucket_artefactos_id" {
+  description = "Bucket de los zips de las funciones, compartido por los tres entornos. El pipeline sube aquí cada zip nuevo."
+  value       = aws_s3_bucket.artefactos.id
+}
