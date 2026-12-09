@@ -4,48 +4,14 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/testcontainers/testcontainers-go"
-	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
-
 	"github.com/andr2116d/puriy/backend/internal/basedatos"
+	"github.com/andr2116d/puriy/backend/internal/basedatos/basedatosprueba"
 	"github.com/andr2116d/puriy/backend/migraciones"
 )
 
-// nuevaBaseComoRDS levanta un PostgreSQL 18 con el rol rds_iam, que en RDS ya existe, usando el
-// mismo script del entorno local.
-func nuevaBaseComoRDS(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	if testing.Short() {
-		t.Skip("requiere Docker")
-	}
-	ctx := t.Context()
-	contenedor, err := tcpostgres.Run(ctx, "postgres:18",
-		tcpostgres.WithDatabase("puriy"),
-		tcpostgres.WithUsername("puriy"),
-		tcpostgres.WithPassword("puriy"),
-		tcpostgres.WithInitScripts("../../../infra/entornos/local/postgres/inicio.sql"),
-		tcpostgres.BasicWaitStrategies(),
-	)
-	testcontainers.CleanupContainer(t, contenedor)
-	if err != nil {
-		t.Fatalf("levantar PostgreSQL: %v", err)
-	}
-	cadena, err := contenedor.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatalf("leer la conexión de PostgreSQL: %v", err)
-	}
-	pool, err := pgxpool.New(ctx, cadena)
-	if err != nil {
-		t.Fatalf("abrir el pool: %v", err)
-	}
-	t.Cleanup(pool.Close)
-	return pool
-}
-
 func TestMigrar(t *testing.T) {
 	t.Run("aplica las migraciones y la API queda con su rol", func(t *testing.T) {
-		pool := nuevaBaseComoRDS(t)
+		pool := basedatosprueba.NuevaBase(t)
 
 		aplicadas, err := basedatos.Migrar(t.Context(), pool, migraciones.Archivos)
 		if err != nil {
@@ -64,7 +30,7 @@ func TestMigrar(t *testing.T) {
 	})
 
 	t.Run("correrlas dos veces no aplica nada la segunda", func(t *testing.T) {
-		pool := nuevaBaseComoRDS(t)
+		pool := basedatosprueba.NuevaBase(t)
 		if _, err := basedatos.Migrar(t.Context(), pool, migraciones.Archivos); err != nil {
 			t.Fatalf("primer Migrar() = %v, quiere nil", err)
 		}
@@ -76,7 +42,7 @@ func TestMigrar(t *testing.T) {
 	})
 
 	t.Run("dos tareas que arrancan a la vez no las aplican dos veces", func(t *testing.T) {
-		pool := nuevaBaseComoRDS(t)
+		pool := basedatosprueba.NuevaBase(t)
 		var (
 			wg         sync.WaitGroup
 			mu         sync.Mutex
