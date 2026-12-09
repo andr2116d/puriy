@@ -1514,7 +1514,7 @@ run "las_alarmas_de_errores_pueden_medir_los_logs" {
 
 # Los planes de respaldo llevan un ID que inventa AWS y no aceptan condiciones por etiqueta: si los
 # creara el pipeline, dev podría borrar los de prod. Por eso viven aquí.
-run "prod_guarda_sus_respaldos_en_dos_regiones_y_dev_los_prueba" {
+run "prod_guarda_sus_respaldos_en_dos_regiones_y_dev_prueba_lo_mismo" {
   command = apply
 
   assert {
@@ -1532,7 +1532,7 @@ run "prod_guarda_sus_respaldos_en_dos_regiones_y_dev_los_prueba" {
   }
 
   assert {
-    condition     = module.respaldo["dev"].boveda_copia_arn == null && length(module.respaldo["dev"].plan_reglas) == 1
-    error_message = "Dev solo prueba el respaldo, con copias diarias y sin otra región."
+    condition     = module.respaldo["dev"].boveda_copia_arn != null && length(module.respaldo["dev"].plan_reglas) == 1
+    error_message = "Dev prueba lo mismo que prod, con la copia a us-east-1, pero solo con copias diarias."
   }
 }

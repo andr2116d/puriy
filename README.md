@@ -140,7 +140,7 @@ Si una historia necesita un servicio que no está en la tabla, su permiso se agr
 
 ## Respaldos
 
-AWS Backup copia la base de prod todos los días y la guarda 35 días, y la de los domingos 185 días. Cada copia va también a us-east-1, para recuperar la base si São Paulo cae. Dev guarda solo copias diarias por 7 días, para probar el mecanismo, y qa no tiene, porque se rehace.
+AWS Backup copia la base de prod todos los días y la guarda 35 días, y la de los domingos 185 días. Cada copia va también a us-east-1, para recuperar la base si São Paulo cae. Dev hace lo mismo con copias diarias por 7 días, así cada noche prueba también la copia a us-east-1, y qa no tiene, porque se rehace.
 
 Los planes viven en `infra/global/respaldo.tf` y no en cada entorno, porque AWS no deja limitarlos por entorno: si los creara el pipeline, dev podría borrar los de prod. Cada plan elige la base de su entorno por la etiqueta `Entorno`, así empieza a copiarla apenas existe.
 
