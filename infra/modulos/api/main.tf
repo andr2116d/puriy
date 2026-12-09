@@ -3,6 +3,24 @@ locals {
   # La API escucha en este puerto, igual que en Docker Compose.
   puerto     = 8080
   grupo_logs = "/${var.proyecto}/${var.entorno}/api"
+
+  # La API entra con su propio usuario, que solo lee y escribe filas; las migraciones, con el
+  # administrador, el único que crea y cambia tablas.
+  usuario_base_datos = "puriy_api"
+  base_datos = {
+    BASE_DATOS_HOST   = var.base_datos.host
+    BASE_DATOS_PUERTO = tostring(var.base_datos.puerto)
+    BASE_DATOS_NOMBRE = var.base_datos.nombre
+    BASE_DATOS_TLS    = "true"
+  }
+  logs = {
+    logDriver = "awslogs"
+    options = {
+      awslogs-group         = local.grupo_logs
+      awslogs-region        = data.aws_region.this.region
+      awslogs-stream-prefix = "api"
+    }
+  }
 }
 
 data "aws_caller_identity" "this" {}
@@ -40,21 +58,28 @@ resource "aws_ecs_task_definition" "this" {
 
   container_definitions = jsonencode([
     {
+      name                   = "migraciones"
+      image                  = var.imagen
+      essential              = false
+      entryPoint             = ["/migrar"]
+      readonlyRootFilesystem = true
+      environment            = [for nombre, valor in local.base_datos : { name = nombre, value = valor }]
+      secrets = [
+        { name = "BASE_DATOS_USUARIO", valueFrom = "${var.base_datos.secreto_administrador_arn}:username::" },
+        { name = "BASE_DATOS_CONTRASENA", valueFrom = "${var.base_datos.secreto_administrador_arn}:password::" },
+      ]
+      logConfiguration = merge(local.logs, { options = merge(local.logs.options, { awslogs-stream-prefix = "migraciones" }) })
+    },
+    {
       name                   = "api"
       image                  = var.imagen
       essential              = true
       readonlyRootFilesystem = true
       portMappings           = [{ containerPort = local.puerto, protocol = "tcp" }]
-      # El puerto va al final para que ninguna variable del entorno lo cambie.
-      environment = [for nombre, valor in merge(var.variables_entorno, { PUERTO = tostring(local.puerto) }) : { name = nombre, value = valor }]
-      logConfiguration = {
-        logDriver = "awslogs"
-        options = {
-          awslogs-group         = aws_cloudwatch_log_group.this.name
-          awslogs-region        = data.aws_region.this.region
-          awslogs-stream-prefix = "api"
-        }
-      }
+      dependsOn              = [{ containerName = "migraciones", condition = "SUCCESS" }]
+      # La base y el puerto van al final para que ninguna variable del entorno los cambie.
+      environment      = [for nombre, valor in merge(var.variables_entorno, local.base_datos, { BASE_DATOS_USUARIO = local.usuario_base_datos, PUERTO = tostring(local.puerto) }) : { name = nombre, value = valor }]
+      logConfiguration = local.logs
     },
   ])
 
@@ -107,5 +132,5 @@ resource "aws_ecs_service" "this" {
     Name = "${local.nombre}-api"
   }
 
-  depends_on = [aws_lb_listener.this, aws_iam_role_policy.ejecucion, aws_ecs_cluster_capacity_providers.this]
+  depends_on = [aws_lb_listener.this, aws_iam_role_policy.ejecucion, aws_iam_role_policy.tarea, aws_ecs_cluster_capacity_providers.this]
 }
