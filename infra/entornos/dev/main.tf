@@ -94,3 +94,49 @@ module "api" {
     COGNITO_CLIENTE_PERSONAL  = module.identidad.cliente_ids["personal"]
   }
 }
+
+module "medios" {
+  source = "../../modulos/medios"
+
+  proyecto                  = local.proyecto
+  entorno                   = local.entorno
+  web_acl_arn               = module.proteccion.web_acl_arn
+  funcion_redimensionar_arn = module.redimensionar_foto.lambda_function_arn
+  origenes_permitidos       = ["https://dev.puriy.andr2116d.online"]
+}
+
+module "redimensionar_foto" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "redimensionar-foto"
+  descripcion            = "Crea los tamaños de cada foto nueva de un bus."
+  codigo_bucket          = "${local.proyecto}-artefactos"
+  codigo_clave           = "funciones/redimensionar-foto/${var.backend_etiqueta}.zip"
+  memoria_mb             = 1024
+  tiempo_limite_segundos = 60
+  retencion_logs_dias    = 30
+
+  variables_entorno = {
+    BUCKET_MEDIOS = module.medios.bucket_id
+  }
+
+  permisos = [
+    {
+      sid       = "LeerLasFotosOriginales"
+      actions   = ["s3:GetObject"]
+      resources = ["${module.medios.bucket_arn}/originales/*"]
+    },
+    {
+      sid       = "GuardarLosTamanios"
+      actions   = ["s3:PutObject"]
+      resources = ["${module.medios.bucket_arn}/fotos/*"]
+    },
+    {
+      sid       = "UsarLaLlaveDeLasFotos"
+      actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
+      resources = [module.medios.llave_arn]
+    },
+  ]
+}

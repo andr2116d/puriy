@@ -27,3 +27,8 @@ output "waf_web_acl_arn" {
   description = "WAF que la distribución de CloudFront del frontend debe usar."
   value       = module.proteccion.web_acl_arn
 }
+
+output "fotos_domain_name" {
+  description = "Dirección de CloudFront donde se publican las fotos de los buses."
+  value       = module.medios.distribucion_domain_name
+}
