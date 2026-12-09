@@ -104,6 +104,7 @@ variables {
   memoria_mb                    = 512
   tareas                        = 1
   retencion_logs_dias           = 30
+  spot_habilitado               = true
   variables_entorno = {
     COGNITO_EMISOR_PASAJEROS = "https://cognito-idp.sa-east-1.amazonaws.com/sa-east-1_Prueba123"
   }
@@ -235,8 +236,13 @@ run "la_api_corre_en_fargate_arm_sin_ip_publica" {
   command = apply
 
   assert {
-    condition     = aws_ecs_service.this.launch_type == "FARGATE" && aws_ecs_service.this.platform_version == "LATEST"
-    error_message = "La API debe correr en Fargate, sin servidores que mantener."
+    condition     = one(aws_ecs_service.this.capacity_provider_strategy).capacity_provider == "FARGATE_SPOT" && aws_ecs_service.this.platform_version == "LATEST"
+    error_message = "Con Spot habilitado, la API debe correr en Fargate Spot, que cuesta mucho menos y sirve para dev y qa."
+  }
+
+  assert {
+    condition     = toset(aws_ecs_cluster_capacity_providers.this.capacity_providers) == toset(["FARGATE", "FARGATE_SPOT"])
+    error_message = "El clúster debe ofrecer Fargate y Fargate Spot, así cada entorno elige."
   }
 
   assert {
@@ -371,11 +377,17 @@ run "prod_corre_mas_tareas_y_mas_grandes" {
   command = plan
 
   variables {
-    entorno    = "prod"
-    dominio    = "api.puriy.andr2116d.online"
-    cpu        = 4096
-    memoria_mb = 30720
-    tareas     = 2
+    entorno         = "prod"
+    dominio         = "api.puriy.andr2116d.online"
+    cpu             = 4096
+    memoria_mb      = 30720
+    tareas          = 2
+    spot_habilitado = false
+  }
+
+  assert {
+    condition     = one(aws_ecs_service.this.capacity_provider_strategy).capacity_provider == "FARGATE"
+    error_message = "Sin Spot, la API debe correr en Fargate normal, que AWS no corta: es lo que usa prod."
   }
 
   assert {

@@ -140,3 +140,9 @@ variable "retencion_logs_dias" {
     error_message = "La retención debe ser uno de los valores que acepta CloudWatch Logs."
   }
 }
+
+variable "spot_habilitado" {
+  type        = bool
+  description = "Si las tareas corren en Fargate Spot, que cuesta cerca de 70 % menos aunque AWS puede cortarlas con dos minutos de aviso. Sirve para dev y qa; prod corre en Fargate normal."
+  nullable    = false
+}
