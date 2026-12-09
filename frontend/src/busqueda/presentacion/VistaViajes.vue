@@ -1,0 +1,143 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+
+import EncabezadoSitio from '../../acceso/presentacion/EncabezadoSitio.vue'
+import MensajeError from '../../acceso/presentacion/MensajeError.vue'
+import type { PedidoBusqueda } from '../dominio/busqueda'
+import BuscadorViajes from './BuscadorViajes.vue'
+import ResultadosViajes from './ResultadosViajes.vue'
+import ResultadosViajesCargando from './ResultadosViajesCargando.vue'
+import { useBusqueda } from './llaveBusqueda'
+import { consultaDePedido, pedidoDeConsulta } from './rutaBusqueda'
+import { useCiudades } from './useCiudades'
+import { useViajesBuscados } from './useViajesBuscados'
+
+const ruta = useRoute()
+const ruteador = useRouter()
+const hoy = useBusqueda().hoy()
+const { ciudades } = useCiudades()
+
+const pedido = computed(() => pedidoDeConsulta(ruta.query))
+const { resultado, cargando, error, sePuedeReintentar, buscar } = useViajesBuscados(pedido)
+
+const formatoFecha = new Intl.DateTimeFormat('es-PE', {
+  timeZone: 'UTC',
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+})
+
+function fechaLegible(fecha: string): string {
+  const dia = new Date(`${fecha}T00:00:00Z`)
+  return Number.isNaN(dia.getTime()) ? '' : formatoFecha.format(dia)
+}
+
+const tramos = computed(() => {
+  if (!resultado.value) return []
+  const { origen, destino, fecha, regreso } = pedido.value
+  const ida = { clave: 'ida', titulo: 'Ida', origen, destino, fecha, viajes: resultado.value.ida }
+  if (!resultado.value.vuelta || regreso === undefined) return [ida]
+  return [ida, { clave: 'vuelta', titulo: 'Vuelta', origen: destino, destino: origen, fecha: regreso, viajes: resultado.value.vuelta }]
+})
+
+function nuevaBusqueda(nuevo: PedidoBusqueda) {
+  return ruteador.push({ name: 'viajes', query: consultaDePedido(nuevo) })
+}
+</script>
+
+<template>
+  <EncabezadoSitio />
+  <main class="mx-auto w-[min(1280px,calc(100%-2rem))] pt-8 pb-20 sm:pt-12">
+    <h1 class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[clamp(1.875rem,4vw,3rem)] font-medium tracking-tighter">
+      {{ pedido.origen }}
+      <svg
+        viewBox="0 0 24 24"
+        class="size-7 text-amanecer"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        aria-label="a"
+        role="img"
+      ><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+      {{ pedido.destino }}
+    </h1>
+    <p class="mt-2 text-sm text-noche/65 first-letter:uppercase">
+      {{ fechaLegible(pedido.fecha) }}<template v-if="pedido.regreso">
+        · regreso el {{ fechaLegible(pedido.regreso) }}
+      </template>
+    </p>
+
+    <div class="mt-8">
+      <BuscadorViajes
+        :key="ruta.fullPath"
+        compacto
+        :ciudades="ciudades"
+        :hoy="hoy"
+        :inicial="pedido"
+        @buscar="nuevaBusqueda"
+      />
+    </div>
+
+    <p
+      class="sr-only"
+      role="status"
+    >
+      {{ cargando ? 'Buscando viajes…' : '' }}
+    </p>
+
+    <div class="mt-10">
+      <ResultadosViajesCargando v-if="cargando" />
+      <div
+        v-else-if="error"
+        class="grid justify-items-start gap-4"
+      >
+        <MensajeError :mensaje="error" />
+        <button
+          v-if="sePuedeReintentar"
+          type="button"
+          data-test="reintentar"
+          class="min-h-11 rounded-lg border border-noche/15 px-5 font-medium transition hover:border-noche/40"
+          @click="buscar"
+        >
+          Volver a intentar
+        </button>
+      </div>
+      <div
+        v-else
+        class="grid gap-14"
+      >
+        <section
+          v-for="tramo in tramos"
+          :key="tramo.clave"
+          :aria-labelledby="`tramo-${tramo.clave}`"
+        >
+          <h2
+            v-if="tramos.length > 1"
+            :id="`tramo-${tramo.clave}`"
+            class="mb-5 flex items-baseline gap-3 text-2xl font-medium tracking-tight"
+          >
+            {{ tramo.titulo }}
+            <span class="text-sm font-normal text-noche/60">{{ tramo.origen }} a {{ tramo.destino }}, {{ fechaLegible(tramo.fecha) }}</span>
+          </h2>
+          <ResultadosViajes
+            v-if="tramo.viajes.length > 0"
+            :viajes="tramo.viajes"
+          />
+          <div
+            v-else
+            class="rounded-2xl border border-dashed border-noche/20 px-6 py-14 text-center"
+          >
+            <p class="text-lg font-medium">
+              No hay viajes de {{ tramo.origen }} a {{ tramo.destino }} para esta fecha.
+            </p>
+            <p class="mt-2 text-sm text-noche/65">
+              Prueba con otro día: las salidas de hoy dejan de venderse 30 minutos antes de partir.
+            </p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+</template>

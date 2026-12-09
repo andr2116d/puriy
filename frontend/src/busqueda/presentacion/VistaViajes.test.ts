@@ -1,0 +1,135 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory } from 'vue-router'
+
+import App from '../../App.vue'
+import type { Acceso } from '../../acceso/aplicacion/acceso'
+import { llaveAcceso } from '../../acceso/presentacion/llaveAcceso'
+import { crearRuteador } from '../../router'
+import type { Busqueda } from '../aplicacion/busqueda'
+import { BusquedaInvalidaError, BusquedaRechazadaError } from '../dominio/errores'
+import type { Viaje } from '../dominio/viaje'
+import { llaveBusqueda } from './llaveBusqueda'
+
+function viaje(salidaId: number, origen: string, destino: string): Viaje {
+  const hora = new Date('2026-12-11T20:00:00-05:00')
+  return {
+    salidaId,
+    sube: { orden: 2, ciudad: origen, terminal: `Terminal ${origen}`, hora },
+    baja: { orden: 3, ciudad: destino, terminal: `Terminal ${destino}`, hora: new Date(hora.getTime() + 4 * 3_600_000) },
+    duracionMinutos: 240,
+    precioDesdeCentimos: 3400,
+    servicios: [{ tipoAsiento: 'Cama 140°', precioCentimos: 3400 }],
+    asientosLibres: 12,
+  }
+}
+
+function busquedaCon(cambios: Partial<Busqueda> = {}): Busqueda {
+  return {
+    buscar: vi.fn<Busqueda['buscar']>(async () => ({ ida: [viaje(1, 'Trujillo', 'Chiclayo')] })),
+    ciudades: vi.fn<Busqueda['ciudades']>(async () => ['Chiclayo', 'Lima', 'Trujillo']),
+    hoy: () => '2026-12-09',
+    ...cambios,
+  }
+}
+
+const acceso = { sesionVigente: vi.fn<Acceso['sesionVigente']>(async () => null) } as unknown as Acceso
+
+async function montar(ruta: string, busqueda: Busqueda) {
+  const ruteador = crearRuteador({ acceso, historial: createMemoryHistory() })
+  await ruteador.push(ruta)
+  const app = mount(App, {
+    global: { plugins: [ruteador], provide: { [llaveAcceso as symbol]: acceso, [llaveBusqueda as symbol]: busqueda } },
+    attachTo: document.body,
+  })
+  await flushPromises()
+  return { app, ruteador }
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+})
+
+describe('VistaViajes', () => {
+  it('busca con lo que dice la dirección y muestra los viajes', async () => {
+    const busqueda = busquedaCon()
+
+    const { app } = await montar('/viajes?origen=Trujillo&destino=Chiclayo&fecha=2026-12-11', busqueda)
+
+    expect(busqueda.buscar).toHaveBeenCalledWith({ origen: 'Trujillo', destino: 'Chiclayo', fecha: '2026-12-11' })
+    expect(app.get('h1').text()).toContain('Trujillo')
+    expect(app.findAll('[data-salida]')).toHaveLength(1)
+  })
+
+  it('con regreso muestra la ida y la vuelta', async () => {
+    const busqueda = busquedaCon({
+      buscar: vi.fn<Busqueda['buscar']>(async () => ({
+        ida: [viaje(1, 'Lima', 'Trujillo')],
+        vuelta: [viaje(2, 'Trujillo', 'Lima'), viaje(3, 'Trujillo', 'Lima')],
+      })),
+    })
+
+    const { app } = await montar('/viajes?origen=Lima&destino=Trujillo&fecha=2026-12-11&regreso=2026-12-14', busqueda)
+
+    expect(busqueda.buscar).toHaveBeenCalledWith({ origen: 'Lima', destino: 'Trujillo', fecha: '2026-12-11', regreso: '2026-12-14' })
+    expect(app.text()).toContain('Vuelta')
+    expect(app.findAll('[data-salida]')).toHaveLength(3)
+  })
+
+  it('avisa cuando no hay viajes para esa fecha', async () => {
+    const busqueda = busquedaCon({ buscar: vi.fn<Busqueda['buscar']>(async () => ({ ida: [] })) })
+
+    const { app } = await montar('/viajes?origen=Trujillo&destino=Chiclayo&fecha=2026-12-11', busqueda)
+
+    expect(app.text()).toContain('No hay viajes de Trujillo a Chiclayo para esta fecha.')
+  })
+
+  it('muestra el mensaje con que la API rechazó la búsqueda', async () => {
+    const busqueda = busquedaCon({
+      buscar: vi.fn<Busqueda['buscar']>(async () => {
+        throw new BusquedaRechazadaError('Elige una fecha desde hoy.')
+      }),
+    })
+
+    const { app } = await montar('/viajes?origen=Trujillo&destino=Chiclayo&fecha=2026-12-01', busqueda)
+
+    expect(app.get('[role="alert"]').text()).toBe('Elige una fecha desde hoy.')
+  })
+
+  it('explica por qué no busca cuando la dirección trae la misma ciudad', async () => {
+    const busqueda = busquedaCon({
+      buscar: vi.fn<Busqueda['buscar']>(async () => {
+        throw new BusquedaInvalidaError('misma-ciudad')
+      }),
+    })
+
+    const { app } = await montar('/viajes?origen=Lima&destino=Lima&fecha=2026-12-11', busqueda)
+
+    expect(app.find('[data-test="reintentar"]').exists()).toBe(false)
+    expect(app.get('[role="alert"]').text()).toBe('El origen y el destino deben ser distintos.')
+  })
+
+  it('si la API falla, deja volver a intentar', async () => {
+    const buscar = vi
+      .fn<Busqueda['buscar']>()
+      .mockRejectedValueOnce(new Error('HTTP 503'))
+      .mockResolvedValueOnce({ ida: [viaje(1, 'Trujillo', 'Chiclayo')] })
+    const { app } = await montar('/viajes?origen=Trujillo&destino=Chiclayo&fecha=2026-12-11', busquedaCon({ buscar }))
+
+    await app.get('[data-test="reintentar"]').trigger('click')
+    await flushPromises()
+
+    expect(app.findAll('[data-salida]')).toHaveLength(1)
+  })
+
+  it('una búsqueda nueva cambia la dirección', async () => {
+    const { app, ruteador } = await montar('/viajes?origen=Trujillo&destino=Chiclayo&fecha=2026-12-11', busquedaCon())
+
+    await app.get('[data-test="intercambiar"]').trigger('click')
+    await app.get('form').trigger('submit')
+
+    await vi.waitFor(() => expect(ruteador.currentRoute.value.query.origen).toBe('Chiclayo'))
+    expect(ruteador.currentRoute.value.query).toEqual({ origen: 'Chiclayo', destino: 'Trujillo', fecha: '2026-12-11' })
+  })
+})
