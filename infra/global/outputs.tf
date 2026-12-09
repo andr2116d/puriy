@@ -22,3 +22,8 @@ output "zona_name_servers" {
   description = "Servidores de nombres de la zona. Se copian en GoDaddy como registros NS de puriy para delegarle el subdominio."
   value       = aws_route53_zone.this.name_servers
 }
+
+output "repositorio_api_url" {
+  description = "Repositorio de la imagen de la API, compartido por los tres entornos. El pipeline sube aquí cada imagen nueva."
+  value       = aws_ecr_repository.api.repository_url
+}

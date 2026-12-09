@@ -19,6 +19,10 @@ locals {
     "ec2:CreateVpc",
     "ec2:CreateVpcEndpoint",
   ]
+
+  # Abrir una regla crea la regla con su etiqueta, pero toca el grupo donde se abre, que ya debe ser
+  # del entorno; por eso van aparte de las demás creaciones.
+  reglas_ec2 = ["ec2:AuthorizeSecurityGroupEgress", "ec2:AuthorizeSecurityGroupIngress"]
 }
 
 data "aws_iam_policy_document" "lectura_red" {
@@ -118,11 +122,22 @@ data "aws_iam_policy_document" "escritura_red" {
   }
 
   statement {
+    sid       = "Ec2CrearReglasConSuEtiqueta"
+    actions   = local.reglas_ec2
+    resources = ["${local.arn_ec2}:security-group-rule/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Entorno"
+      values   = [each.key]
+    }
+  }
+
+  statement {
     sid = "Ec2CambiarLoDelEntorno"
-    actions = concat(local.creaciones_ec2, [
+    actions = concat(local.creaciones_ec2, local.reglas_ec2, [
       "ec2:AssociateRouteTable",
       "ec2:AttachInternetGateway",
-      "ec2:AuthorizeSecurityGroupIngress",
       "ec2:CreateNetworkAclEntry",
       "ec2:CreateRoute",
       "ec2:CreateTags",
@@ -170,7 +185,7 @@ data "aws_iam_policy_document" "escritura_red" {
     condition {
       test     = "StringEquals"
       variable = "ec2:CreateAction"
-      values   = [for accion in local.creaciones_ec2 : trimprefix(accion, "ec2:")]
+      values   = [for accion in concat(local.creaciones_ec2, local.reglas_ec2) : trimprefix(accion, "ec2:")]
     }
 
     condition {

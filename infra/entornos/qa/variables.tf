@@ -15,3 +15,14 @@ variable "region" {
   default     = "sa-east-1"
   nullable    = false
 }
+
+variable "imagen_api_etiqueta" {
+  type        = string
+  description = "Etiqueta de la imagen de la API en ECR. El pipeline la saca del contenido de la carpeta backend, así el mismo código siempre tiene la misma etiqueta en los tres entornos."
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^([0-9a-f]{40}|[0-9a-f]{64})$", var.imagen_api_etiqueta))
+    error_message = "La etiqueta debe ser el hash de git de la carpeta backend, con 40 o 64 caracteres hexadecimales."
+  }
+}
