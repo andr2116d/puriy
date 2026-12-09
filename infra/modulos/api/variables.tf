@@ -146,3 +146,9 @@ variable "spot_habilitado" {
   description = "Si las tareas corren en Fargate Spot, que cuesta cerca de 70 % menos aunque AWS puede cortarlas con dos minutos de aviso. Sirve para dev y qa; prod corre en Fargate normal."
   nullable    = false
 }
+
+variable "salida_internet_habilitada" {
+  type        = bool
+  description = "Si las tareas pueden salir por HTTPS a internet a través del NAT de la red, para bajar las llaves de Cognito y llamar a la pasarela de pago. El filtro de DNS de la red sigue limitando a qué dominios llegan."
+  nullable    = false
+}

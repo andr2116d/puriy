@@ -82,16 +82,17 @@ resource "aws_vpc_security_group_ingress_rule" "tareas" {
   }
 }
 
-resource "aws_vpc_security_group_egress_rule" "servicios_privados" {
+#trivy:ignore:AWS-0104 la salida es solo HTTPS y el filtro de DNS de la red solo resuelve AWS y la pasarela de pago
+resource "aws_vpc_security_group_egress_rule" "https" {
   security_group_id = aws_security_group.tareas.id
-  description       = "HTTPS a los endpoints privados de AWS dentro de la VPC."
+  description       = var.salida_internet_habilitada ? "HTTPS a internet por el NAT." : "HTTPS a los endpoints privados de AWS dentro de la VPC."
   ip_protocol       = "tcp"
   from_port         = 443
   to_port           = 443
-  cidr_ipv4         = var.vpc_cidr_block
+  cidr_ipv4         = var.salida_internet_habilitada ? "0.0.0.0/0" : var.vpc_cidr_block
 
   tags = {
-    Name = "${local.nombre}-api-servicios-privados"
+    Name = "${local.nombre}-api-https"
   }
 }
 
@@ -101,6 +102,8 @@ data "aws_ec2_managed_prefix_list" "s3" {
 }
 
 resource "aws_vpc_security_group_egress_rule" "s3" {
+  count = var.salida_internet_habilitada ? 0 : 1
+
   security_group_id = aws_security_group.tareas.id
   description       = "HTTPS a S3 para bajar las capas de la imagen."
   ip_protocol       = "tcp"

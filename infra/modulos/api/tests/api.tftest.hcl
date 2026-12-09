@@ -105,6 +105,7 @@ variables {
   tareas                        = 1
   retencion_logs_dias           = 30
   spot_habilitado               = true
+  salida_internet_habilitada    = false
   variables_entorno = {
     COGNITO_EMISOR_PASAJEROS = "https://cognito-idp.sa-east-1.amazonaws.com/sa-east-1_Prueba123"
   }
@@ -366,10 +367,28 @@ run "las_tareas_solo_aceptan_al_balanceador_y_solo_salen_por_https" {
 
   assert {
     condition = (
-      aws_vpc_security_group_egress_rule.servicios_privados.cidr_ipv4 == "10.10.0.0/16" && aws_vpc_security_group_egress_rule.servicios_privados.from_port == 443
-      && aws_vpc_security_group_egress_rule.s3.prefix_list_id == "pl-6aa54003" && aws_vpc_security_group_egress_rule.s3.from_port == 443
+      aws_vpc_security_group_egress_rule.https.cidr_ipv4 == "10.10.0.0/16" && aws_vpc_security_group_egress_rule.https.from_port == 443
+      && aws_vpc_security_group_egress_rule.s3[0].prefix_list_id == "pl-6aa54003" && aws_vpc_security_group_egress_rule.s3[0].from_port == 443
     )
-    error_message = "Las tareas solo deben salir por HTTPS a los endpoints de la VPC y a S3, de donde ECR baja las capas de la imagen."
+    error_message = "Sin salida a internet, las tareas solo deben salir por HTTPS a los endpoints de la VPC y a S3, de donde ECR baja las capas de la imagen."
+  }
+}
+
+run "con_salida_a_internet_las_tareas_solo_salen_por_https" {
+  command = apply
+
+  variables {
+    salida_internet_habilitada = true
+  }
+
+  assert {
+    condition     = aws_vpc_security_group_egress_rule.https.cidr_ipv4 == "0.0.0.0/0" && aws_vpc_security_group_egress_rule.https.from_port == 443 && aws_vpc_security_group_egress_rule.https.to_port == 443
+    error_message = "Con salida a internet, las tareas deben poder llegar por HTTPS a Cognito y a la pasarela de pago, y a nada más que HTTPS."
+  }
+
+  assert {
+    condition     = length(aws_vpc_security_group_egress_rule.s3) == 0
+    error_message = "Con salida por HTTPS a todo, la regla aparte para S3 sobra."
   }
 }
 
