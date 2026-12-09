@@ -64,6 +64,29 @@ module "redimensionar_foto" {
 
 `permisos_json` lleva solo las acciones y los ARN que usa su código, e `invocadores` los servicios que la llaman, cada uno desde su recurso. Si la Lambda llega a la base, se le pasa `red` con las subredes privadas y su grupo de seguridad.
 
+## Publicar y consumir eventos
+
+Los eventos viajan por temas SNS FIFO, uno por cada clase de evento (`ventas`, `salidas`, `cuentas`), con una cola SQS FIFO por consumidor. Se agregan con el módulo `mensajeria`:
+
+```hcl
+module "ventas" {
+  source = "../../modulos/mensajeria"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  tema     = "ventas"
+  colas = {
+    generar-boleto     = { tipos_evento = ["VentaConfirmada", "VentaPostergada"] }
+    emitir-comprobante = {}
+  }
+}
+```
+
+- Cada evento lleva el atributo `tipo`, y cada cola recibe solo los tipos que pide; sin `tipos_evento`, recibe todos.
+- El ID del evento va como deduplicación y la compra como grupo de mensajes, así un evento repetido se descarta y los de una misma compra llegan en orden.
+- Lo que falla cinco veces queda 14 días en la cola de errores de su consumidor.
+- Quien publica necesita `sns:Publish` sobre el tema y `kms:GenerateDataKey` y `kms:Decrypt` sobre su llave (`llave_arn`). La Lambda que consume lee su cola con su propio rol.
+
 ## Iniciar sesión en local
 
 Cognito de LocalStack arranca sin cuentas, así que para entrar en `http://localhost:5173/iniciar-sesion` primero se crea una. Con la contraseña marcada como permanente, Cognito no pide cambiarla al entrar:
