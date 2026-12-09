@@ -27,33 +27,40 @@ type baseEnMemoria struct {
 	eventos  []aplicacion.SalidaModificada
 	fotos    map[string]int64
 	falla    error
+	// terminales y paradas describen dónde para cada ruta: paradas[ruta] tiene el ID de la terminal
+	// de cada parada, en orden.
+	terminales map[int64]dominio.Terminal
+	paradas    map[int64][]int64
+	reemplazos map[[2]int64]int64
 }
 
 func nuevaBase() *baseEnMemoria {
 	return &baseEnMemoria{
 		salidas: map[int64]aplicacion.Salida{}, buses: map[int64][]int{}, vendidos: map[int64][]int{},
 		rutas: map[int64]dominio.Ruta{}, tarifas: map[int64][]dominio.Tarifa{}, fotos: map[string]int64{},
+		terminales: map[int64]dominio.Terminal{}, paradas: map[int64][]int64{}, reemplazos: map[[2]int64]int64{},
 	}
 }
 
 func (b *baseEnMemoria) EnTransaccion(ctx context.Context, hacer func(aplicacion.Transaccion) error) error {
 	tx := &transaccionEnMemoria{
 		salidas: maps.Clone(b.salidas), tarifas: maps.Clone(b.tarifas), base: b,
-		cambios: slices.Clone(b.cambios), eventos: slices.Clone(b.eventos),
+		cambios: slices.Clone(b.cambios), eventos: slices.Clone(b.eventos), reemplazos: maps.Clone(b.reemplazos),
 	}
 	if err := hacer(tx); err != nil {
 		return err
 	}
-	b.salidas, b.tarifas, b.cambios, b.eventos = tx.salidas, tx.tarifas, tx.cambios, tx.eventos
+	b.salidas, b.tarifas, b.cambios, b.eventos, b.reemplazos = tx.salidas, tx.tarifas, tx.cambios, tx.eventos, tx.reemplazos
 	return nil
 }
 
 type transaccionEnMemoria struct {
-	base    *baseEnMemoria
-	salidas map[int64]aplicacion.Salida
-	tarifas map[int64][]dominio.Tarifa
-	cambios []aplicacion.Cambio
-	eventos []aplicacion.SalidaModificada
+	base       *baseEnMemoria
+	salidas    map[int64]aplicacion.Salida
+	tarifas    map[int64][]dominio.Tarifa
+	cambios    []aplicacion.Cambio
+	eventos    []aplicacion.SalidaModificada
+	reemplazos map[[2]int64]int64
 }
 
 func (t *transaccionEnMemoria) BloquearSalida(_ context.Context, id int64) (aplicacion.Salida, error) {
@@ -124,6 +131,30 @@ func (t *transaccionEnMemoria) Cancelar(_ context.Context, salidaID int64) error
 	salida := t.salidas[salidaID]
 	salida.Cancelada = true
 	t.salidas[salidaID] = salida
+	return nil
+}
+
+func (t *transaccionEnMemoria) TerminalDeParada(_ context.Context, salidaID int64, orden int) (dominio.Terminal, error) {
+	paradas := t.base.paradas[t.salidas[salidaID].RutaID]
+	if orden < 1 || orden > len(paradas) {
+		return dominio.Terminal{}, dominio.ErrNoExiste
+	}
+	if id, ok := t.reemplazos[[2]int64{salidaID, int64(orden)}]; ok {
+		return t.base.terminales[id], nil
+	}
+	return t.base.terminales[paradas[orden-1]], nil
+}
+
+func (t *transaccionEnMemoria) Terminal(_ context.Context, id int64) (dominio.Terminal, error) {
+	terminal, ok := t.base.terminales[id]
+	if !ok {
+		return dominio.Terminal{}, dominio.ErrNoExiste
+	}
+	return terminal, nil
+}
+
+func (t *transaccionEnMemoria) CambiarTerminal(_ context.Context, salidaID int64, orden int, terminalID int64) error {
+	t.reemplazos[[2]int64{salidaID, int64(orden)}] = terminalID
 	return nil
 }
 
@@ -449,4 +480,107 @@ func TestCancelar(t *testing.T) {
 			t.Errorf("Cancelar(99) = %v, quiere %v", err, dominio.ErrNoExiste)
 		}
 	})
+}
+
+func TestCambiarTerminal(t *testing.T) {
+	sale := time.Date(2027, 1, 10, 20, 0, 0, 0, time.UTC)
+	preparar := func(vendidos ...int) *baseEnMemoria {
+		base := nuevaBase()
+		base.terminales[1] = dominio.Terminal{ID: 1, Nombre: "Terminal Lima", Ciudad: "Lima"}
+		base.terminales[2] = dominio.Terminal{ID: 2, Nombre: "Terminal Trujillo", Ciudad: "Trujillo"}
+		base.terminales[3] = dominio.Terminal{ID: 3, Nombre: "Terminal Lima Norte", Ciudad: "Lima"}
+		base.paradas[7] = []int64{1, 2}
+		base.salidas[1] = aplicacion.Salida{ID: 1, RutaID: 7, BusID: 10, SaleEn: sale, LlegaEn: sale.Add(9 * time.Hour)}
+		base.vendidos[1] = vendidos
+		return base
+	}
+
+	t.Run("embarca en otra terminal de la misma ciudad y avisa a quienes compraron", func(t *testing.T) {
+		base := preparar(12)
+
+		if err := aplicacion.NuevaProgramacion(base, time.Now).CambiarTerminal(t.Context(), "admin-1", 1, 1, 3); err != nil {
+			t.Fatalf("CambiarTerminal(a Lima Norte) = %v, quiere nil", err)
+		}
+
+		if base.reemplazos[[2]int64{1, 1}] != 3 {
+			t.Errorf("terminal de la parada 1 = %d, quiere 3", base.reemplazos[[2]int64{1, 1}])
+		}
+		quiereCambios := []aplicacion.Cambio{{
+			Entidad: "salida", EntidadID: 1, Accion: "cambiar_terminal", HechoPor: "admin-1",
+			Detalle: map[string]any{"parada": 1, "terminalAnterior": int64(1), "terminalNueva": int64(3)},
+		}}
+		if diff := cmp.Diff(quiereCambios, base.cambios); diff != "" {
+			t.Errorf("cambios (-quiere +obtenido):\n%s", diff)
+		}
+		quiereEventos := []aplicacion.SalidaModificada{{
+			SalidaID: 1, Motivo: aplicacion.MotivoCambioDeTerminal, SaleEnAntes: sale, SaleEn: sale, Parada: 1, Terminal: "Terminal Lima Norte",
+		}}
+		if diff := cmp.Diff(quiereEventos, base.eventos); diff != "" {
+			t.Errorf("eventos (-quiere +obtenido):\n%s", diff)
+		}
+	})
+
+	t.Run("no cambia a una terminal de otra ciudad", func(t *testing.T) {
+		base := preparar(12)
+
+		err := aplicacion.NuevaProgramacion(base, time.Now).CambiarTerminal(t.Context(), "admin-1", 1, 1, 2)
+
+		if !errors.Is(err, dominio.ErrOtraCiudad) {
+			t.Errorf("CambiarTerminal(a Trujillo) = %v, quiere %v", err, dominio.ErrOtraCiudad)
+		}
+		if len(base.reemplazos) != 0 || len(base.cambios) != 0 || len(base.eventos) != 0 {
+			t.Errorf("tras el rechazo quedan %v, %v y %v, quiere nada", base.reemplazos, base.cambios, base.eventos)
+		}
+	})
+
+	t.Run("volver a pedir la misma terminal no avisa de nuevo", func(t *testing.T) {
+		base := preparar(12)
+		programacion := aplicacion.NuevaProgramacion(base, time.Now)
+
+		for range 2 {
+			if err := programacion.CambiarTerminal(t.Context(), "admin-1", 1, 1, 3); err != nil {
+				t.Fatalf("CambiarTerminal() = %v, quiere nil", err)
+			}
+		}
+		if len(base.cambios) != 1 || len(base.eventos) != 1 {
+			t.Errorf("tras pedirlo dos veces hay %d cambios y %d eventos, quiere uno de cada uno", len(base.cambios), len(base.eventos))
+		}
+	})
+
+	t.Run("sin ventas no hay a quién avisar", func(t *testing.T) {
+		base := preparar()
+
+		if err := aplicacion.NuevaProgramacion(base, time.Now).CambiarTerminal(t.Context(), "admin-1", 1, 1, 3); err != nil {
+			t.Fatalf("CambiarTerminal() = %v, quiere nil", err)
+		}
+		if len(base.eventos) != 0 || len(base.cambios) != 1 {
+			t.Errorf("eventos = %v y cambios = %v, quiere ningún evento y un cambio", base.eventos, base.cambios)
+		}
+	})
+
+	pruebas := []struct {
+		nombre                    string
+		salida, orden, terminalID int64
+		cancelada                 bool
+		quiere                    error
+	}{
+		{nombre: "una parada que la ruta no tiene", salida: 1, orden: 3, terminalID: 3, quiere: dominio.ErrNoExiste},
+		{nombre: "una terminal que no existe", salida: 1, orden: 1, terminalID: 99, quiere: dominio.ErrNoExiste},
+		{nombre: "una salida que no existe", salida: 99, orden: 1, terminalID: 3, quiere: dominio.ErrNoExiste},
+		{nombre: "una salida cancelada", salida: 1, orden: 1, terminalID: 3, cancelada: true, quiere: dominio.ErrSalidaCancelada},
+	}
+	for _, p := range pruebas {
+		t.Run(p.nombre, func(t *testing.T) {
+			base := preparar(12)
+			salida := base.salidas[1]
+			salida.Cancelada = p.cancelada
+			base.salidas[1] = salida
+
+			err := aplicacion.NuevaProgramacion(base, time.Now).CambiarTerminal(t.Context(), "admin-1", p.salida, int(p.orden), p.terminalID)
+
+			if !errors.Is(err, p.quiere) {
+				t.Errorf("CambiarTerminal() = %v, quiere %v", err, p.quiere)
+			}
+		})
+	}
 }

@@ -31,6 +31,11 @@ type Transaccion interface {
 	// Reprogramar falla con dominio.ErrBusOcupado si el nuevo horario se cruza con otra salida del bus.
 	Reprogramar(ctx context.Context, salidaID int64, saleEn, llegaEn time.Time) error
 	Cancelar(ctx context.Context, salidaID int64) error
+	// TerminalDeParada devuelve la terminal donde la salida para en esa parada: la que se le puso a
+	// la salida o, si no tiene, la de su ruta.
+	TerminalDeParada(ctx context.Context, salidaID int64, orden int) (dominio.Terminal, error)
+	Terminal(ctx context.Context, id int64) (dominio.Terminal, error)
+	CambiarTerminal(ctx context.Context, salidaID int64, orden int, terminalID int64) error
 	GuardarFoto(ctx context.Context, busID int64, clave string) error
 	RegistrarCambio(ctx context.Context, cambio Cambio) error
 	// GuardarSalidaModificada deja el evento para publicarlo después, dentro de la misma
@@ -65,17 +70,20 @@ type Programa struct {
 }
 
 const (
-	MotivoReprogramada = "reprogramada"
-	MotivoCancelada    = "cancelada"
+	MotivoReprogramada     = "reprogramada"
+	MotivoCancelada        = "cancelada"
+	MotivoCambioDeTerminal = "cambio_de_terminal"
 )
 
-// SalidaModificada avisa que una salida con pasajeros cambió de hora o se canceló. SaleEn queda en
-// cero cuando se canceló.
+// SalidaModificada avisa que una salida con pasajeros cambió de hora, de terminal o se canceló.
+// SaleEn queda en cero cuando se canceló; Parada y Terminal solo van cuando cambió la terminal.
 type SalidaModificada struct {
 	SalidaID    int64
 	Motivo      string
 	SaleEnAntes time.Time
 	SaleEn      time.Time
+	Parada      int
+	Terminal    string
 }
 
 // Cambio es una fila del registro de quién cambió qué. La fecha la pone la base al guardarlo.
@@ -223,6 +231,47 @@ func (p *Programacion) Cancelar(ctx context.Context, quien string, salidaID int6
 		}
 		cambio := Cambio{Entidad: "salida", EntidadID: salidaID, Accion: "cancelar", HechoPor: quien, Detalle: map[string]any{}}
 		evento := SalidaModificada{SalidaID: salidaID, Motivo: MotivoCancelada, SaleEnAntes: salida.SaleEn}
+		return registrarYAvisar(ctx, tx, cambio, evento)
+	})
+}
+
+// CambiarTerminal hace que la salida pare en otra terminal de la misma ciudad en esa parada. Falla
+// con dominio.ErrOtraCiudad si la terminal está en otra ciudad. Pedir la terminal que ya tiene no
+// hace nada, así el aviso no se repite.
+func (p *Programacion) CambiarTerminal(ctx context.Context, quien string, salidaID int64, orden int, terminalID int64) error {
+	return p.base.EnTransaccion(ctx, func(tx Transaccion) error {
+		salida, err := tx.BloquearSalida(ctx, salidaID)
+		if err != nil {
+			return fmt.Errorf("buscar la salida %d: %w", salidaID, err)
+		}
+		if salida.Cancelada {
+			return fmt.Errorf("cambiar la terminal de la salida %d: %w", salidaID, dominio.ErrSalidaCancelada)
+		}
+		actual, err := tx.TerminalDeParada(ctx, salidaID, orden)
+		if err != nil {
+			return fmt.Errorf("buscar la parada %d de la salida %d: %w", orden, salidaID, err)
+		}
+		nueva, err := tx.Terminal(ctx, terminalID)
+		if err != nil {
+			return fmt.Errorf("buscar la terminal %d: %w", terminalID, err)
+		}
+		if actual.ID == nueva.ID {
+			return nil
+		}
+		if err := dominio.RevisarCambioDeTerminal(actual, nueva); err != nil {
+			return fmt.Errorf("cambiar la parada %d de la salida %d: %w", orden, salidaID, err)
+		}
+		if err := tx.CambiarTerminal(ctx, salidaID, orden, terminalID); err != nil {
+			return fmt.Errorf("cambiar la parada %d de la salida %d: %w", orden, salidaID, err)
+		}
+		cambio := Cambio{
+			Entidad: "salida", EntidadID: salidaID, Accion: "cambiar_terminal", HechoPor: quien,
+			Detalle: map[string]any{"parada": orden, "terminalAnterior": actual.ID, "terminalNueva": nueva.ID},
+		}
+		evento := SalidaModificada{
+			SalidaID: salidaID, Motivo: MotivoCambioDeTerminal, SaleEnAntes: salida.SaleEn, SaleEn: salida.SaleEn,
+			Parada: orden, Terminal: nueva.Nombre,
+		}
 		return registrarYAvisar(ctx, tx, cambio, evento)
 	})
 }
