@@ -76,7 +76,7 @@ Para planear un entorno en local hacen falta la cuenta y la etiqueta de la image
 
 ```sh
 export TF_VAR_cuenta_id=<cuenta de AWS>
-export TF_VAR_imagen_api_etiqueta=$(git rev-parse HEAD:backend)
+export TF_VAR_etiqueta_backend=$(git rev-parse HEAD:backend)
 terraform -chdir=infra/entornos/dev init
 terraform -chdir=infra/entornos/dev plan -lock=false
 ```
