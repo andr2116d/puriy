@@ -25,6 +25,7 @@ locals {
       documentos = [
         data.aws_iam_policy_document.lectura_almacenamiento.json,
         data.aws_iam_policy_document.lectura_cache.json,
+        data.aws_iam_policy_document.lectura_tiempo_real.json,
       ]
     }
   }

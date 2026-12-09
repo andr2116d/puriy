@@ -884,6 +884,7 @@ run "el_pipeline_lee_las_etiquetas_de_todo_lo_que_lee" {
   variables {
     etiquetas_por_servicio = {
       "acm"                  = "acm:ListTagsForCertificate"
+      "appsync"              = "appsync:ListTagsForResource"
       "cognito-idp"          = "cognito-idp:ListTagsForResource"
       "ecr"                  = "ecr:ListTagsForResource"
       "ecs"                  = "ecs:ListTagsForResource"
@@ -907,11 +908,11 @@ run "el_pipeline_lee_las_etiquetas_de_todo_lo_que_lee" {
     condition = alltrue([
       for servicio, accion in var.etiquetas_por_servicio :
       contains(flatten([
-        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria, data.aws_iam_policy_document.lectura_almacenamiento, data.aws_iam_policy_document.lectura_cache] :
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria, data.aws_iam_policy_document.lectura_almacenamiento, data.aws_iam_policy_document.lectura_cache, data.aws_iam_policy_document.lectura_tiempo_real] :
         [for declaracion in politica.statement : declaracion.actions]
       ]), accion)
       if anytrue(flatten([
-        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria, data.aws_iam_policy_document.lectura_almacenamiento, data.aws_iam_policy_document.lectura_cache] :
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria, data.aws_iam_policy_document.lectura_almacenamiento, data.aws_iam_policy_document.lectura_cache, data.aws_iam_policy_document.lectura_tiempo_real] :
         [for declaracion in politica.statement : [for a in declaracion.actions : startswith(a, "${servicio}:")]]
       ]))
     ])
@@ -1180,7 +1181,7 @@ run "las_lecturas_van_juntas_en_pocas_politicas_y_las_tiene_cada_rol" {
       for documentos in [
         [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion],
         [data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria],
-        [data.aws_iam_policy_document.lectura_almacenamiento, data.aws_iam_policy_document.lectura_cache],
+        [data.aws_iam_policy_document.lectura_almacenamiento, data.aws_iam_policy_document.lectura_cache, data.aws_iam_policy_document.lectura_tiempo_real],
       ] : length(distinct(flatten([for documento in documentos : [for declaracion in documento.statement : declaracion.sid]]))) == length(flatten([for documento in documentos : [for declaracion in documento.statement : declaracion.sid]]))
     ])
     error_message = "Las declaraciones que van en una misma lectura deben tener Sids distintos."
@@ -1332,5 +1333,49 @@ run "cada_despliegue_solo_toca_la_cache_de_su_entorno" {
   assert {
     condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_cache) == 3
     error_message = "Cada despliegue debe tener la escritura de la caché de su entorno."
+  }
+}
+
+run "el_plan_solo_lee_el_tiempo_real" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_tiempo_real.statement : [
+        for accion in declaracion.actions :
+        !strcontains(accion, "*") && length(regexall("^[a-z0-9-]+:(Describe|Get|List)", accion)) > 0
+      ]
+    ]))
+    error_message = "La lectura del tiempo real solo debe tener acciones Describe, Get o List, sin comodines."
+  }
+}
+
+run "cada_despliegue_solo_toca_el_tiempo_real_de_su_entorno" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : alltrue([
+        for declaracion in data.aws_iam_policy_document.escritura_tiempo_real[entorno].statement :
+        anytrue([for condicion in declaracion.condition : contains(["aws:RequestTag/Entorno", "aws:ResourceTag/Entorno"], condicion.variable) && condicion.values == tolist([entorno])])
+        if declaracion.sid != "PasarRolesAlTiempoReal"
+      ])
+    ])
+    error_message = "Las API de AppSync llevan un ID que inventa AWS, así que cada acción debe exigir la etiqueta del propio entorno."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_tiempo_real[entorno].statement :
+        declaracion.actions == toset(["iam:PassRole"]) && anytrue([for condicion in declaracion.condition : condicion.variable == "iam:PassedToService" && condicion.values == tolist(["appsync.amazonaws.com"])])
+      ])
+    ])
+    error_message = "Los roles del tiempo real solo deben pasarse a AppSync."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_tiempo_real) == 3
+    error_message = "Cada despliegue debe tener la escritura del tiempo real de su entorno."
   }
 }
