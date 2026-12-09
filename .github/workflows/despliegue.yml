@@ -34,6 +34,10 @@ jobs:
           role-to-assume: ${{ vars.AWS_ROL_PLAN_ARN }}
           aws-region: sa-east-1
 
+      # El hash de la carpeta backend no cambia si su contenido no cambia, aunque el commit sea otro.
+      - name: Calcular la etiqueta de la imagen de la API
+        run: echo "TF_VAR_imagen_api_etiqueta=$(git rev-parse HEAD:backend)" >> "$GITHUB_ENV"
+
       - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: 1.17.3
@@ -134,6 +138,12 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_ROL_DESPLIEGUE_ARN }}
           aws-region: sa-east-1
+
+      - name: Calcular la etiqueta de la imagen de la API
+        run: echo "TF_VAR_imagen_api_etiqueta=$(git rev-parse HEAD:backend)" >> "$GITHUB_ENV"
+
+      - name: Subir la imagen de la API si todavía no está
+        run: .github/scripts/subir-imagen-api.sh "$ENTORNO" puriy-project-api "$TF_VAR_imagen_api_etiqueta"
 
       - uses: hashicorp/setup-terraform@v4
         with:
