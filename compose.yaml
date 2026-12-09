@@ -112,6 +112,13 @@ services:
       BASE_DATOS_USUARIO: puriy_api
       BASE_DATOS_CONTRASENA: puriy_api
       BASE_DATOS_TLS: "false"
+      BUCKET_MEDIOS: puriy-project-local-medios
+      # LocalStack acepta cualquier credencial; un enlace firmado con estas solo sirve contra él. El
+      # nombre del servidor empieza con s3 para que reconozca el bucket en la dirección.
+      AWS_REGION: sa-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_ENDPOINT_URL_S3: http://s3.localhost.localstack.cloud:4566
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
