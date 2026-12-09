@@ -139,8 +139,9 @@ data "aws_iam_policy_document" "confianza_tareas" {
   }
 }
 
-# Pedir el permiso para entrar a ECR no se puede limitar a un repositorio; bajar las capas sí.
-data "aws_iam_policy_document" "permisos_ejecucion" {
+# Pedir el permiso para entrar a ECR no se puede limitar a un repositorio; bajar las capas sí. Lo
+# usan la API y el trabajador.
+data "aws_iam_policy_document" "bajar_imagen_y_escribir_logs" {
   #checkov:skip=CKV_AWS_356:ecr:GetAuthorizationToken no acepta un recurso, AWS lo exige sobre *
   statement {
     sid       = "EntrarAEcr"
@@ -159,6 +160,10 @@ data "aws_iam_policy_document" "permisos_ejecucion" {
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
     resources = ["${aws_cloudwatch_log_group.this.arn}:*"]
   }
+}
+
+data "aws_iam_policy_document" "permisos_ejecucion" {
+  source_policy_documents = [data.aws_iam_policy_document.bajar_imagen_y_escribir_logs.json]
 
   # ECS lee el secreto del administrador al arrancar la tarea y se lo da solo al contenedor de
   # migraciones; la API nunca lo ve.
