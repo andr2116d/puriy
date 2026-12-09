@@ -667,3 +667,17 @@ run "las_consultas_de_la_zona_quedan_registradas_y_cifradas" {
     error_message = "Solo Route 53 de esta cuenta debe poder escribir, y solo en el grupo de logs de esta zona."
   }
 }
+
+run "la_zona_entrega_lo_que_necesitan_godaddy_y_los_entornos" {
+  command = apply
+
+  assert {
+    condition     = output.zona_name_servers == aws_route53_zone.this.name_servers
+    error_message = "La salida debe dar los servidores de nombres de la zona, que se copian como registros NS en GoDaddy."
+  }
+
+  assert {
+    condition     = output.zona_id == aws_route53_zone.this.zone_id
+    error_message = "La salida debe dar el ID de la zona, donde los entornos crean sus registros."
+  }
+}
