@@ -34,6 +34,36 @@ func TestTerminales(t *testing.T) {
 	})
 }
 
+func TestRutas(t *testing.T) {
+	pool := basedatosprueba.NuevaBaseMigrada(t)
+	lima := insertarConID(t, pool, "INSERT INTO terminales (nombre, ciudad) VALUES ('Terminal Lima', 'Lima') RETURNING id")
+	trujillo := insertarConID(t, pool, "INSERT INTO terminales (nombre, ciudad) VALUES ('Terminal Trujillo', 'Trujillo') RETURNING id")
+	ruta := insertarConID(t, pool, "INSERT INTO rutas (nombre) VALUES ('Lima - Trujillo') RETURNING id")
+	ejecutarSinError(t, pool, "INSERT INTO paradas (ruta_id, orden, terminal_id, minutos_desde_anterior) VALUES ($1, 1, $2, 0)", ruta, lima)
+
+	t.Run("una ruta no pasa dos veces por la misma terminal", func(t *testing.T) {
+		err := ejecutar(t, pool, "INSERT INTO paradas (ruta_id, orden, terminal_id, minutos_desde_anterior) VALUES ($1, 2, $2, 60)", ruta, lima)
+		quiereCodigo(t, err, codigoRepetido)
+	})
+
+	t.Run("la primera parada no tiene minutos desde la anterior", func(t *testing.T) {
+		otra := insertarConID(t, pool, "INSERT INTO rutas (nombre) VALUES ('Trujillo - Lima') RETURNING id")
+
+		err := ejecutar(t, pool, "INSERT INTO paradas (ruta_id, orden, terminal_id, minutos_desde_anterior) VALUES ($1, 1, $2, 30)", otra, trujillo)
+		quiereCodigo(t, err, codigoRestriccion)
+	})
+
+	t.Run("las paradas siguientes llevan minutos desde la anterior", func(t *testing.T) {
+		err := ejecutar(t, pool, "INSERT INTO paradas (ruta_id, orden, terminal_id, minutos_desde_anterior) VALUES ($1, 2, $2, 0)", ruta, trujillo)
+		quiereCodigo(t, err, codigoRestriccion)
+	})
+
+	t.Run("una parada es de una terminal que existe", func(t *testing.T) {
+		err := ejecutar(t, pool, "INSERT INTO paradas (ruta_id, orden, terminal_id, minutos_desde_anterior) VALUES ($1, 2, 999, 540)", ruta)
+		quiereCodigo(t, err, codigoSinReferencia)
+	})
+}
+
 func ejecutar(t *testing.T, pool *pgxpool.Pool, sql string, argumentos ...any) error {
 	t.Helper()
 	_, err := pool.Exec(t.Context(), sql, argumentos...)
@@ -45,6 +75,15 @@ func ejecutarSinError(t *testing.T, pool *pgxpool.Pool, sql string, argumentos .
 	if err := ejecutar(t, pool, sql, argumentos...); err != nil {
 		t.Fatalf("Exec(%q) = %v, quiere nil", sql, err)
 	}
+}
+
+func insertarConID(t *testing.T, pool *pgxpool.Pool, sql string, argumentos ...any) int64 {
+	t.Helper()
+	var id int64
+	if err := pool.QueryRow(t.Context(), sql, argumentos...).Scan(&id); err != nil {
+		t.Fatalf("QueryRow(%q) = %v, quiere nil", sql, err)
+	}
+	return id
 }
 
 func quiereCodigo(t *testing.T, err error, codigo string) {
