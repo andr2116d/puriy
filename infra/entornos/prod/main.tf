@@ -67,7 +67,7 @@ module "api" {
   subred_ids                    = module.red.subred_privada_ids
   dominio                       = "api.puriy.andr2116d.online"
   zona_id                       = data.aws_route53_zone.puriy.zone_id
-  imagen                        = "${data.aws_ecr_repository.api.repository_url}:${var.imagen_api_etiqueta}"
+  imagen                        = "${data.aws_ecr_repository.api.repository_url}:${var.backend_etiqueta}"
   repositorio_imagen_arn        = data.aws_ecr_repository.api.arn
   cpu                           = 256
   memoria_mb                    = 512
