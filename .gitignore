@@ -18,3 +18,5 @@ terraform.tfvars
 *.auto.tfvars
 
 backend/bin/
+
+__pycache__/

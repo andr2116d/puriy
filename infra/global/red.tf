@@ -19,6 +19,10 @@ locals {
     "ec2:CreateVpc",
     "ec2:CreateVpcEndpoint",
   ]
+
+  # Abrir una regla crea la regla con su etiqueta, pero toca el grupo donde se abre, que ya debe ser
+  # del entorno; por eso van aparte de las demás creaciones.
+  reglas_ec2 = ["ec2:AuthorizeSecurityGroupEgress", "ec2:AuthorizeSecurityGroupIngress"]
 }
 
 data "aws_iam_policy_document" "lectura_red" {
@@ -62,7 +66,7 @@ data "aws_iam_policy_document" "lectura_red" {
 
   statement {
     sid       = "LeerGruposDeLogs"
-    actions   = ["logs:DescribeLogGroups", "logs:ListTagsForResource"]
+    actions   = ["logs:DescribeLogGroups", "logs:DescribeMetricFilters", "logs:ListTagsForResource"]
     resources = ["${local.arn_logs}:log-group:*"]
   }
 
@@ -118,11 +122,22 @@ data "aws_iam_policy_document" "escritura_red" {
   }
 
   statement {
+    sid       = "Ec2CrearReglasConSuEtiqueta"
+    actions   = local.reglas_ec2
+    resources = ["${local.arn_ec2}:security-group-rule/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Entorno"
+      values   = [each.key]
+    }
+  }
+
+  statement {
     sid = "Ec2CambiarLoDelEntorno"
-    actions = concat(local.creaciones_ec2, [
+    actions = concat(local.creaciones_ec2, local.reglas_ec2, [
       "ec2:AssociateRouteTable",
       "ec2:AttachInternetGateway",
-      "ec2:AuthorizeSecurityGroupIngress",
       "ec2:CreateNetworkAclEntry",
       "ec2:CreateRoute",
       "ec2:CreateTags",
@@ -170,7 +185,7 @@ data "aws_iam_policy_document" "escritura_red" {
     condition {
       test     = "StringEquals"
       variable = "ec2:CreateAction"
-      values   = [for accion in local.creaciones_ec2 : trimprefix(accion, "ec2:")]
+      values   = [for accion in concat(local.creaciones_ec2, local.reglas_ec2) : trimprefix(accion, "ec2:")]
     }
 
     condition {
@@ -210,12 +225,33 @@ data "aws_iam_policy_document" "escritura_red_servicios" {
   # Crear una llave no se puede limitar por recurso, porque todavía no existe; sí por su etiqueta.
   statement {
     sid       = "CrearLlavesConSuEtiqueta"
-    actions   = ["kms:CreateKey", "kms:TagResource"]
+    actions   = ["kms:CreateKey"]
     resources = ["*"]
 
     condition {
       test     = "StringEquals"
       variable = "aws:RequestTag/Entorno"
+      values   = [each.key]
+    }
+  }
+
+  # Etiquetar al crear también se pide sobre todas las llaves. KMS revisa la etiqueta que la llave
+  # ya tiene, así solo se etiquetan las de este entorno o las que no tienen ninguno: dev no puede
+  # ponerle su etiqueta a la llave de prod ni a la del estado.
+  statement {
+    sid       = "EtiquetarLlavesSinTocarLasDeOtros"
+    actions   = ["kms:TagResource"]
+    resources = ["*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Entorno"
+      values   = [each.key]
+    }
+
+    condition {
+      test     = "StringEqualsIfExists"
+      variable = "aws:ResourceTag/Entorno"
       values   = [each.key]
     }
   }
@@ -254,8 +290,10 @@ data "aws_iam_policy_document" "escritura_red_servicios" {
       "logs:AssociateKmsKey",
       "logs:CreateLogGroup",
       "logs:DeleteLogGroup",
+      "logs:DeleteMetricFilter",
       "logs:DeleteRetentionPolicy",
       "logs:DisassociateKmsKey",
+      "logs:PutMetricFilter",
       "logs:PutRetentionPolicy",
       "logs:TagResource",
       "logs:UntagResource",
@@ -316,16 +354,6 @@ data "aws_iam_policy_document" "escritura_red_servicios" {
   }
 }
 
-resource "aws_iam_policy" "lectura_red" {
-  name        = "${local.proyecto}-github-leer-red"
-  description = "Lectura de la red de todos los entornos, para el plan y para refrescar antes de desplegar."
-  policy      = data.aws_iam_policy_document.lectura_red.json
-
-  tags = {
-    Name = "${local.proyecto}-github-leer-red"
-  }
-}
-
 resource "aws_iam_policy" "escritura_red" {
   for_each = local.ramas_por_entorno
 
@@ -348,18 +376,6 @@ resource "aws_iam_policy" "escritura_red_servicios" {
   tags = {
     Name = "${local.proyecto}-github-red-servicios-${each.key}"
   }
-}
-
-resource "aws_iam_role_policy_attachment" "plan_lectura_red" {
-  role       = aws_iam_role.plan.name
-  policy_arn = aws_iam_policy.lectura_red.arn
-}
-
-resource "aws_iam_role_policy_attachment" "despliegue_lectura_red" {
-  for_each = local.ramas_por_entorno
-
-  role       = aws_iam_role.despliegue[each.key].name
-  policy_arn = aws_iam_policy.lectura_red.arn
 }
 
 resource "aws_iam_role_policy_attachment" "despliegue_escritura_red" {

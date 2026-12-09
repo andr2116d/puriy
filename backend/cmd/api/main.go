@@ -10,11 +10,15 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/andr2116d/puriy/backend/internal/acceso/aplicacion"
+	"github.com/andr2116d/puriy/backend/internal/acceso/cognito"
+	"github.com/andr2116d/puriy/backend/internal/basedatos"
 )
 
 const (
-	puertoPorDefecto = "8080"
-	tiempoDeApagado  = 10 * time.Second
+	tiempoDeApagado   = 10 * time.Second
+	esperaLlavesDeAWS = 5 * time.Second
 )
 
 func main() {
@@ -31,13 +35,21 @@ func run(ctx context.Context, variable func(string) string) error {
 	ctx, detener := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer detener()
 
-	puerto := variable("PUERTO")
-	if puerto == "" {
-		puerto = puertoPorDefecto
+	config, err := leerConfiguracion(variable)
+	if err != nil {
+		return fmt.Errorf("leer configuración: %w", err)
 	}
+	pool, err := basedatos.ConectarComoTarea(ctx, config.base)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	puerto := config.puerto
+	verificador := cognito.NuevoVerificador(config.emisores, &http.Client{Timeout: esperaLlavesDeAWS}, time.Now)
 	servidor := &http.Server{
 		Addr:              ":" + puerto,
-		Handler:           nuevoRuteador(),
+		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

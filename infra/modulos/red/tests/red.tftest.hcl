@@ -285,6 +285,25 @@ run "los_servicios_privados_solo_aceptan_https_desde_las_subredes_privadas" {
   }
 }
 
+run "los_endpoints_pueden_ir_en_una_sola_zona_para_ahorrar" {
+  command = apply
+
+  variables {
+    servicios_privados = ["logs"]
+    endpoints_por_zona = false
+  }
+
+  assert {
+    condition     = aws_vpc_endpoint.interfaz["logs"].subnet_ids == toset([aws_subnet.privada["sa-east-1a"].id])
+    error_message = "Sin endpoints por zona, cada endpoint debe estar solo en la subred privada de la primera zona, porque cada zona se cobra aparte."
+  }
+
+  assert {
+    condition     = toset([for regla in aws_vpc_security_group_ingress_rule.endpoints : regla.cidr_ipv4]) == toset([for s in aws_subnet.privada : s.cidr_block])
+    error_message = "Aunque el endpoint esté en una zona, debe aceptar conexiones desde las subredes privadas de todas."
+  }
+}
+
 run "rechaza_una_sola_zona" {
   command = plan
 

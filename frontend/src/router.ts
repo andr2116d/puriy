@@ -1,9 +1,64 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
 
-export function crearRuteador(historial: RouterHistory = createWebHistory(import.meta.env.BASE_URL)) {
-  return createRouter({
+import type { Acceso } from './acceso/aplicacion/acceso'
+import { rutaInicioSesion } from './acceso/dominio/destino'
+import { panelDe, type Rol } from './acceso/dominio/rol'
+import { useSesionStore } from './acceso/presentacion/sesionStore'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    roles?: Rol[]
+  }
+}
+
+interface OpcionesRuteador {
+  acceso: Acceso
+  historial?: RouterHistory
+}
+
+const VistaPanelPersonal = () => import('./acceso/presentacion/VistaPanelPersonal.vue')
+
+export function crearRuteador({ acceso, historial = createWebHistory(import.meta.env.BASE_URL) }: OpcionesRuteador) {
+  const ruteador = createRouter({
     history: historial,
     routes: [
+      {
+        path: rutaInicioSesion,
+        name: 'iniciar-sesion',
+        component: () => import('./acceso/presentacion/VistaInicioSesion.vue'),
+      },
+      {
+        path: '/recuperar-acceso',
+        name: 'recuperar-acceso',
+        component: () => import('./acceso/presentacion/VistaRecuperarAcceso.vue'),
+      },
+      {
+        path: '/mis-viajes',
+        name: 'mis-viajes',
+        component: () => import('./viajes/presentacion/VistaMisViajes.vue'),
+        meta: { roles: ['pasajero'] },
+      },
+      {
+        path: '/venta-terminal',
+        name: 'venta-terminal',
+        component: VistaPanelPersonal,
+        props: { panel: 'venta-terminal' },
+        meta: { roles: ['agente-ventas'] },
+      },
+      {
+        path: '/embarque',
+        name: 'embarque',
+        component: VistaPanelPersonal,
+        props: { panel: 'embarque' },
+        meta: { roles: ['agente-embarque'] },
+      },
+      {
+        path: '/resumen',
+        name: 'resumen',
+        component: VistaPanelPersonal,
+        props: { panel: 'resumen' },
+        meta: { roles: ['supervisor', 'administracion'] },
+      },
       {
         path: '/:pathMatch(.*)*',
         name: 'no-encontrada',
@@ -11,4 +66,20 @@ export function crearRuteador(historial: RouterHistory = createWebHistory(import
       },
     ],
   })
+
+  // Estas guardas solo ordenan la navegación: quien decide el permiso de verdad es la API.
+  ruteador.beforeEach(async (destino) => {
+    const sesion = await acceso.sesionVigente()
+    useSesionStore().rol = sesion?.rol ?? null
+
+    if (destino.name === 'iniciar-sesion') {
+      return sesion ? { name: panelDe(sesion.rol) } : undefined
+    }
+    const roles = destino.meta.roles
+    if (!roles) return
+    if (!sesion) return { name: 'iniciar-sesion', query: { volver: destino.fullPath } }
+    if (!roles.includes(sesion.rol)) return { name: panelDe(sesion.rol) }
+  })
+
+  return ruteador
 }

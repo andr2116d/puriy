@@ -1,0 +1,177 @@
+mock_provider "aws" {
+  mock_data "aws_iam_policy_document" {
+    defaults = {
+      json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
+    }
+  }
+
+  mock_data "aws_caller_identity" {
+    defaults = {
+      account_id = "123456789012"
+    }
+  }
+
+  mock_resource "aws_kms_key" {
+    defaults = {
+      arn = "arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000000"
+    }
+  }
+
+  mock_resource "aws_cloudwatch_log_group" {
+    defaults = {
+      arn = "arn:aws:logs:us-east-1:123456789012:log-group:aws-waf-logs-puriy-project-dev"
+    }
+  }
+
+  mock_resource "aws_wafv2_web_acl" {
+    defaults = {
+      arn = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/puriy-project-dev-web/00000000-0000-0000-0000-000000000000"
+    }
+  }
+}
+
+variables {
+  proyecto            = "puriy-project"
+  entorno             = "dev"
+  retencion_logs_dias = 30
+}
+
+run "el_waf_protege_cloudfront_desde_us_east_1" {
+  command = plan
+
+  assert {
+    condition     = aws_wafv2_web_acl.this.scope == "CLOUDFRONT" && aws_wafv2_web_acl.this.region == "us-east-1"
+    error_message = "El WAF de CloudFront debe crearse en us-east-1, porque AWS no lo acepta en otra región."
+  }
+
+  assert {
+    condition     = one(aws_wafv2_web_acl.this.default_action[0].allow[*]) != null
+    error_message = "Por defecto el WAF debe dejar pasar lo que ninguna regla bloquea."
+  }
+
+  assert {
+    condition     = aws_wafv2_web_acl.this.name == "puriy-project-dev-web"
+    error_message = "El nombre en AWS debe llevar el proyecto y el entorno."
+  }
+}
+
+run "la_descripcion_cumple_lo_que_acepta_waf" {
+  command = plan
+
+  assert {
+    condition     = can(regex("^[\\w+=:#@/\\-,.][\\w+=:#@/\\-,.\\s]+[\\w+=:#@/\\-,.]$", aws_wafv2_web_acl.this.description))
+    error_message = "WAF solo acepta letras sin tilde, números, espacios y algunos signos en la descripción; con una tilde rechaza crear el WAF."
+  }
+}
+
+run "limita_los_pedidos_a_la_api_por_ip" {
+  command = plan
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.this.rule :
+      regla.name == "limite-api" &&
+      one(regla.action[0].block[*]) != null &&
+      regla.statement[0].rate_based_statement[0].limit == 2000 &&
+      regla.statement[0].rate_based_statement[0].evaluation_window_sec == 300 &&
+      regla.statement[0].rate_based_statement[0].aggregate_key_type == "IP"
+    ])
+    error_message = "Una misma IP debe quedar bloqueada al pasar de 2 000 pedidos en 5 minutos."
+  }
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.this.rule :
+      regla.name == "limite-api" &&
+      regla.statement[0].rate_based_statement[0].scope_down_statement[0].byte_match_statement[0].search_string == "/api/" &&
+      regla.statement[0].rate_based_statement[0].scope_down_statement[0].byte_match_statement[0].positional_constraint == "STARTS_WITH" &&
+      one(regla.statement[0].rate_based_statement[0].scope_down_statement[0].byte_match_statement[0].field_to_match[0].uri_path[*]) != null
+    ])
+    error_message = "El límite debe contar solo los pedidos a /api, no los archivos de la web."
+  }
+}
+
+run "el_limite_cambia_por_entorno" {
+  command = plan
+
+  variables {
+    limite_api_por_ip = 500
+  }
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.this.rule :
+      regla.name == "limite-api" && regla.statement[0].rate_based_statement[0].limit == 500
+    ])
+    error_message = "El límite debe salir de la variable."
+  }
+}
+
+run "bloquea_entradas_maliciosas_conocidas" {
+  command = plan
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.this.rule :
+      regla.name == "entradas-maliciosas" &&
+      regla.statement[0].managed_rule_group_statement[0].name == "AWSManagedRulesKnownBadInputsRuleSet" &&
+      regla.statement[0].managed_rule_group_statement[0].vendor_name == "AWS" &&
+      one(regla.override_action[0].none[*]) != null
+    ])
+    error_message = "El WAF debe aplicar la regla de AWS contra entradas maliciosas conocidas, como Log4j."
+  }
+}
+
+run "registra_los_pedidos_cifrados" {
+  command = apply
+
+  assert {
+    condition     = startswith(aws_cloudwatch_log_group.this.name, "aws-waf-logs-") && aws_cloudwatch_log_group.this.region == "us-east-1"
+    error_message = "WAF solo escribe en grupos de logs que empiezan con aws-waf-logs-, en su misma región."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_log_group.this.kms_key_id == aws_kms_key.this.arn && aws_kms_key.this.enable_key_rotation
+    error_message = "Los registros deben cifrarse con una llave propia que rota."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_log_group.this.retention_in_days == 30
+    error_message = "Los registros deben guardarse los días que recibe el módulo."
+  }
+
+  assert {
+    condition     = aws_wafv2_web_acl_logging_configuration.this.resource_arn == aws_wafv2_web_acl.this.arn && contains(aws_wafv2_web_acl_logging_configuration.this.log_destination_configs, aws_cloudwatch_log_group.this.arn)
+    error_message = "El WAF debe enviar sus registros a su grupo de logs."
+  }
+
+  assert {
+    condition = anytrue([
+      for campo in aws_wafv2_web_acl_logging_configuration.this.redacted_fields :
+      one(campo.single_header[*].name) == "authorization"
+    ])
+    error_message = "Los registros no deben guardar el token de sesión."
+  }
+}
+
+run "metricas_en_cada_regla" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for regla in aws_wafv2_web_acl.this.rule :
+      regla.visibility_config[0].cloudwatch_metrics_enabled && regla.visibility_config[0].sampled_requests_enabled
+    ])
+    error_message = "Cada regla debe publicar métricas y muestras para ver qué bloquea."
+  }
+}
+
+run "rechaza_un_limite_menor_al_de_waf" {
+  command = plan
+
+  variables {
+    limite_api_por_ip = 5
+  }
+
+  expect_failures = [var.limite_api_por_ip]
+}

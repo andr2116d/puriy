@@ -22,6 +22,154 @@ El token de LocalStack va en `.env`. `npm run dev` levanta PostgreSQL, aplica la
 
 `npm run parar` detiene todo.
 
+## Base de datos local
+
+PostgreSQL tiene dos usuarios, igual que en AWS. `puriy` es el dueño de las tablas y con él corren las migraciones. `puriy_api`, con contraseña `puriy_api`, es el que usa la API: puede leer y escribir filas, pero no crear, cambiar ni borrar tablas. En AWS ese mismo usuario entra con un token de IAM en lugar de contraseña.
+
+PostgreSQL crea esos usuarios solo la primera vez, cuando su volumen está vacío. Si el volumen es de antes de que existieran, las migraciones fallan porque falta el rol `rds_iam`; en ese caso se recrea todo con `docker compose down -v` y `npm run dev`. Ese comando borra también los datos de LocalStack y el estado de la infraestructura local, que se vuelven a crear al levantar.
+
+## Migraciones
+
+Las migraciones son archivos de goose en `backend/migraciones`, numerados seguidos (`00002_crear_tabla_rutas.sql`), con su `-- +goose Up` y su `-- +goose Down`. Viajan dentro de la imagen de la API, así que se aplican solas: en local al levantar con `npm run dev`, y en AWS en cada tarea nueva, antes de que arranque la API.
+
+En AWS, cada tarea de ECS corre primero el contenedor de migraciones con el usuario administrador y la API arranca solo si terminó bien; si una migración falla, el despliegue no sigue y ECS vuelve a la versión anterior. Varias tareas pueden arrancar a la vez sin aplicar dos veces lo mismo, porque goose toma un candado en la base. Mientras dura un despliegue, la versión anterior de la API sigue atendiendo con la base ya migrada, por eso un cambio que borra o renombra una columna se hace en dos pasos: primero se deja de usar y en otra migración se borra.
+
+Una migración ya fusionada en `dev` nunca se edita: para cambiar algo se crea otra. Las tablas que se crean le dan permisos a `puriy_api` solas, por la primera migración.
+
+## Agregar una Lambda
+
+Cada Lambda es un programa en `backend/cmd/<nombre>/main.go` que arranca con `lambda.Start` de `aws-lambda-go`. El pipeline la reconoce sola: la construye para ARM una vez en dev y despliega el mismo zip en qa y prod.
+
+En cada entorno se agrega con el módulo `funcion`, que ya le da su propio rol, sus logs, sus trazas y su cola de errores:
+
+```hcl
+module "redimensionar_foto" {
+  source = "../../modulos/funcion"
+
+  proyecto            = local.proyecto
+  entorno             = local.entorno
+  nombre              = "redimensionar-foto"
+  descripcion         = "Crea las versiones chicas de cada foto de un bus."
+  retencion_logs_dias = 30
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/redimensionar-foto/${var.etiqueta_backend}.zip"
+  }
+  permisos_json = data.aws_iam_policy_document.redimensionar_foto.json
+  invocadores = {
+    bucket-de-fotos = { servicio = "s3.amazonaws.com", origen_arn = "<ARN del bucket>" }
+  }
+}
+```
+
+`permisos_json` lleva solo las acciones y los ARN que usa su código, e `invocadores` los servicios que la llaman, cada uno desde su recurso. Si la Lambda llega a la base, se le pasa `red` con las subredes privadas y su grupo de seguridad.
+
+## Publicar y consumir eventos
+
+Los eventos viajan por temas SNS FIFO, uno por cada clase de evento (`ventas`, `salidas`, `cuentas`), con una cola SQS FIFO por consumidor. Se agregan con el módulo `mensajeria`:
+
+```hcl
+module "ventas" {
+  source = "../../modulos/mensajeria"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  tema     = "ventas"
+  colas = {
+    generar-boleto     = { tipos_evento = ["VentaConfirmada", "VentaPostergada"] }
+    emitir-comprobante = {}
+  }
+}
+```
+
+- Cada evento lleva el atributo `tipo`, y cada cola recibe solo los tipos que pide; sin `tipos_evento`, recibe todos.
+- El ID del evento va como deduplicación y la compra como grupo de mensajes, así un evento repetido se descarta y los de una misma compra llegan en orden.
+- Lo que falla cinco veces queda 14 días en la cola de errores de su consumidor.
+- Una Lambda que publica necesita `sns:Publish` sobre el tema y `kms:GenerateDataKey` y `kms:Decrypt` sobre su llave (`llave_arn`). La Lambda que consume lee su cola con su propio rol.
+
+El núcleo no publica directo en SNS: guarda el evento en la misma transacción que el cambio, y el trabajador del núcleo lo publica después. Así nunca hay una venta sin evento ni un evento sin venta:
+
+```go
+evento, err := dominio.Nuevo("ventas", "VentaConfirmada", compraID, datos)
+if err != nil {
+	return err
+}
+// tx es la misma transacción que guarda la venta.
+if err := postgres.Guardar(ctx, tx, evento); err != nil {
+	return err
+}
+```
+
+- El trabajador publica los eventos en el orden en que se guardaron, de a uno por vez aunque haya dos tareas, y espera a lo sumo un segundo cuando no hay pendientes.
+- Si SNS falla, el evento queda pendiente y se reintenta, con los siguientes detrás, sin desordenarse.
+- En AWS, cada tema se le da al trabajador en el módulo `api` del entorno, y con eso recibe también el permiso para publicar ahí:
+
+  ```hcl
+  temas_eventos = {
+    ventas = { tema_arn = module.ventas.tema_arn, llave_arn = module.ventas.llave_arn }
+  }
+  ```
+
+- En local, el ARN del tema de LocalStack va en `TEMAS_EVENTOS` del servicio `trabajador` de `compose.yaml`, como `{"ventas": "arn:aws:sns:sa-east-1:000000000000:puriy-project-local-ventas.fifo"}`.
+
+## Qué puede crear cada historia
+
+El pipeline de cada entorno ya tiene permiso para crear lo que piden las historias, así que un módulo nuevo se despliega sin tocar `infra/global`, siempre que siga estas reglas:
+
+- **Nombre con el prefijo del entorno**: `puriy-project-<entorno>-<algo>`, como `puriy-project-dev-fotos-<cuenta>` para un bucket o `puriy-project-dev-culqi` para un secreto. El rol de dev no puede tocar nada que empiece con `puriy-project-prod-`.
+- **Etiqueta `Entorno`**: la ponen solas las `default_tags` del provider. Lo que AWS nombra con un ID propio (llaves de KMS, API de AppSync) solo se puede crear y cambiar con esa etiqueta.
+- **Roles propios**: cada rol se llama con el prefijo del entorno y solo se pasa al servicio que lo usa.
+
+| Servicio | Para qué | Límite |
+|---|---|---|
+| S3 | buckets de fotos, documentos y reclamaciones, con CORS, avisos a Lambda y bloqueo de objetos | por nombre |
+| Secrets Manager | la llave de Culqi, la del proveedor de comprobantes y la de la caché | por nombre; el pipeline nunca lee el valor |
+| KMS | llaves propias, como la de los datos personales | por etiqueta |
+| ElastiCache | la caché de Valkey, sus grupos y sus usuarios | por nombre |
+| AppSync Events | el tiempo real de los asientos | por etiqueta |
+| CloudWatch | alarmas, tableros y filtros de métricas sobre los logs del entorno | por nombre |
+| CloudFront | distribuciones, OAC y políticas de caché, de origen y de cabeceras, como la que guarda la lista de ciudades | sin límite por entorno: CloudFront no lo permite, y a prod lo protege su rama |
+| X-Ray | grupos y reglas de muestreo; el nombre de una regla no pasa de 32 caracteres | por nombre |
+| EventBridge Scheduler | grupos de horarios y sus horarios | por nombre del grupo |
+| Application Auto Scaling | el autoescalado del servicio de la API | solo servicios de ECS |
+| Lambda, SQS y SNS | con los módulos `funcion` y `mensajeria` | por nombre |
+
+El valor de un secreto no pasa por Terraform: lo pone una persona en la consola o con `aws secretsmanager put-secret-value`, o se escribe con un argumento de solo escritura (`secret_string_wo`). Así no queda en el estado ni en el plan.
+
+Si una historia necesita un servicio que no está en la tabla, su permiso se agrega en `infra/global`, que se aplica a mano antes de mergear el PR.
+
+## Respaldos
+
+AWS Backup copia la base de prod todos los días y la guarda 35 días, y la de los domingos 185 días. Cada copia va también a us-east-1, para recuperar la base si São Paulo cae. Dev hace lo mismo con copias diarias por 7 días, así cada noche prueba también la copia a us-east-1, y qa no tiene, porque se rehace.
+
+Los planes viven en `infra/global/respaldo.tf` y no en cada entorno, porque AWS no deja limitarlos por entorno: si los creara el pipeline, dev podría borrar los de prod. Cada plan elige la base de su entorno por la etiqueta `Entorno`, así empieza a copiarla apenas existe.
+
+Para recuperar la base, se busca la copia en la bóveda y se restaura en una base nueva, sin tocar la que está en uso:
+
+```sh
+aws backup list-recovery-points-by-backup-vault --region sa-east-1 \
+  --backup-vault-name puriy-project-prod-respaldo \
+  --query 'RecoveryPoints[].[CreationDate,RecoveryPointArn]' --output table
+aws rds restore-db-instance-from-db-snapshot --region sa-east-1 \
+  --db-instance-identifier puriy-project-prod-recuperada \
+  --db-snapshot-identifier <instantánea awsbackup:job-... de la copia elegida>
+```
+
+Si São Paulo no responde, se hace lo mismo en us-east-1 con la bóveda `puriy-project-prod-respaldo-copia`.
+
+## Iniciar sesión en local
+
+Cognito de LocalStack arranca sin cuentas, así que para entrar en `http://localhost:5173/iniciar-sesion` primero se crea una. Con la contraseña marcada como permanente, Cognito no pide cambiarla al entrar:
+
+```sh
+docker compose exec localstack awslocal cognito-idp admin-create-user --region sa-east-1 \
+  --user-pool-id sa-east-1_PasajerosLocal --username ana@puriy.pe --message-action SUPPRESS
+docker compose exec localstack awslocal cognito-idp admin-set-user-password --region sa-east-1 \
+  --user-pool-id sa-east-1_PasajerosLocal --username ana@puriy.pe --password 'Puriy2026' --permanent
+```
+
+Una cuenta del personal se crea igual, pero en `sa-east-1_PersonalLocal`, y su rol sale del grupo donde se agrega (`agente-ventas`, `agente-embarque`, `supervisor` o `administracion`) con `admin-add-user-to-group`. El personal además entra con el código de una aplicación autenticadora, aunque LocalStack no deja registrarla desde la pantalla de inicio de sesión como sí lo hace AWS.
+
 ## Verificar
 
 ```sh
@@ -31,3 +179,29 @@ npm run build
 ```
 
 Son los mismos chequeos que corre GitHub en cada PR.
+
+GitHub además revisa la infraestructura con Checkov, junto con las revisiones propias de Puriy que están en `.github/checkov`, como la que impide que un permiso del pipeline le ponga la etiqueta de su entorno a lo de otro. Para correrlo igual en local:
+
+```sh
+docker run --rm -v "$PWD:/repo" -w /repo bridgecrew/checkov:3.4.14 \
+  -d infra --framework terraform --external-checks-dir .github/checkov --compact --quiet
+```
+
+## Desplegar
+
+Cada merge a `dev`, `qa` o `main` despliega su entorno: dev, qa o prod. `infra/global`, con los permisos del pipeline, la zona DNS y el repositorio de imágenes, no se despliega solo: se aplica a mano antes de mergear el PR que lo cambia, porque los entornos dependen de él.
+
+La imagen de la API se construye una sola vez. Su etiqueta es el hash de git de la carpeta `backend`, así el mismo código tiene la misma etiqueta aunque el commit de qa o de main sea otro. Dev la construye para ARM y la sube a ECR si todavía no está. Qa y prod despliegan exactamente esa misma imagen y fallan si no la encuentran, porque eso quiere decir que el código no pasó por dev.
+
+La web se publica en cada push, aunque la infraestructura no cambie: el pipeline la construye, la sube al bucket del entorno e invalida la caché de CloudFront. Los archivos de `assets/` llevan un hash en el nombre y se guardan un año; `index.html` no se guarda. El `config.json` de cada entorno, con sus clientes de Cognito, lo escribe Terraform, así el mismo build sirve en los tres.
+
+Los tres entornos viven en una misma cuenta de AWS. Casi todo se limita por el nombre o la etiqueta de cada entorno, pero CloudFront no lo permite: una distribución, su origen privado y sus políticas no aceptan condiciones por etiqueta ni llevan el entorno en su ARN. Lo que protege a prod es que su rol solo lo asume la rama `main`. Separar cada entorno en su propia cuenta cerraría ese límite.
+
+Para planear un entorno en local hacen falta la cuenta y la etiqueta de la imagen:
+
+```sh
+export TF_VAR_cuenta_id=<cuenta de AWS>
+export TF_VAR_etiqueta_backend=$(git rev-parse HEAD:backend)
+terraform -chdir=infra/entornos/dev init
+terraform -chdir=infra/entornos/dev plan -lock=false
+```

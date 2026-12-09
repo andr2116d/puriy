@@ -1,28 +1,64 @@
-import { describe, expect, it } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory } from 'vue-router'
 
-import App from './App.vue'
+import type { Acceso } from './acceso/aplicacion/acceso'
+import type { Rol } from './acceso/dominio/rol'
+import { useSesionStore } from './acceso/presentacion/sesionStore'
 import { crearRuteador } from './router'
 
-async function montarEn(ruta: string) {
-  const ruteador = crearRuteador(createMemoryHistory())
-  await ruteador.push(ruta)
-  const app = mount(App, { global: { plugins: [ruteador] } })
-  await flushPromises()
-  return app
+function accesoCon(rol: Rol | null): Acceso {
+  const sesion = rol && { grupo: 'pasajeros' as const, rol, acceso: 'a', renovacion: 'r', venceEn: 0 }
+  return { sesionVigente: vi.fn<Acceso['sesionVigente']>(async () => sesion) } as unknown as Acceso
 }
+
+async function navegar(ruta: string, rol: Rol | null) {
+  const ruteador = crearRuteador({ acceso: accesoCon(rol), historial: createMemoryHistory() })
+  await ruteador.push(ruta)
+  return ruteador.currentRoute.value
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+})
 
 describe('crearRuteador', () => {
   it('muestra la página no encontrada en una ruta que no existe', async () => {
-    const app = await montarEn('/ruta/que/no/existe')
-
-    expect(app.text()).toContain('Página no encontrada')
+    expect((await navegar('/ruta/que/no/existe', null)).name).toBe('no-encontrada')
   })
 
-  it('muestra la página no encontrada aunque la ruta tenga parámetros de consulta', async () => {
-    const app = await montarEn('/viajes?origen=lima&destino=tacna')
+  it('manda a iniciar sesión con la dirección completa a quien entra sin sesión a un panel', async () => {
+    const ruta = await navegar('/mis-viajes?pestana=proximos', null)
 
-    expect(app.text()).toContain('Página no encontrada')
+    expect(ruta.name).toBe('iniciar-sesion')
+    expect(ruta.query.volver).toBe('/mis-viajes?pestana=proximos')
+  })
+
+  it.each<[Rol, string]>([
+    ['pasajero', 'mis-viajes'],
+    ['agente-ventas', 'venta-terminal'],
+    ['agente-embarque', 'embarque'],
+    ['supervisor', 'resumen'],
+    ['administracion', 'resumen'],
+  ])('lleva a %s directo a su panel si ya tiene sesión', async (rol, panel) => {
+    expect((await navegar('/iniciar-sesion', rol)).name).toBe(panel)
+  })
+
+  it('devuelve a su panel a quien entra al panel de otro rol', async () => {
+    expect((await navegar('/venta-terminal', 'pasajero')).name).toBe('mis-viajes')
+  })
+
+  it('deja entrar a cada rol a su panel', async () => {
+    expect((await navegar('/embarque', 'agente-embarque')).name).toBe('embarque')
+  })
+
+  it('deja ver las páginas públicas sin sesión', async () => {
+    expect((await navegar('/recuperar-acceso', null)).name).toBe('recuperar-acceso')
+  })
+
+  it('guarda el rol de la sesión para el resto de la web', async () => {
+    await navegar('/recuperar-acceso', 'supervisor')
+
+    expect(useSesionStore().rol).toBe('supervisor')
   })
 })

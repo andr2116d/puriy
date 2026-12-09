@@ -77,7 +77,7 @@ resource "aws_vpc_endpoint" "interfaz" {
   service_name        = "com.amazonaws.${data.aws_region.this.region}.${each.key}"
   vpc_endpoint_type   = "Interface"
   private_dns_enabled = true
-  subnet_ids          = [for subred in aws_subnet.privada : subred.id]
+  subnet_ids          = var.endpoints_por_zona ? [for subred in aws_subnet.privada : subred.id] : [aws_subnet.privada[var.zonas[0]].id]
   security_group_ids  = [aws_security_group.endpoints[0].id]
 
   tags = {
