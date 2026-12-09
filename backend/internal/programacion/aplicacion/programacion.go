@@ -30,6 +30,7 @@ type Transaccion interface {
 	// Reprogramar falla con dominio.ErrBusOcupado si el nuevo horario se cruza con otra salida del bus.
 	Reprogramar(ctx context.Context, salidaID int64, saleEn, llegaEn time.Time) error
 	Cancelar(ctx context.Context, salidaID int64) error
+	GuardarFoto(ctx context.Context, busID int64, clave string) error
 	RegistrarCambio(ctx context.Context, cambio Cambio) error
 	// GuardarSalidaModificada deja el evento para publicarlo después, dentro de la misma
 	// transacción del cambio.

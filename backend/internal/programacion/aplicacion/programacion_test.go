@@ -25,13 +25,14 @@ type baseEnMemoria struct {
 	tarifas  map[int64][]dominio.Tarifa
 	cambios  []aplicacion.Cambio
 	eventos  []aplicacion.SalidaModificada
+	fotos    map[string]int64
 	falla    error
 }
 
 func nuevaBase() *baseEnMemoria {
 	return &baseEnMemoria{
 		salidas: map[int64]aplicacion.Salida{}, buses: map[int64][]int{}, vendidos: map[int64][]int{},
-		rutas: map[int64]dominio.Ruta{}, tarifas: map[int64][]dominio.Tarifa{},
+		rutas: map[int64]dominio.Ruta{}, tarifas: map[int64][]dominio.Tarifa{}, fotos: map[string]int64{},
 	}
 }
 
@@ -128,6 +129,15 @@ func (t *transaccionEnMemoria) Cancelar(_ context.Context, salidaID int64) error
 
 func (t *transaccionEnMemoria) GuardarSalidaModificada(_ context.Context, evento aplicacion.SalidaModificada) error {
 	t.eventos = append(t.eventos, evento)
+	return nil
+}
+
+// GuardarFoto se guarda directo en la base porque las pruebas de fotos no deshacen transacciones.
+func (t *transaccionEnMemoria) GuardarFoto(_ context.Context, busID int64, clave string) error {
+	if _, ok := t.base.buses[busID]; !ok {
+		return dominio.ErrNoExiste
+	}
+	t.base.fotos[clave] = busID
 	return nil
 }
 
