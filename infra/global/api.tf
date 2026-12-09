@@ -54,7 +54,7 @@ data "aws_iam_policy_document" "lectura_api" {
 
   statement {
     sid       = "LeerElRepositorio"
-    actions   = ["ecr:DescribeImages", "ecr:DescribeRepositories"]
+    actions   = ["ecr:DescribeImages", "ecr:DescribeRepositories", "ecr:ListTagsForResource"]
     resources = [aws_ecr_repository.api.arn]
   }
 }

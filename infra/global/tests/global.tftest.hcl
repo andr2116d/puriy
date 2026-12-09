@@ -767,6 +767,14 @@ run "el_plan_solo_lee_la_api" {
   }
 
   assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.lectura_api.statement :
+      contains(declaracion.actions, "ecr:ListTagsForResource") && contains(declaracion.actions, "ecr:DescribeRepositories")
+    ])
+    error_message = "Leer el repositorio incluye leer sus etiquetas: Terraform las pide al buscarlo y, sin ese permiso, el plan falla."
+  }
+
+  assert {
     condition     = contains(keys(aws_iam_role_policy_attachment.despliegue_lectura_api), "dev") && aws_iam_role_policy_attachment.plan_lectura_api.role == aws_iam_role.plan.name
     error_message = "El plan y cada despliegue deben poder leer la API."
   }
@@ -850,5 +858,42 @@ run "cada_despliegue_solo_toca_la_api_de_su_entorno" {
   assert {
     condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_api) == 3
     error_message = "Cada despliegue debe tener la escritura de la API de su propio entorno."
+  }
+}
+
+run "el_pipeline_lee_las_etiquetas_de_todo_lo_que_lee" {
+  command = apply
+
+  # Terraform lee las etiquetas de cada recurso al refrescarlo; EC2 e IAM las devuelven junto con el
+  # recurso, los demás servicios las piden con una acción aparte.
+  variables {
+    etiquetas_por_servicio = {
+      "acm"                  = "acm:ListTagsForCertificate"
+      "cognito-idp"          = "cognito-idp:ListTagsForResource"
+      "ecr"                  = "ecr:ListTagsForResource"
+      "ecs"                  = "ecs:ListTagsForResource"
+      "elasticloadbalancing" = "elasticloadbalancing:DescribeTags"
+      "kms"                  = "kms:ListResourceTags"
+      "logs"                 = "logs:ListTagsForResource"
+      "rds"                  = "rds:ListTagsForResource"
+      "route53"              = "route53:ListTagsForResource"
+      "route53resolver"      = "route53resolver:ListTagsForResource"
+      "wafv2"                = "wafv2:ListTagsForResource"
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      for servicio, accion in var.etiquetas_por_servicio :
+      contains(flatten([
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api] :
+        [for declaracion in politica.statement : declaracion.actions]
+      ]), accion)
+      if anytrue(flatten([
+        for politica in [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion, data.aws_iam_policy_document.lectura_api] :
+        [for declaracion in politica.statement : [for a in declaracion.actions : startswith(a, "${servicio}:")]]
+      ]))
+    ])
+    error_message = "Si el pipeline lee algo de un servicio, también debe poder leer sus etiquetas; si no, el plan falla al refrescarlo."
   }
 }
