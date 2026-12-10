@@ -33,13 +33,18 @@ type Apartados interface {
 	Compra(ctx context.Context, compraID, titular string) (dominio.Compra, error)
 }
 
+// Servicios son los casos de uso que atienden estas rutas.
+type Servicios struct {
+	Apartados Apartados
+}
+
 type manejador struct {
 	apartados Apartados
 	ahora     func() time.Time
 }
 
-func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, apartados Apartados, ahora func() time.Time) {
-	m := manejador{apartados: apartados, ahora: ahora}
+func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servicios Servicios, ahora func() time.Time) {
+	m := manejador{apartados: servicios.Apartados, ahora: ahora}
 	admitir := accesohttp.Admitir(autorizacion)
 	for ruta, funcion := range map[string]http.HandlerFunc{
 		"GET /api/salidas/{salida}/asientos":              m.mapa,

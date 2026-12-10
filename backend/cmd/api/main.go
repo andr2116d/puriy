@@ -30,6 +30,7 @@ import (
 	programacionhttp "github.com/andr2116d/puriy/backend/internal/programacion/httpapi"
 	programacionpostgres "github.com/andr2116d/puriy/backend/internal/programacion/postgres"
 	reservaaplicacion "github.com/andr2116d/puriy/backend/internal/reserva/aplicacion"
+	reservahttp "github.com/andr2116d/puriy/backend/internal/reserva/httpapi"
 	reservapostgres "github.com/andr2116d/puriy/backend/internal/reserva/postgres"
 )
 
@@ -81,7 +82,7 @@ func run(ctx context.Context, variable func(string) string) error {
 	verificador := cognito.NuevoVerificador(config.emisores, &http.Client{Timeout: esperaLlavesDeAWS}, time.Now)
 	servidor := &http.Server{
 		Addr:              ":" + puerto,
-		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, busquedahttp.Servicios{Buscador: buscador, Eleccion: eleccion, Ficha: ficha}, apartados),
+		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, busquedahttp.Servicios{Buscador: buscador, Eleccion: eleccion, Ficha: ficha}, reservahttp.Servicios{Apartados: apartados}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
