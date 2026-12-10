@@ -44,3 +44,19 @@ run "solo_la_api_usa_las_llaves" {
     error_message = "Solo el rol de la tarea de la API debe cifrar, descifrar o calcular huellas."
   }
 }
+
+run "las_etiquetas_solo_se_cambian_en_llaves_del_propio_entorno" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for sentencia in concat(data.aws_iam_policy_document.cifrado.statement, data.aws_iam_policy_document.huella.statement) :
+      anytrue([
+        for c in sentencia.condition :
+        c.variable == "aws:ResourceTag/Entorno" && contains(c.values, var.entorno)
+      ])
+      if length(setintersection(sentencia.actions, ["kms:TagResource", "kms:UntagResource"])) > 0
+    ])
+    error_message = "Poner o quitar etiquetas solo debe valer para llaves del propio entorno."
+  }
+}
