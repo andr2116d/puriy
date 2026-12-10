@@ -1,0 +1,56 @@
+package dominio_test
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
+)
+
+func TestViajerosRevisar(t *testing.T) {
+	ahora := time.Date(2027, 1, 10, 15, 0, 0, 0, time.UTC)
+	valido := func() dominio.Viajeros {
+		persona := func(asiento int, numero string) dominio.Pasajero {
+			return dominio.Pasajero{Asiento: asiento, TipoDocumento: "DNI", NumeroDocumento: numero, Nombres: "Ana María", Apellidos: "Quispe Ñahui", Nacimiento: time.Date(1990, 3, 2, 0, 0, 0, 0, time.UTC)}
+		}
+		return dominio.Viajeros{
+			Pasajeros: []dominio.Pasajero{persona(3, "45678912"), persona(4, "40000001")},
+			Contacto:  dominio.Contacto{Correo: "ana@correo.test", Celular: "987654321"},
+		}
+	}
+	pruebas := []struct {
+		nombre  string
+		cambiar func(*dominio.Viajeros)
+		campo   string
+		regla   error
+	}{
+		{nombre: "datos completos", cambiar: func(*dominio.Viajeros) {}},
+		{nombre: "un carné de extranjería", cambiar: func(v *dominio.Viajeros) {
+			v.Pasajeros[0].TipoDocumento, v.Pasajeros[0].NumeroDocumento = "CE", "001234567"
+		}},
+		{nombre: "falta un asiento", cambiar: func(v *dominio.Viajeros) { v.Pasajeros = v.Pasajeros[:1] }, campo: "pasajeros", regla: dominio.ErrFaltanPasajeros},
+		{nombre: "un asiento que no es de la compra", cambiar: func(v *dominio.Viajeros) { v.Pasajeros[1].Asiento = 9 }, campo: "pasajeros", regla: dominio.ErrFaltanPasajeros},
+		{nombre: "DNI de 7 dígitos", cambiar: func(v *dominio.Viajeros) { v.Pasajeros[0].NumeroDocumento = "4567891" }, campo: "pasajeros.0.numeroDocumento", regla: dominio.ErrDocumentoInvalido},
+		{nombre: "tipo de documento desconocido", cambiar: func(v *dominio.Viajeros) { v.Pasajeros[0].TipoDocumento = "X" }, campo: "pasajeros.0.numeroDocumento", regla: dominio.ErrDocumentoInvalido},
+	}
+	for _, p := range pruebas {
+		t.Run(p.nombre, func(t *testing.T) {
+			viajeros := valido()
+			p.cambiar(&viajeros)
+
+			err := viajeros.Revisar([]int{3, 4}, ahora)
+
+			var invalido dominio.DatoInvalido
+			if p.regla == nil {
+				if err != nil {
+					t.Errorf("Revisar() = %v, quiere nil", err)
+				}
+				return
+			}
+			if !errors.As(err, &invalido) || invalido.Campo != p.campo || !errors.Is(err, p.regla) {
+				t.Errorf("Revisar() = %v (%q), quiere %v en %q", err, invalido.Campo, p.regla, p.campo)
+			}
+		})
+	}
+}
