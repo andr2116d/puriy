@@ -290,3 +290,24 @@ func TestAsientosPreferenciales(t *testing.T) {
 		}
 	})
 }
+
+func TestCompras(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	salida := insertarSalida(t, pool)
+	const comprar = "INSERT INTO compras (salida_id, origen, destino, titular, vence_en) VALUES ($1, $2, $3, $4, now())"
+
+	t.Run("va de una parada a otra más adelante", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, comprar, salida, 2, 2, "sub-1"), codigoRestriccion)
+	})
+
+	t.Run("dice de quién es", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, comprar, salida, 1, 2, ""), codigoRestriccion)
+	})
+}
+
+func insertarSalida(t *testing.T, pool *pgxpool.Pool) int64 {
+	t.Helper()
+	ruta := insertarConID(t, pool, "INSERT INTO rutas (nombre) VALUES ('Lima - Tumbes') RETURNING id")
+	bus := insertarConID(t, pool, "INSERT INTO buses (placa) VALUES ('ABC-123') RETURNING id")
+	return insertarConID(t, pool, "INSERT INTO salidas (ruta_id, bus_id, sale_en, llega_en) VALUES ($1, $2, '2027-01-10 20:00-05', '2027-01-11 12:00-05') RETURNING id", ruta, bus)
+}
