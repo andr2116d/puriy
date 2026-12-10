@@ -11,6 +11,10 @@ import { llaveAcceso } from './acceso/presentacion/llaveAcceso'
 import { crearBusqueda } from './busqueda/aplicacion/busqueda'
 import { crearApiBusqueda } from './busqueda/infraestructura/apiBusqueda'
 import { llaveBusqueda } from './busqueda/presentacion/llaveBusqueda'
+import { crearReserva } from './reserva/aplicacion/reserva'
+import { crearAlmacenCompra } from './reserva/infraestructura/almacenCompra'
+import { crearApiReserva } from './reserva/infraestructura/apiReserva'
+import { llaveReserva } from './reserva/presentacion/llaveReserva'
 import { crearProgramacion } from './programacion/aplicacion/programacion'
 import { crearApiProgramacion } from './programacion/infraestructura/apiProgramacion'
 import { llaveProgramacion } from './programacion/presentacion/llaveProgramacion'
@@ -33,11 +37,17 @@ const acceso = crearAcceso({
 
 const programacion = crearProgramacion({ api: crearApiProgramacion(), sesiones: acceso })
 const busqueda = crearBusqueda({ api: crearApiBusqueda(), ahora: () => new Date() })
+const reserva = crearReserva({
+  api: crearApiReserva(),
+  almacen: crearAlmacenCompra(localStorage, () => crypto.randomUUID()),
+  sesiones: acceso,
+})
 
 createApp(App)
   .provide(llaveAcceso, acceso)
   .provide(llaveProgramacion, programacion)
   .provide(llaveBusqueda, busqueda)
+  .provide(llaveReserva, reserva)
   .use(createPinia())
   .use(crearRuteador({ acceso }))
   .mount('#app')

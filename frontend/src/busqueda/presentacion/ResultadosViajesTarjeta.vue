@@ -8,6 +8,11 @@ const { viaje } = defineProps<{ viaje: Viaje }>()
 const llegaDespues = computed(() => textoDiasDespues(diasDespues(viaje.sube.hora, viaje.baja.hora)))
 const pocosAsientos = computed(() => viaje.asientosLibres <= 5)
 const asientos = computed(() => (viaje.asientosLibres === 1 ? '1 asiento libre' : `${viaje.asientosLibres} asientos libres`))
+const mapaDeAsientos = computed(() => ({
+  name: 'asientos',
+  params: { salidaId: viaje.salidaId },
+  query: { origen: viaje.sube.orden, destino: viaje.baja.orden, de: viaje.sube.ciudad, a: viaje.baja.ciudad },
+}))
 </script>
 
 <template>
@@ -75,6 +80,28 @@ const asientos = computed(() => (viaje.asientosLibres === 1 ? '1 asiento libre' 
           {{ servicio.tipoAsiento }} <span class="font-semibold text-noche tabular-nums">{{ formatearSoles(servicio.precioCentimos) }}</span>
         </li>
       </ul>
+      <RouterLink
+        v-if="viaje.asientosLibres > 0"
+        :to="mapaDeAsientos"
+        class="elegir inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-noche px-5 text-sm font-semibold text-arena transition hover:bg-ruta active:scale-[0.98] sm:ml-auto sm:w-auto"
+      >
+        Elegir asientos
+        <svg
+          viewBox="0 0 24 24"
+          class="size-4 transition-transform group-hover:translate-x-1 motion-reduce:transition-none"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          aria-hidden="true"
+        ><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+      </RouterLink>
+      <p
+        v-else
+        class="font-semibold text-quemado sm:ml-auto"
+      >
+        Agotado
+      </p>
     </div>
   </article>
 </template>

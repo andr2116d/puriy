@@ -33,6 +33,11 @@ export function crearRuteador({ acceso, historial = createWebHistory(import.meta
         component: () => import('./busqueda/presentacion/VistaViajes.vue'),
       },
       {
+        path: '/salidas/:salidaId(\\d+)/asientos',
+        name: 'asientos',
+        component: () => import('./reserva/presentacion/VistaAsientos.vue'),
+      },
+      {
         path: rutaInicioSesion,
         name: 'iniciar-sesion',
         component: () => import('./acceso/presentacion/VistaInicioSesion.vue'),
