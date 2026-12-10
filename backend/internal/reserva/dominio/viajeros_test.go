@@ -26,6 +26,7 @@ func TestViajerosRevisar(t *testing.T) {
 		regla   error
 	}{
 		{nombre: "datos completos", cambiar: func(*dominio.Viajeros) {}},
+		{nombre: "factura con un RUC de 11 dígitos", cambiar: func(v *dominio.Viajeros) { v.RUC = "20123456789" }},
 		{nombre: "un carné de extranjería", cambiar: func(v *dominio.Viajeros) {
 			v.Pasajeros[0].TipoDocumento, v.Pasajeros[0].NumeroDocumento = "CE", "001234567"
 		}},
@@ -41,6 +42,7 @@ func TestViajerosRevisar(t *testing.T) {
 		{nombre: "la misma persona dos veces", cambiar: func(v *dominio.Viajeros) { v.Pasajeros[1].NumeroDocumento = "45678912" }, campo: "pasajeros.1.numeroDocumento", regla: dominio.ErrDocumentoRepetido},
 		{nombre: "correo sin arroba", cambiar: func(v *dominio.Viajeros) { v.Contacto.Correo = "ana.correo.test" }, campo: "contacto.correo", regla: dominio.ErrCorreoInvalido},
 		{nombre: "celular que no empieza con 9", cambiar: func(v *dominio.Viajeros) { v.Contacto.Celular = "187654321" }, campo: "contacto.celular", regla: dominio.ErrCelularInvalido},
+		{nombre: "RUC de 10 dígitos", cambiar: func(v *dominio.Viajeros) { v.RUC = "2012345678" }, campo: "ruc", regla: dominio.ErrRUCInvalido},
 	}
 	for _, p := range pruebas {
 		t.Run(p.nombre, func(t *testing.T) {

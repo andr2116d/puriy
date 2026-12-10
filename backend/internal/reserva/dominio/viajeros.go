@@ -21,10 +21,12 @@ var (
 	ErrNacimientoInvalido = errors.New("fecha de nacimiento inválida")
 	ErrCorreoInvalido     = errors.New("correo inválido")
 	ErrCelularInvalido    = errors.New("celular inválido")
+	ErrRUCInvalido        = errors.New("RUC inválido")
 )
 
 var (
 	formatoCelular = regexp.MustCompile(`^9[0-9]{8}$`)
+	formatoRUC     = regexp.MustCompile(`^[0-9]{11}$`)
 )
 
 // formatosDeDocumento son los mismos que se piden al crear una cuenta.
@@ -113,6 +115,8 @@ func (v Viajeros) revisarCompra() error {
 		return DatoInvalido{Campo: "contacto.correo", Regla: ErrCorreoInvalido}
 	case !formatoCelular.MatchString(v.Contacto.Celular):
 		return DatoInvalido{Campo: "contacto.celular", Regla: ErrCelularInvalido}
+	case v.RUC != "" && !formatoRUC.MatchString(v.RUC):
+		return DatoInvalido{Campo: "ruc", Regla: ErrRUCInvalido}
 	}
 	return nil
 }
