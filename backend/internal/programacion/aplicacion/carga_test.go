@@ -10,7 +10,7 @@ import (
 )
 
 type cargaEnMemoria struct {
-	terminales map[string]string
+	terminales map[string]dominio.Terminal
 	rutas      []dominio.Ruta
 	buses      []dominio.Bus
 	salidas    []aplicacion.NuevaSalida
@@ -18,7 +18,7 @@ type cargaEnMemoria struct {
 }
 
 func (c *cargaEnMemoria) EnTransaccionDeCarga(_ context.Context, hacer func(aplicacion.TransaccionDeCarga) error) error {
-	copia := &cargaEnMemoria{terminales: map[string]string{}}
+	copia := &cargaEnMemoria{terminales: map[string]dominio.Terminal{}}
 	for k, v := range c.terminales {
 		copia.terminales[k] = v
 	}
@@ -32,8 +32,8 @@ func (c *cargaEnMemoria) EnTransaccionDeCarga(_ context.Context, hacer func(apli
 
 func (c *cargaEnMemoria) HayRutas(context.Context) (bool, error) { return len(c.rutas) > 0, nil }
 
-func (c *cargaEnMemoria) GuardarTerminal(_ context.Context, nombre, ciudad string) error {
-	c.terminales[nombre] = ciudad
+func (c *cargaEnMemoria) GuardarTerminal(_ context.Context, terminal dominio.Terminal) error {
+	c.terminales[terminal.Nombre] = terminal
 	return nil
 }
 
@@ -66,7 +66,7 @@ func TestCargarDatosIniciales(t *testing.T) {
 	ahora := func() time.Time { return time.Date(2027, 1, 1, 9, 30, 0, 0, lima) }
 
 	t.Run("carga 50 rutas con su bus y una semana de salidas", func(t *testing.T) {
-		base := &cargaEnMemoria{terminales: map[string]string{}}
+		base := &cargaEnMemoria{terminales: map[string]dominio.Terminal{}}
 
 		resumen, err := aplicacion.NuevaCargaInicial(base, ahora).Cargar(t.Context(), "admin-1")
 		if err != nil {
@@ -83,18 +83,18 @@ func TestCargarDatosIniciales(t *testing.T) {
 	})
 
 	t.Run("Lima tiene otra terminal para embarcar en el norte de la ciudad", func(t *testing.T) {
-		base := &cargaEnMemoria{terminales: map[string]string{}}
+		base := &cargaEnMemoria{terminales: map[string]dominio.Terminal{}}
 		if _, err := aplicacion.NuevaCargaInicial(base, ahora).Cargar(t.Context(), "admin-1"); err != nil {
 			t.Fatalf("Cargar() = %v, quiere nil", err)
 		}
 
-		if ciudad := base.terminales["Terminal Lima Norte"]; ciudad != "Lima" {
+		if ciudad := base.terminales["Terminal Lima Norte"].Ciudad; ciudad != "Lima" {
 			t.Errorf("ciudad de Terminal Lima Norte = %q, quiere Lima", ciudad)
 		}
 	})
 
 	t.Run("las salidas empiezan mañana a las 20:00 de Lima y llegan según su ruta", func(t *testing.T) {
-		base := &cargaEnMemoria{terminales: map[string]string{}}
+		base := &cargaEnMemoria{terminales: map[string]dominio.Terminal{}}
 		if _, err := aplicacion.NuevaCargaInicial(base, ahora).Cargar(t.Context(), "admin-1"); err != nil {
 			t.Fatalf("Cargar() = %v, quiere nil", err)
 		}
@@ -107,7 +107,7 @@ func TestCargarDatosIniciales(t *testing.T) {
 	})
 
 	t.Run("cada salida tiene la tarifa de cada tramo en cada tipo de asiento de su bus", func(t *testing.T) {
-		base := &cargaEnMemoria{terminales: map[string]string{}}
+		base := &cargaEnMemoria{terminales: map[string]dominio.Terminal{}}
 		if _, err := aplicacion.NuevaCargaInicial(base, ahora).Cargar(t.Context(), "admin-1"); err != nil {
 			t.Fatalf("Cargar() = %v, quiere nil", err)
 		}
@@ -125,7 +125,7 @@ func TestCargarDatosIniciales(t *testing.T) {
 	})
 
 	t.Run("cargar dos veces no repite nada", func(t *testing.T) {
-		base := &cargaEnMemoria{terminales: map[string]string{}}
+		base := &cargaEnMemoria{terminales: map[string]dominio.Terminal{}}
 		carga := aplicacion.NuevaCargaInicial(base, ahora)
 		if _, err := carga.Cargar(t.Context(), "admin-1"); err != nil {
 			t.Fatalf("primer Cargar() = %v, quiere nil", err)
@@ -138,7 +138,7 @@ func TestCargarDatosIniciales(t *testing.T) {
 	})
 
 	t.Run("hay buses de distinta capacidad para probar el cambio de bus", func(t *testing.T) {
-		base := &cargaEnMemoria{terminales: map[string]string{}}
+		base := &cargaEnMemoria{terminales: map[string]dominio.Terminal{}}
 		if _, err := aplicacion.NuevaCargaInicial(base, ahora).Cargar(t.Context(), "admin-1"); err != nil {
 			t.Fatalf("Cargar() = %v, quiere nil", err)
 		}

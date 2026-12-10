@@ -21,7 +21,7 @@ type BaseDeCarga interface {
 
 type TransaccionDeCarga interface {
 	HayRutas(ctx context.Context) (bool, error)
-	GuardarTerminal(ctx context.Context, nombre, ciudad string) error
+	GuardarTerminal(ctx context.Context, terminal dominio.Terminal) error
 	GuardarRuta(ctx context.Context, ruta dominio.Ruta) (int64, error)
 	GuardarBus(ctx context.Context, bus dominio.Bus) (int64, error)
 	CrearSalidas(ctx context.Context, salidas []NuevaSalida) ([]int64, error)
@@ -68,7 +68,7 @@ func (c *CargaInicial) Cargar(ctx context.Context, quien string) (ResumenCarga, 
 		}
 		for _, ciudad := range ciudadesDelCatalogo() {
 			for _, nombre := range append([]string{nombreTerminal(ciudad)}, terminalesAlternas()[ciudad]...) {
-				if err := tx.GuardarTerminal(ctx, nombre, ciudad); err != nil {
+				if err := tx.GuardarTerminal(ctx, dominio.Terminal{Nombre: nombre, Ciudad: ciudad}); err != nil {
 					return fmt.Errorf("guardar la terminal %s: %w", nombre, err)
 				}
 			}

@@ -289,8 +289,8 @@ func (t *transaccion) HayRutas(ctx context.Context) (bool, error) {
 	return hay, err
 }
 
-func (t *transaccion) GuardarTerminal(ctx context.Context, nombre, ciudad string) error {
-	_, err := t.tx.Exec(ctx, "INSERT INTO terminales (nombre, ciudad) VALUES ($1, $2) ON CONFLICT (nombre) DO NOTHING", nombre, ciudad)
+func (t *transaccion) GuardarTerminal(ctx context.Context, terminal dominio.Terminal) error {
+	_, err := t.tx.Exec(ctx, "INSERT INTO terminales (nombre, ciudad) VALUES ($1, $2) ON CONFLICT (nombre) DO NOTHING", terminal.Nombre, terminal.Ciudad)
 	return err
 }
 
