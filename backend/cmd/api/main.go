@@ -69,12 +69,14 @@ func run(ctx context.Context, variable func(string) string) error {
 	viajes, cerrarCache := viajesDeLaBusqueda(ctx, pool, config.cache)
 	defer cerrarCache()
 	buscador := busquedaaplicacion.NuevoBuscador(viajes, time.Now)
+	// Elegir un servicio lee el precio de la base, sin caché, para que nadie pague un precio viejo.
+	eleccion := busquedaaplicacion.NuevaEleccion(busquedapostgres.NuevoRepositorio(pool), time.Now)
 
 	puerto := config.puerto
 	verificador := cognito.NuevoVerificador(config.emisores, &http.Client{Timeout: esperaLlavesDeAWS}, time.Now)
 	servidor := &http.Server{
 		Addr:              ":" + puerto,
-		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, buscador),
+		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, buscador, eleccion),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
