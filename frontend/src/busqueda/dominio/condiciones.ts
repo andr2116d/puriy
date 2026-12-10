@@ -18,3 +18,9 @@ export const equipaje = {
   ] satisfies Prohibido[],
   exceso: 'El exceso se paga en la terminal según el peso, antes de embarcar.',
 } as const
+
+export const asientosPreferenciales = {
+  para: ['Personas con discapacidad', 'Mujeres embarazadas', 'Adultos mayores'],
+  donde: 'Están marcados en el mapa de asientos, en el siguiente paso.',
+  confirmacion: 'El personal los confirma en el embarque.',
+} as const
