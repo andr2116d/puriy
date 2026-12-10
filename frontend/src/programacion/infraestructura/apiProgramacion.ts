@@ -1,4 +1,5 @@
-import { campo, fecha, numero, pedirConToken, texto } from '../../acceso/infraestructura/pedirConToken'
+import { pedirConToken } from '../../acceso/infraestructura/pedirConToken'
+import { campo, fecha, numero, texto } from '../../compartido/leerJson'
 import type { ApiProgramacion } from '../aplicacion/puertos'
 import { CargaNoDisponibleError } from '../dominio/errores'
 import type { ResumenCarga, ResumenSalida } from '../dominio/salida'

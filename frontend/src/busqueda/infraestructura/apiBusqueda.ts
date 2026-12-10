@@ -1,4 +1,4 @@
-import { campo, fecha, numero, texto } from '../../acceso/infraestructura/pedirConToken'
+import { campo, fecha, numero, texto } from '../../compartido/leerJson'
 import type { ApiBusqueda } from '../aplicacion/puertos'
 import { BusquedaRechazadaError } from '../dominio/errores'
 import type { Conexion, Parada, Servicio, Viaje } from '../dominio/viaje'
