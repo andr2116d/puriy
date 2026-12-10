@@ -195,7 +195,7 @@ async function elegir(servicio: ServicioDelViaje) {
           </section>
           <section
             aria-labelledby="titulo-equipaje"
-            class="flex items-center gap-4 rounded-2xl bg-arena px-5 py-4"
+            class="flex items-center gap-4 rounded-2xl border border-noche/10 bg-white px-5 py-4"
           >
             <svg
               viewBox="0 0 24 24"
