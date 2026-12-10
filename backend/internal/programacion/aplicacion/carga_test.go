@@ -2,6 +2,7 @@ package aplicacion_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -90,6 +91,22 @@ func TestCargarDatosIniciales(t *testing.T) {
 
 		if ciudad := base.terminales["Terminal Lima Norte"].Ciudad; ciudad != "Lima" {
 			t.Errorf("ciudad de Terminal Lima Norte = %q, quiere Lima", ciudad)
+		}
+	})
+
+	t.Run("cada terminal tiene una dirección y una referencia que dicen que son de ejemplo", func(t *testing.T) {
+		base := &cargaEnMemoria{terminales: map[string]dominio.Terminal{}}
+		if _, err := aplicacion.NuevaCargaInicial(base, ahora).Cargar(t.Context(), "admin-1"); err != nil {
+			t.Fatalf("Cargar() = %v, quiere nil", err)
+		}
+
+		for nombre, terminal := range base.terminales {
+			if !strings.Contains(terminal.Direccion, terminal.Ciudad) || !strings.Contains(terminal.Referencia, "ejemplo") {
+				t.Errorf("%s: dirección %q y referencia %q; quiere la ciudad en la dirección y que diga que es de ejemplo", nombre, terminal.Direccion, terminal.Referencia)
+			}
+		}
+		if base.terminales["Terminal Lima"].Direccion == base.terminales["Terminal Lima Norte"].Direccion {
+			t.Error("las dos terminales de Lima tienen la misma dirección")
 		}
 	})
 
