@@ -4,13 +4,15 @@ import { useId } from 'vue'
 defineOptions({ inheritAttrs: false })
 
 const modelo = defineModel<string>({ required: true })
-const { etiqueta, ayuda = '' } = defineProps<{
+const { etiqueta, ayuda = '', error = '' } = defineProps<{
   etiqueta: string
   ayuda?: string
+  error?: string
 }>()
 
 const id = useId()
 const idAyuda = `${id}-ayuda`
+const idError = `${id}-error`
 </script>
 
 <template>
@@ -24,9 +26,10 @@ const idAyuda = `${id}-ayuda`
         :id="id"
         v-model="modelo"
         v-bind="$attrs"
-        :aria-describedby="ayuda ? idAyuda : undefined"
+        :aria-describedby="error ? idError : ayuda ? idAyuda : undefined"
+        :aria-invalid="error ? true : undefined"
         class="h-12 w-full rounded-md border border-noche/15 bg-white px-4 text-base text-noche transition-colors placeholder:text-noche/35 hover:border-noche/30 focus:border-amanecer"
-        :class="{ 'pr-24': $slots.accion }"
+        :class="{ 'pr-24': $slots.accion, 'border-quemado': error }"
       >
       <div
         v-if="$slots.accion"
@@ -35,6 +38,13 @@ const idAyuda = `${id}-ayuda`
         <slot name="accion" />
       </div>
     </div>
+    <p
+      v-if="error"
+      :id="idError"
+      class="text-xs font-medium text-quemado"
+    >
+      {{ error }}
+    </p>
     <p
       v-if="ayuda"
       :id="idAyuda"
