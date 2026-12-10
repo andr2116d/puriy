@@ -7,6 +7,8 @@ locals {
 
 data "aws_caller_identity" "this" {}
 
+data "aws_region" "this" {}
+
 data "aws_iam_policy_document" "llave" {
   #checkov:skip=CKV_AWS_109:en una política de llave el recurso * es la propia llave, y la cuenta necesita control total para no quedarse sin acceso
   #checkov:skip=CKV_AWS_111:en una política de llave el recurso * es la propia llave, y la cuenta necesita control total para no quedarse sin acceso
@@ -63,4 +65,32 @@ resource "aws_secretsmanager_secret_version" "this" {
   secret_id                = aws_secretsmanager_secret.this.id
   secret_string_wo         = "sk_simulada_${ephemeral.aws_secretsmanager_random_password.this.random_password}"
   secret_string_wo_version = local.version_llave
+}
+
+data "aws_iam_policy_document" "leer" {
+  statement {
+    sid       = "LeerLaLlaveDeLaPasarela"
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = [aws_secretsmanager_secret.this.arn]
+  }
+
+  statement {
+    sid       = "DescifrarlaSoloPorSecretsManager"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.this.arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["secretsmanager.${data.aws_region.this.region}.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "leer" {
+  count = var.rol_api_name == null ? 0 : 1
+
+  name   = "llave-de-la-pasarela"
+  role   = var.rol_api_name
+  policy = data.aws_iam_policy_document.leer.json
 }

@@ -14,3 +14,9 @@ variable "entorno" {
     error_message = "El entorno debe ser local, dev, qa o prod."
   }
 }
+
+variable "rol_api_name" {
+  type        = string
+  description = "Rol de la tarea de la API, que puede leer la llave de la pasarela. En local no hay tarea y va en null."
+  default     = null
+}
