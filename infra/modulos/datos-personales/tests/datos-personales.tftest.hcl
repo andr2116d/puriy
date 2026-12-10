@@ -25,6 +25,11 @@ run "la_llave_que_cifra_rota_sola" {
     condition     = aws_kms_key.cifrado.enable_key_rotation
     error_message = "La llave que cifra los documentos debe rotar."
   }
+
+  assert {
+    condition     = aws_kms_key.huella.key_usage == "GENERATE_VERIFY_MAC"
+    error_message = "La huella de los documentos debe salir de una llave HMAC."
+  }
 }
 
 run "solo_la_api_usa_las_llaves" {
@@ -32,7 +37,7 @@ run "solo_la_api_usa_las_llaves" {
 
   assert {
     condition = alltrue([
-      for sentencia in data.aws_iam_policy_document.cifrado.statement :
+      for sentencia in concat(data.aws_iam_policy_document.cifrado.statement, data.aws_iam_policy_document.huella.statement) :
       alltrue([for p in sentencia.principals : p.identifiers == toset([var.rol_api_arn])])
       if length(setintersection(sentencia.actions, ["kms:Encrypt", "kms:Decrypt", "kms:GenerateMac", "kms:*"])) > 0
     ])
