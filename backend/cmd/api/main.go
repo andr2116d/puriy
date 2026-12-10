@@ -9,16 +9,21 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/jackc/pgx/v5/pgxpool"
+	valkeygo "github.com/valkey-io/valkey-go"
 
 	"github.com/andr2116d/puriy/backend/internal/acceso/aplicacion"
 	"github.com/andr2116d/puriy/backend/internal/acceso/cognito"
 	"github.com/andr2116d/puriy/backend/internal/basedatos"
+	busquedaaplicacion "github.com/andr2116d/puriy/backend/internal/busqueda/aplicacion"
+	busquedapostgres "github.com/andr2116d/puriy/backend/internal/busqueda/postgres"
+	"github.com/andr2116d/puriy/backend/internal/busqueda/valkey"
 	fotos3 "github.com/andr2116d/puriy/backend/internal/foto/s3"
 	programacionaplicacion "github.com/andr2116d/puriy/backend/internal/programacion/aplicacion"
 	programacionhttp "github.com/andr2116d/puriy/backend/internal/programacion/httpapi"
@@ -28,6 +33,8 @@ import (
 const (
 	tiempoDeApagado   = 10 * time.Second
 	esperaLlavesDeAWS = 5 * time.Second
+	// pausaParaReconectarCache es cuánto se espera entre un intento y otro de conectar a Valkey.
+	pausaParaReconectarCache = 5 * time.Second
 )
 
 func main() {
@@ -59,11 +66,15 @@ func run(ctx context.Context, variable func(string) string) error {
 		return err
 	}
 
+	viajes, cerrarCache := viajesDeLaBusqueda(ctx, pool, config.cache)
+	defer cerrarCache()
+	buscador := busquedaaplicacion.NuevoBuscador(viajes, time.Now)
+
 	puerto := config.puerto
 	verificador := cognito.NuevoVerificador(config.emisores, &http.Client{Timeout: esperaLlavesDeAWS}, time.Now)
 	servidor := &http.Server{
 		Addr:              ":" + puerto,
-		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion),
+		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, buscador),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -88,6 +99,27 @@ func run(ctx context.Context, variable func(string) string) error {
 		return fmt.Errorf("escuchar en el puerto %s: %w", puerto, err)
 	}
 	return nil
+}
+
+// viajesDeLaBusqueda pone Valkey delante de la base si hay caché. La conexión se intenta en segundo
+// plano: mientras Valkey no responde, la API busca en la base, porque la caché solo alivia la carga.
+// La función que devuelve deja de intentar, espera a que el intento termine y cierra el cliente.
+func viajesDeLaBusqueda(ctx context.Context, pool *pgxpool.Pool, config *valkey.Configuracion) (busquedaaplicacion.Viajes, func()) {
+	repositorio := busquedapostgres.NuevoRepositorio(pool)
+	if config == nil {
+		return repositorio, func() {}
+	}
+	cache := valkey.NuevaCache(repositorio)
+	ctx, cancelar := context.WithCancel(ctx)
+	var intento sync.WaitGroup
+	intento.Go(func() {
+		cache.Conectar(ctx, func() (valkeygo.Client, error) { return valkey.Conectar(*config) }, pausaParaReconectarCache)
+	})
+	return cache, func() {
+		cancelar()
+		intento.Wait()
+		cache.Cerrar()
+	}
 }
 
 // serviciosDeProgramacion arma la administración de rutas, buses y salidas. Las fotos se firman con

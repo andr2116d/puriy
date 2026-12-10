@@ -17,7 +17,3 @@ export async function pedirConToken(ruta: string, tokenAcceso: string, metodo = 
   const texto = await respuesta.text()
   return { estado: respuesta.status, cuerpo: texto ? JSON.parse(texto) : null }
 }
-
-export function campo(cuerpo: unknown, nombre: string): unknown {
-  return typeof cuerpo === 'object' && cuerpo !== null ? (cuerpo as Record<string, unknown>)[nombre] : undefined
-}

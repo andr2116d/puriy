@@ -56,6 +56,11 @@ describe('crearRuteador', () => {
     expect((await navegar('/recuperar-acceso', null)).name).toBe('recuperar-acceso')
   })
 
+  it('deja buscar viajes sin sesión', async () => {
+    expect((await navegar('/', null)).name).toBe('inicio')
+    expect((await navegar('/viajes?origen=Lima&destino=Trujillo&fecha=2026-12-11', null)).name).toBe('viajes')
+  })
+
   it('guarda el rol de la sesión para el resto de la web', async () => {
     await navegar('/recuperar-acceso', 'supervisor')
 

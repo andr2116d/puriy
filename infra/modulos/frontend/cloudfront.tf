@@ -145,6 +145,33 @@ data "aws_cloudfront_cache_policy" "sin_cache" {
   name = "Managed-CachingDisabled"
 }
 
+# La lista de ciudades es la misma para todos y cambia muy poco: CloudFront la guarda una hora y
+# casi ningún pedido llega a la API, aun en un feriado.
+resource "aws_cloudfront_cache_policy" "ciudades" {
+  name        = "${local.nombre}-ciudades"
+  comment     = "Guarda una hora la lista de ciudades de ${local.nombre}."
+  min_ttl     = 0
+  default_ttl = 3600
+  max_ttl     = 3600
+
+  parameters_in_cache_key_and_forwarded_to_origin {
+    enable_accept_encoding_brotli = true
+    enable_accept_encoding_gzip   = true
+
+    cookies_config {
+      cookie_behavior = "none"
+    }
+
+    headers_config {
+      header_behavior = "none"
+    }
+
+    query_strings_config {
+      query_string_behavior = "none"
+    }
+  }
+}
+
 # Pasa a la API todo lo del pedido menos el Host, que debe ser el del certificado del balanceador.
 data "aws_cloudfront_origin_request_policy" "api" {
   name = "Managed-AllViewerExceptHostHeader"
@@ -196,6 +223,19 @@ resource "aws_cloudfront_distribution" "this" {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.spa.arn
     }
+  }
+
+  # Va antes que /api/* porque CloudFront usa el primer patrón que coincide.
+  ordered_cache_behavior {
+    path_pattern               = "/api/ciudades"
+    target_origin_id           = "api"
+    viewer_protocol_policy     = "https-only"
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = aws_cloudfront_cache_policy.ciudades.id
+    origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.api.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.this.id
   }
 
   ordered_cache_behavior {

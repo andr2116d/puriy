@@ -1,0 +1,6 @@
+# Falsos positivos ya subidos: la contraseña de prueba que se da al simulador de Terraform en vez de
+# la que genera Secrets Manager. No es una llave real y ya se reemplazó por una que no parece llave.
+f6c01e3c4b4b507d30f8bd39851e4f6fc1849198:infra/entornos/qa/tests/entorno.tftest.hcl:generic-api-key:19
+f6c01e3c4b4b507d30f8bd39851e4f6fc1849198:infra/entornos/dev/tests/entorno.tftest.hcl:generic-api-key:19
+f6c01e3c4b4b507d30f8bd39851e4f6fc1849198:infra/entornos/prod/tests/entorno.tftest.hcl:generic-api-key:19
+2840abfc30b3eee832cc201f56c55d092d91b82d:infra/modulos/cache/tests/cache.tftest.hcl:generic-api-key:20

@@ -1,4 +1,5 @@
-import { campo, pedirConToken } from '../../acceso/infraestructura/pedirConToken'
+import { pedirConToken } from '../../acceso/infraestructura/pedirConToken'
+import { campo, fecha, numero, texto } from '../../compartido/leerJson'
 import type { ApiProgramacion } from '../aplicacion/puertos'
 import { CargaNoDisponibleError } from '../dominio/errores'
 import type { ResumenCarga, ResumenSalida } from '../dominio/salida'
@@ -7,21 +8,6 @@ async function pedir(ruta: string, tokenAcceso: string, metodo?: string): Promis
   const { estado, cuerpo } = await pedirConToken(ruta, tokenAcceso, metodo)
   if (estado !== 200) throw new Error(`la API respondió ${estado} en ${ruta}`)
   return cuerpo
-}
-
-function numero(cuerpo: unknown, nombre: string): number | undefined {
-  const valor = campo(cuerpo, nombre)
-  return typeof valor === 'number' ? valor : undefined
-}
-
-function texto(cuerpo: unknown, nombre: string): string | undefined {
-  const valor = campo(cuerpo, nombre)
-  return typeof valor === 'string' ? valor : undefined
-}
-
-function fecha(cuerpo: unknown, nombre: string): Date | undefined {
-  const valor = new Date(texto(cuerpo, nombre) ?? Number.NaN)
-  return Number.isNaN(valor.getTime()) ? undefined : valor
 }
 
 function aResumenCarga(cuerpo: unknown): ResumenCarga {

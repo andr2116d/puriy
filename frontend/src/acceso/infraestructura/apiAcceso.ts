@@ -1,6 +1,7 @@
 import type { ApiAcceso } from '../aplicacion/puertos'
 import { esRol, type Panel } from '../dominio/rol'
-import { campo, pedirConToken } from './pedirConToken'
+import { campo } from '../../compartido/leerJson'
+import { pedirConToken } from './pedirConToken'
 
 async function pedir(ruta: string, tokenAcceso: string): Promise<unknown> {
   const { estado, cuerpo } = await pedirConToken(ruta, tokenAcceso)

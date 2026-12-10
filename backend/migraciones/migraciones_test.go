@@ -2,8 +2,10 @@ package migraciones_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -212,6 +214,34 @@ func TestTerminalesDeSalida(t *testing.T) {
 		err := ejecutar(t, pool, cambiar, salida, 0, norte)
 		quiereCodigo(t, err, codigoRestriccion)
 	})
+}
+
+// La búsqueda pide las salidas que están en camino durante un día; sin el índice, PostgreSQL
+// recorre todas las salidas, también las de meses pasados.
+func TestSalidasEnCamino(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	conexion, err := pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatalf("Acquire() = %v", err)
+	}
+	defer conexion.Release()
+	if _, err := conexion.Exec(t.Context(), "SET enable_seqscan = off"); err != nil {
+		t.Fatalf("SET enable_seqscan = %v", err)
+	}
+
+	filas, err := conexion.Query(t.Context(), `
+		EXPLAIN (FORMAT TEXT) SELECT id FROM salidas s
+		WHERE NOT s.cancelada AND tstzrange(s.sale_en, s.llega_en) && tstzrange(now(), now() + interval '1 day')`)
+	if err != nil {
+		t.Fatalf("EXPLAIN = %v", err)
+	}
+	lineas, err := pgx.CollectRows(filas, pgx.RowTo[string])
+	if err != nil {
+		t.Fatalf("leer el plan: %v", err)
+	}
+	if plan := strings.Join(lineas, " | "); !strings.Contains(plan, "salidas_en_camino") {
+		t.Errorf("el plan de la búsqueda por día es %q, quiere que use el índice salidas_en_camino", plan)
+	}
 }
 
 func ejecutar(t *testing.T, pool *pgxpool.Pool, sql string, argumentos ...any) error {

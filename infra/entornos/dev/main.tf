@@ -41,6 +41,18 @@ module "base_datos" {
   proteccion_borrado_habilitada = false
 }
 
+module "cache" {
+  source = "../../modulos/cache"
+
+  proyecto              = local.proyecto
+  entorno               = local.entorno
+  vpc_id                = module.red.vpc_id
+  subred_ids            = module.red.subred_datos_ids
+  grupos_permitidos_ids = { api = module.api.grupo_seguridad_tareas_id }
+  tipo_nodo             = "cache.t4g.micro"
+  nodos                 = 1
+}
+
 module "identidad" {
   source = "../../modulos/identidad"
 
@@ -97,6 +109,14 @@ module "api" {
     BUCKET_MEDIOS             = module.medios.bucket_id
     # Prod no la tiene: ahí nadie puede cargar las rutas de ejemplo.
     DATOS_DE_EJEMPLO = "true"
+  }
+
+  cache = {
+    direccion          = module.cache.direccion
+    puerto             = module.cache.puerto
+    secreto_arn        = module.cache.secreto_arn
+    llave_arn          = module.cache.llave_arn
+    grupo_seguridad_id = module.cache.grupo_seguridad_id
   }
 
   temas_eventos = {

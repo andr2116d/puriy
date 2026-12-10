@@ -1,0 +1,96 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import { BusquedaInvalidaError } from '../dominio/errores'
+import type { Oferta, Viaje } from '../dominio/viaje'
+import { crearBusqueda } from './busqueda'
+import type { ApiBusqueda } from './puertos'
+
+function viaje(salidaId: number): Viaje {
+  const hora = new Date('2026-12-11T10:00:00Z')
+  return {
+    salidaId,
+    sube: { orden: 1, ciudad: 'Lima', terminal: 'Terminal Lima', hora },
+    baja: { orden: 2, ciudad: 'Trujillo', terminal: 'Terminal Trujillo', hora },
+    duracionMinutos: 540,
+    precioDesdeCentimos: 4500,
+    servicios: [{ tipoAsiento: 'Semicama', precioCentimos: 4500 }],
+    asientosLibres: 30,
+  }
+}
+
+function oferta(salidaId: number): Oferta {
+  return { viajes: [viaje(salidaId)], conexiones: [] }
+}
+
+function apiEnMemoria(): ApiBusqueda & { pedidos: string[] } {
+  const pedidos: string[] = []
+  return {
+    pedidos,
+    ciudades: async () => ['Lima', 'Trujillo'],
+    viajes: async (origen, destino, fecha) => {
+      pedidos.push(`${origen}-${destino}-${fecha}`)
+      return oferta(pedidos.length)
+    },
+  }
+}
+
+const ahora = () => new Date('2026-12-09T15:00:00Z')
+
+describe('busqueda.buscar', () => {
+  it('busca solo la ida si no hay regreso', async () => {
+    const api = apiEnMemoria()
+
+    const resultado = await crearBusqueda({ api, ahora }).buscar({ origen: 'Lima', destino: 'Trujillo', fecha: '2026-12-11' })
+
+    expect(api.pedidos).toEqual(['Lima-Trujillo-2026-12-11'])
+    expect(resultado).toEqual({ ida: oferta(1) })
+  })
+
+  it('con regreso busca también la vuelta en sentido contrario', async () => {
+    const api = apiEnMemoria()
+
+    const resultado = await crearBusqueda({ api, ahora }).buscar({
+      origen: 'Lima',
+      destino: 'Trujillo',
+      fecha: '2026-12-11',
+      regreso: '2026-12-14',
+    })
+
+    expect(api.pedidos).toEqual(['Lima-Trujillo-2026-12-11', 'Trujillo-Lima-2026-12-14'])
+    expect(resultado).toEqual({ ida: oferta(1), vuelta: oferta(2) })
+  })
+
+  it('pide la ida y la vuelta a la vez, sin esperar una para pedir la otra', async () => {
+    const api = apiEnMemoria()
+    const viajes = vi.fn<ApiBusqueda['viajes']>(() => new Promise(() => {}))
+    api.viajes = viajes
+
+    void crearBusqueda({ api, ahora }).buscar({ origen: 'Lima', destino: 'Trujillo', fecha: '2026-12-11', regreso: '2026-12-14' })
+
+    expect(viajes).toHaveBeenCalledTimes(2)
+  })
+
+  it('no llama a la API si la búsqueda no es válida', async () => {
+    const api = apiEnMemoria()
+
+    const busqueda = crearBusqueda({ api, ahora }).buscar({ origen: 'Lima', destino: 'Lima', fecha: '2026-12-11' })
+
+    await expect(busqueda).rejects.toThrow(BusquedaInvalidaError)
+    await expect(busqueda).rejects.toMatchObject({ motivo: 'misma-ciudad' })
+    expect(api.pedidos).toEqual([])
+  })
+})
+
+describe('busqueda.ciudades', () => {
+  it('devuelve las ciudades de la API', async () => {
+    expect(await crearBusqueda({ api: apiEnMemoria(), ahora }).ciudades()).toEqual(['Lima', 'Trujillo'])
+  })
+})
+
+describe('busqueda.hoy', () => {
+  it('es la fecha de Lima aunque en UTC ya sea el día siguiente', () => {
+    const tarde = () => new Date('2026-12-10T03:00:00Z')
+
+    expect(crearBusqueda({ api: apiEnMemoria(), ahora: tarde }).hoy()).toBe('2026-12-09')
+  })
+})

@@ -221,6 +221,34 @@ run "la_api_va_por_el_origen_privado" {
   }
 }
 
+run "la_lista_de_ciudades_se_guarda_una_hora" {
+  command = apply
+
+  assert {
+    condition = (
+      aws_cloudfront_distribution.this.ordered_cache_behavior[0].path_pattern == "/api/ciudades"
+      && aws_cloudfront_distribution.this.ordered_cache_behavior[0].target_origin_id == "api"
+      && aws_cloudfront_distribution.this.ordered_cache_behavior[0].cache_policy_id == aws_cloudfront_cache_policy.ciudades.id
+      && toset(aws_cloudfront_distribution.this.ordered_cache_behavior[0].allowed_methods) == toset(["GET", "HEAD"])
+    )
+    error_message = "/api/ciudades debe ir a la API con su propia caché y antes que /api/*, porque CloudFront toma el primer patrón que coincide."
+  }
+
+  assert {
+    condition     = aws_cloudfront_cache_policy.ciudades.default_ttl == 3600 && aws_cloudfront_cache_policy.ciudades.max_ttl == 3600
+    error_message = "La lista de ciudades debe guardarse una hora."
+  }
+
+  assert {
+    condition = (
+      one(aws_cloudfront_cache_policy.ciudades.parameters_in_cache_key_and_forwarded_to_origin[0].cookies_config).cookie_behavior == "none"
+      && one(aws_cloudfront_cache_policy.ciudades.parameters_in_cache_key_and_forwarded_to_origin[0].headers_config).header_behavior == "none"
+      && one(aws_cloudfront_cache_policy.ciudades.parameters_in_cache_key_and_forwarded_to_origin[0].query_strings_config).query_string_behavior == "none"
+    )
+    error_message = "La lista es la misma para todos, así que la llave de la caché no debe llevar cookies, cabeceras ni parámetros."
+  }
+}
+
 run "las_rutas_de_la_web_devuelven_index" {
   command = apply
 
