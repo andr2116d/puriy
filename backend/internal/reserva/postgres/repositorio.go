@@ -219,3 +219,13 @@ func (r *Repositorio) Soltar(ctx context.Context, compraID, titular string, asie
 	}
 	return nil
 }
+
+// LiberarVencidos borra las compras cuyo plazo venció, con sus apartados, y dice cuántas eran. El
+// mapa ya los ignora antes de que se borren.
+func (r *Repositorio) LiberarVencidos(ctx context.Context, ahora time.Time) (int, error) {
+	borradas, err := r.pool.Exec(ctx, "DELETE FROM compras WHERE vence_en <= $1", ahora)
+	if err != nil {
+		return 0, fmt.Errorf("liberar los apartados vencidos: %w", err)
+	}
+	return int(borradas.RowsAffected()), nil
+}

@@ -25,3 +25,17 @@ func trabajar(ctx context.Context, publicar func(context.Context) (int, error), 
 		}
 	}
 }
+
+// repetir corre la tarea de inmediato y después cada vez que pasa la espera, aunque falle, hasta que
+// el contexto se cancela.
+func repetir(ctx context.Context, espera time.Duration, tarea func(context.Context) error) {
+	for ctx.Err() == nil {
+		if err := tarea(ctx); err != nil {
+			slog.ErrorContext(ctx, "falló la tarea periódica", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(espera):
+		}
+	}
+}

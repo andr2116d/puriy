@@ -238,3 +238,25 @@ func TestSoltarYLimiteDeCompras(t *testing.T) {
 		}
 	})
 }
+
+func TestLiberarVencidos(t *testing.T) {
+	_, repositorio, salida := conSalida(t)
+	pedido := aplicacion.Pedido{SalidaID: salida, Tramo: limaTrujillo, Titular: "ana", Asiento: 1}
+	compra, err := apartar(t, repositorio, pedido, ahora)
+	if err != nil {
+		t.Fatalf("Apartar() = %v", err)
+	}
+
+	for _, p := range []struct {
+		en     time.Duration
+		quiere int
+	}{{en: 9 * time.Minute, quiere: 0}, {en: 10 * time.Minute, quiere: 1}, {en: 11 * time.Minute, quiere: 0}} {
+		liberadas, err := repositorio.LiberarVencidos(t.Context(), ahora.Add(p.en))
+		if err != nil || liberadas != p.quiere {
+			t.Errorf("LiberarVencidos(a los %v) = (%d, %v), quiere (%d, nil)", p.en, liberadas, err, p.quiere)
+		}
+	}
+	if _, err := repositorio.Compra(t.Context(), compra.ID, "ana"); !errors.Is(err, dominio.ErrCompraNoExiste) {
+		t.Errorf("Compra() liberada = %v, quiere %v", err, dominio.ErrCompraNoExiste)
+	}
+}

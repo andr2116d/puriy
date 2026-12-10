@@ -114,3 +114,20 @@ func TestTrabajar(t *testing.T) {
 		})
 	})
 }
+
+func TestRepetir(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancelar := context.WithTimeout(t.Context(), 40*time.Second)
+		defer cancelar()
+		var veces int
+
+		repetir(ctx, 15*time.Second, func(context.Context) error {
+			veces++
+			return errors.New("la base no responde")
+		})
+
+		if veces != 3 {
+			t.Errorf("la tarea corrió %d veces en 40 segundos, quiere 3 aunque falle", veces)
+		}
+	})
+}
