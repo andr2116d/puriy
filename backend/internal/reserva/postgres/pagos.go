@@ -20,6 +20,8 @@ const (
 	codigoRepetido = "23505"
 	// Un código repetido es muy raro; con estos intentos no se pierde una venta por eso.
 	intentosDeCodigo = 5
+	// Los apartados de un pago en revisión se quedan hasta que alguien lo resuelva.
+	hastaResolver = 100 * 365 * 24 * time.Hour
 )
 
 var vendido = tipoDeCambio{evento: "AsientoVendido", estado: "vendido"}
@@ -171,6 +173,27 @@ func (r *Repositorio) Iniciar(ctx context.Context, compraID, titular string, aho
 		return dominio.Pago{}, false, fmt.Errorf("iniciar el pago: %w", err)
 	}
 	return pago, nuevo, nil
+}
+
+func (r *Repositorio) Rechazar(ctx context.Context, pago dominio.Pago, motivo string) error {
+	_, err := r.pool.Exec(ctx, "UPDATE pagos SET estado = $2, motivo = $3 WHERE id = $1", pago.ID, dominio.Rechazado, motivo)
+	return err
+}
+
+func (r *Repositorio) Devolver(ctx context.Context, pago dominio.Pago, cargoID string) error {
+	_, err := r.pool.Exec(ctx, "UPDATE pagos SET estado = $2, cargo_id = $3 WHERE id = $1", pago.ID, dominio.Devuelto, cargoID)
+	return err
+}
+
+func (r *Repositorio) Revisar(ctx context.Context, pago dominio.Pago, cargoID string, ahora time.Time) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "UPDATE pagos SET estado = $2, cargo_id = $3 WHERE id = $1", pago.ID, dominio.EnRevision, cargoID)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, "UPDATE compras SET vence_en = $2 WHERE id::text = $1", pago.CompraID, ahora.Add(hastaResolver))
+		return err
+	})
 }
 
 func (r *Repositorio) Confirmar(ctx context.Context, pago dominio.Pago, cargoID string, ahora time.Time) (dominio.Pago, error) {
