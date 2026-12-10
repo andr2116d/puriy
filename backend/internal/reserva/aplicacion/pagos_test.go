@@ -119,4 +119,22 @@ func TestPagar(t *testing.T) {
 		}
 	})
 
+	inciertos := []struct {
+		nombre   string
+		cobros   *cobrosEnMemoria
+		pasarela *pasarelaFalsa
+	}{
+		{nombre: "la pasarela no responde", cobros: &cobrosEnMemoria{}, pasarela: &pasarelaFalsa{cobro: context.DeadlineExceeded}},
+		{nombre: "falla guardar la venta tras cobrar", cobros: &cobrosEnMemoria{alConfirmar: errors.New("sin base")}, pasarela: &pasarelaFalsa{}},
+	}
+	for _, p := range inciertos {
+		t.Run(p.nombre+": queda en revisión", func(t *testing.T) {
+			pago, err := pagar(t, p.cobros, p.pasarela)
+
+			if err != nil || pago.Estado != dominio.EnRevision || !p.cobros.revisado {
+				t.Errorf("Pagar() = (%q, %v), quiere en revisión", pago.Estado, err)
+			}
+		})
+	}
+
 }

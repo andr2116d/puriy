@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
@@ -75,11 +76,20 @@ func (p *Pagos) Pagar(ctx context.Context, compraID, titular, token string) (dom
 		return dominio.Pago{}, rechazo
 	}
 	if err != nil {
-		return dominio.Pago{}, err
+		return p.enRevision(ctx, pago, "", err)
 	}
 	vendido, err := p.cobros.Confirmar(ctx, pago, cargo, p.ahora())
 	if err != nil {
-		return dominio.Pago{}, err
+		return p.enRevision(ctx, pago, cargo, err)
 	}
 	return vendido, nil
+}
+
+func (p *Pagos) enRevision(ctx context.Context, pago dominio.Pago, cargo string, causa error) (dominio.Pago, error) {
+	slog.ErrorContext(ctx, "pago en revisión", "pagoID", pago.ID, "error", causa)
+	if err := p.cobros.Revisar(ctx, pago, cargo, p.ahora()); err != nil {
+		return dominio.Pago{}, fmt.Errorf("dejar el pago en revisión: %w", err)
+	}
+	pago.Estado = dominio.EnRevision
+	return pago, nil
 }
