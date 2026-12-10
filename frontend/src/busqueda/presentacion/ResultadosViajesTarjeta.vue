@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { diasDeViaje, formatearDuracion, formatearHora, formatearSoles, type Viaje } from '../dominio/viaje'
+import { diasDespues, formatearDuracion, formatearHora, formatearSoles, textoDiasDespues, type Viaje } from '../dominio/viaje'
 
 const { viaje } = defineProps<{ viaje: Viaje }>()
 
-const dias = computed(() => diasDeViaje(viaje))
+const llegaDespues = computed(() => textoDiasDespues(diasDespues(viaje.sube.hora, viaje.baja.hora)))
 const pocosAsientos = computed(() => viaje.asientosLibres <= 5)
 const asientos = computed(() => (viaje.asientosLibres === 1 ? '1 asiento libre' : `${viaje.asientosLibres} asientos libres`))
 </script>
@@ -33,9 +33,9 @@ const asientos = computed(() => (viaje.asientosLibres === 1 ? '1 asiento libre' 
         <div class="text-right">
           <p class="text-3xl font-medium tracking-tighter tabular-nums sm:text-4xl">
             {{ formatearHora(viaje.baja.hora) }}<sup
-              v-if="dias > 0"
+              v-if="llegaDespues"
               class="ml-1 align-super text-xs font-semibold text-quemado"
-            >+{{ dias }} día</sup>
+            >{{ llegaDespues }}</sup>
           </p>
           <p class="mt-1 text-sm text-noche/65">
             {{ viaje.baja.ciudad }}

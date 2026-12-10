@@ -96,8 +96,13 @@ export function formatearDuracion(minutos: number): string {
   return resto === 0 ? `${horas} h` : `${horas} h ${resto} min`
 }
 
-// Cuántos días de calendario de Lima pasan entre la subida y la bajada, para avisar el "+1 día".
-export function diasDeViaje(viaje: Viaje): number {
-  const [sube, baja] = [viaje.sube.hora, viaje.baja.hora].map((hora) => Date.parse(formatoDia.format(hora)))
-  return Math.round(((baja ?? 0) - (sube ?? 0)) / 86_400_000)
+// Cuántos días de calendario de Lima pasan entre la salida y la llegada, para avisar el "+1 día".
+export function diasDespues(sale: Date, llega: Date): number {
+  const [desde, hasta] = [sale, llega].map((hora) => Date.parse(formatoDia.format(hora)))
+  return Math.round(((hasta ?? 0) - (desde ?? 0)) / 86_400_000)
+}
+
+export function textoDiasDespues(dias: number): string {
+  if (dias <= 0) return ''
+  return dias === 1 ? '+1 día' : `+${dias} días`
 }

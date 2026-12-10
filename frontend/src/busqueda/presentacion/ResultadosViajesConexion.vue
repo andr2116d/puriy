@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { formatearDuracion, formatearHora, formatearSoles, type Conexion } from '../dominio/viaje'
+import { diasDespues, formatearDuracion, formatearHora, formatearSoles, textoDiasDespues, type Conexion } from '../dominio/viaje'
 
 const { conexion } = defineProps<{ conexion: Conexion }>()
 
 const tramos = computed(() => [conexion.primero, conexion.segundo])
+const llegaDespues = computed(() => textoDiasDespues(diasDespues(conexion.primero.sube.hora, conexion.segundo.baja.hora)))
 </script>
 
 <template>
@@ -32,7 +33,10 @@ const tramos = computed(() => [conexion.primero, conexion.segundo])
         </div>
         <div class="text-right">
           <p class="text-3xl font-medium tracking-tighter tabular-nums sm:text-4xl">
-            {{ formatearHora(conexion.segundo.baja.hora) }}
+            {{ formatearHora(conexion.segundo.baja.hora) }}<sup
+              v-if="llegaDespues"
+              class="ml-1 align-super text-xs font-semibold text-quemado"
+            >{{ llegaDespues }}</sup>
           </p>
           <p class="mt-1 text-sm text-noche/65">
             {{ conexion.segundo.baja.ciudad }}

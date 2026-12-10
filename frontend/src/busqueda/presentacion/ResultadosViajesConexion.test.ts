@@ -35,6 +35,12 @@ describe('ResultadosViajesConexion', () => {
     expect(texto()).toContain('22:30')
   })
 
+  it('marca que llega dos días después', () => {
+    const deNoche = { ...conexion, segundo: { ...conexion.segundo, baja: { ...conexion.segundo.baja, hora: new Date('2026-12-13T01:00:00-05:00') } } }
+
+    expect(mount(ResultadosViajesConexion, { props: { conexion: deNoche } }).text()).toContain('+2 días')
+  })
+
   it('muestra dónde es el cambio y cuánto se espera', () => {
     expect(texto()).toContain('Cambio en Lima')
     expect(texto()).toContain('1 h 30 min de espera')
