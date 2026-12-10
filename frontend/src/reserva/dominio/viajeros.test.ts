@@ -18,7 +18,7 @@ describe('datos de los viajeros', () => {
   it.each<[string, (v: Viajeros) => void, string, string]>([
     ['un DNI corto', (v) => (v.pasajeros[0]!.numeroDocumento = '4567'), 'pasajeros.0.numeroDocumento', 'El DNI tiene 8 dígitos.'],
     ['un carné corto', (v) => (v.pasajeros[0]!.tipoDocumento = 'CE'), 'pasajeros.0.numeroDocumento', 'El carné de extranjería tiene de 9 a 12 letras o números.'],
-
+    ['sin nombres', (v) => (v.pasajeros[0]!.nombres = ' '), 'pasajeros.0.nombres', 'Escribe los nombres.'],
     ['sin fecha', (v) => (v.pasajeros[0]!.fechaNacimiento = ''), 'pasajeros.0.fechaNacimiento', 'Revisa la fecha de nacimiento.'],
 
 

@@ -48,6 +48,8 @@ export function revisarViajeros({ pasajeros }: Viajeros, hoy: string): Record<st
     const { formato, regla } = documentos[persona.tipoDocumento]
     const numero = persona.numeroDocumento.trim().toUpperCase()
     if (!formato.test(numero)) marcar('numeroDocumento', regla)
+    if (!persona.nombres.trim()) marcar('nombres', 'Escribe los nombres.')
+    if (!persona.apellidos.trim()) marcar('apellidos', 'Escribe los apellidos.')
     const nacimiento = persona.fechaNacimiento
     if (!nacimiento || nacimiento < '1900-01-01' || nacimiento > hoy) marcar('fechaNacimiento', 'Revisa la fecha de nacimiento.')
   })
