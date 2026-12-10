@@ -1,9 +1,11 @@
 package httpapi_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -232,5 +234,43 @@ func TestPasajeros(t *testing.T) {
 	}
 	if diff := cmp.Diff(quiere, guardados.viajeros); diff != "" {
 		t.Errorf("viajeros (-quiere +obtenido):\n%s", diff)
+	}
+}
+
+func TestPasajerosRechazados(t *testing.T) {
+	var registro bytes.Buffer
+	anterior := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&registro, nil)))
+	t.Cleanup(func() {
+		slog.SetDefault(anterior)
+		datos = &datosEnMemoria{}
+	})
+	pruebas := []struct {
+		nombre string
+		err    error
+		cuerpo string
+		estado int
+		quiere map[string]any
+	}{
+		{nombre: "RUC corto", err: dominio.DatoInvalido{Campo: "ruc", Regla: dominio.ErrRUCInvalido}, cuerpo: viajeros, estado: 400,
+			quiere: map[string]any{"codigo": "datos-invalidos", "campo": "ruc", "error": "El RUC tiene 11 dígitos."}},
+		{nombre: "fecha mal escrita", cuerpo: strings.Replace(viajeros, "1990-03-02", "02/03/1990", 1), estado: 400,
+			quiere: map[string]any{"codigo": "datos-invalidos", "campo": "pasajeros.0.fechaNacimiento", "error": "Revisa la fecha de nacimiento."}},
+		{nombre: "falla el cifrado", err: errors.New("KMS no responde"), cuerpo: viajeros, estado: 500,
+			quiere: map[string]any{"error": "Internal Server Error"}},
+	}
+	for _, p := range pruebas {
+		t.Run(p.nombre, func(t *testing.T) {
+			datos = &datosEnMemoria{err: p.err}
+
+			respuesta := llamar(&apartadosEnMemoria{}, http.MethodPut, "/api/compras/c-1/pasajeros", p.cuerpo, invitada)
+
+			if respuesta.Code != p.estado {
+				t.Errorf("estado = %d, quiere %d", respuesta.Code, p.estado)
+			}
+			if diff := cmp.Diff(any(p.quiere), cuerpoDe(t, respuesta)); diff != "" {
+				t.Errorf("cuerpo (-quiere +obtenido):\n%s", diff)
+			}
+		})
 	}
 }

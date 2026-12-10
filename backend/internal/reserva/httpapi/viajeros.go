@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -75,4 +76,27 @@ func aViajeros(cuerpo viajeros) (dominio.Viajeros, error) {
 		})
 	}
 	return datos, nil
+}
+
+// mensajeDeDato es lo que se le dice al pasajero junto al campo que no cumple.
+func mensajeDeDato(regla error) string {
+	mensajes := map[error]string{
+		dominio.ErrFaltanPasajeros:    "Completa los datos de un pasajero por cada asiento.",
+		dominio.ErrDocumentoInvalido:  "Revisa el número de documento.",
+		dominio.ErrNombreInvalido:     "Escribe hasta 50 caracteres.",
+		dominio.ErrNacimientoInvalido: "Revisa la fecha de nacimiento.",
+		dominio.ErrCorreoInvalido:     "Revisa el correo.",
+		dominio.ErrCelularInvalido:    "El celular tiene 9 dígitos y empieza con 9.",
+		dominio.ErrRUCInvalido:        "El RUC tiene 11 dígitos.",
+	}
+	for conocida, mensaje := range mensajes {
+		if errors.Is(regla, conocida) {
+			return mensaje
+		}
+	}
+	return "El pedido no es válido."
+}
+
+func responderDatoInvalido(w http.ResponseWriter, r *http.Request, invalido dominio.DatoInvalido) {
+	responder(w, r, http.StatusBadRequest, map[string]string{"error": mensajeDeDato(invalido.Regla), "codigo": "datos-invalidos", "campo": invalido.Campo})
 }

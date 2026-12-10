@@ -214,6 +214,11 @@ func pedidoInvalido(w http.ResponseWriter, r *http.Request) {
 }
 
 func responderError(w http.ResponseWriter, r *http.Request, err error) {
+	var invalido dominio.DatoInvalido
+	if errors.As(err, &invalido) && !errors.Is(err, dominio.ErrDocumentoRepetido) {
+		responderDatoInvalido(w, r, invalido)
+		return
+	}
 	for _, regla := range rechazos() {
 		if errors.Is(err, regla.regla) {
 			responder(w, r, regla.estado, map[string]string{"error": regla.mensaje, "codigo": regla.codigo})
