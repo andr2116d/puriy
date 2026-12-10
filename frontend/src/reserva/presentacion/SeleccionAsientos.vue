@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 
 import MensajeError from '../../acceso/presentacion/MensajeError.vue'
+import { asientosPreferenciales } from '../../busqueda/dominio/condiciones'
 import type { Asiento, TramoDeSalida } from '../dominio/mapa'
 import ContadorApartado from './ContadorApartado.vue'
 import MapaAsientos from './MapaAsientos.vue'
@@ -11,6 +12,9 @@ import { useAsientos } from './useAsientos'
 const { viaje, tipoAsiento = '' } = defineProps<{ viaje: TramoDeSalida; tipoAsiento?: string }>()
 
 const { asientos, tuyos, total, segundosRestantes, cargando, errorDeCarga, aviso, enProceso, enVivo, elegir, cargar } = useAsientos(viaje)
+
+// Los mismos textos que la página del viaje, para que no digan cosas distintas.
+const paraQuienes = new Intl.ListFormat('es-PE').format(asientosPreferenciales.para.map((persona) => persona.toLowerCase()))
 
 const porConfirmar = ref<Asiento | null>(null)
 
@@ -88,7 +92,7 @@ function confirmarPreferencial() {
                 El asiento {{ porConfirmar.numero }} es preferencial
               </p>
               <p class="mt-1 text-noche/70">
-                Es para personas con discapacidad, gestantes y adultos mayores. Se confirma en el embarque.
+                Es para {{ paraQuienes }}. {{ asientosPreferenciales.confirmacion }}
               </p>
               <div class="mt-4 flex flex-wrap gap-2">
                 <button

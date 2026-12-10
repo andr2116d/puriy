@@ -113,6 +113,7 @@ describe('SeleccionAsientos', () => {
 
     await boton(vista, 1).trigger('click')
     expect(reserva.apartar).not.toHaveBeenCalled()
+    expect(texto(vista)).toContain('personas con discapacidad, mujeres embarazadas y adultos mayores')
     await vista.get('[data-test="confirmar-preferencial"]').trigger('click')
     await flushPromises()
 
