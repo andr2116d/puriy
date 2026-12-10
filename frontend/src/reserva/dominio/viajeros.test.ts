@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest'
+
+import { personaVacia, revisarViajeros, type Viajeros } from './viajeros'
+
+const hoy = '2027-01-10'
+const valido = (): Viajeros => ({
+  pasajeros: [{ ...personaVacia(), numeroDocumento: '45678912', nombres: 'Ana', apellidos: 'Quispe', fechaNacimiento: '1990-03-02' }],
+  contacto: { correo: 'ana@correo.test', celular: '987654321' },
+  factura: false,
+  ruc: '',
+})
+
+describe('datos de los viajeros', () => {
+  it('no marca nada cuando están completos', () => {
+    expect(revisarViajeros(valido(), hoy)).toEqual({})
+  })
+
+  it.each<[string, (v: Viajeros) => void, string, string]>([
+    ['un DNI corto', (v) => (v.pasajeros[0]!.numeroDocumento = '4567'), 'pasajeros.0.numeroDocumento', 'El DNI tiene 8 dígitos.'],
+    ['un carné corto', (v) => (v.pasajeros[0]!.tipoDocumento = 'CE'), 'pasajeros.0.numeroDocumento', 'El carné de extranjería tiene de 9 a 12 letras o números.'],
+
+    ['sin fecha', (v) => (v.pasajeros[0]!.fechaNacimiento = ''), 'pasajeros.0.fechaNacimiento', 'Revisa la fecha de nacimiento.'],
+
+
+  ])('avisa %s', (_caso, cambiar, campo, mensaje) => {
+    const viajeros = valido()
+    cambiar(viajeros)
+
+    expect(revisarViajeros(viajeros, hoy)).toEqual({ [campo]: mensaje })
+  })
+})

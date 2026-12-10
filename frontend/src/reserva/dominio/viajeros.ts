@@ -1,0 +1,55 @@
+export type TipoDocumento = 'DNI' | 'CE' | 'PAS'
+
+export interface Persona {
+  tipoDocumento: TipoDocumento
+  numeroDocumento: string
+  nombres: string
+  apellidos: string
+  // AAAA-MM-DD, como la entrega un campo de fecha.
+  fechaNacimiento: string
+}
+
+export interface Contacto {
+  correo: string
+  celular: string
+}
+
+export interface Viajeros {
+  pasajeros: Persona[]
+  contacto: Contacto
+  factura: boolean
+  ruc: string
+}
+
+// Los mismos formatos que revisa la API y que se piden al crear una cuenta.
+export const documentos: Record<TipoDocumento, { nombre: string; formato: RegExp; regla: string }> = {
+  DNI: { nombre: 'DNI', formato: /^\d{8}$/, regla: 'El DNI tiene 8 dígitos.' },
+  CE: {
+    nombre: 'Carné de extranjería',
+    formato: /^[a-z0-9]{9,12}$/i,
+    regla: 'El carné de extranjería tiene de 9 a 12 letras o números.',
+  },
+  PAS: { nombre: 'Pasaporte', formato: /^[a-z0-9]{6,12}$/i, regla: 'El pasaporte tiene de 6 a 12 letras o números.' },
+}
+
+export const personaVacia = (): Persona => ({
+  tipoDocumento: 'DNI',
+  numeroDocumento: '',
+  nombres: '',
+  apellidos: '',
+  fechaNacimiento: '',
+})
+
+// Devuelve el mensaje de cada campo que no cumple, con la misma ruta que usa la API.
+export function revisarViajeros({ pasajeros }: Viajeros, hoy: string): Record<string, string> {
+  const errores: Record<string, string> = {}
+  pasajeros.forEach((persona, i) => {
+    const marcar = (campo: keyof Persona, mensaje: string) => (errores[`pasajeros.${i}.${campo}`] = mensaje)
+    const { formato, regla } = documentos[persona.tipoDocumento]
+    const numero = persona.numeroDocumento.trim().toUpperCase()
+    if (!formato.test(numero)) marcar('numeroDocumento', regla)
+    const nacimiento = persona.fechaNacimiento
+    if (!nacimiento || nacimiento < '1900-01-01' || nacimiento > hoy) marcar('fechaNacimiento', 'Revisa la fecha de nacimiento.')
+  })
+  return errores
+}
