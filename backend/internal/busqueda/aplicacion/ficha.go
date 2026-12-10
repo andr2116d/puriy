@@ -18,11 +18,13 @@ type Fichas interface {
 // Ficha arma la ficha de un viaje para que el pasajero sepa cómo va a viajar antes de elegir sus
 // asientos.
 type Ficha struct {
-	fichas Fichas
+	fichas      Fichas
+	origenFotos string
 }
 
-func NuevaFicha(fichas Fichas) *Ficha {
-	return &Ficha{fichas: fichas}
+// NuevaFicha recibe el origen que sirve las fotos, como la distribución de CloudFront de medios.
+func NuevaFicha(fichas Fichas, origenFotos string) *Ficha {
+	return &Ficha{fichas: fichas, origenFotos: origenFotos}
 }
 
 // Ficha devuelve la ficha del viaje en el tramo de la parada sube a la parada baja. Si la salida no
@@ -44,9 +46,14 @@ func (f *Ficha) Ficha(ctx context.Context, salidaID int64, sube, baja int) (domi
 	if err != nil {
 		return dominio.FichaDelViaje{}, fmt.Errorf("leer los pisos del bus de la salida %d: %w", salidaID, err)
 	}
+	claves, err := f.fichas.FotosDelBus(ctx, salidaID)
+	if err != nil {
+		return dominio.FichaDelViaje{}, fmt.Errorf("leer las fotos del bus de la salida %d: %w", salidaID, err)
+	}
 	return dominio.FichaDelViaje{
 		SalidaID:    salidaID,
 		Pisos:       pisos,
+		Fotos:       f.fotos(claves),
 		Recorrido:   recorrido,
 		Embarque:    embarque,
 		Presentarse: dominio.HoraDePresentarse(paradaDondeSube(recorrido)),
@@ -60,4 +67,18 @@ func paradaDondeSube(recorrido []dominio.ParadaDelRecorrido) dominio.Parada {
 		}
 	}
 	return dominio.Parada{}
+}
+
+// fotos deja afuera una clave que no es de una original: sin versiones publicadas no hay qué mostrar,
+// y una foto rota no debe impedir ver el resto de la ficha.
+func (f *Ficha) fotos(claves []string) []dominio.FotoDelBus {
+	fotos := []dominio.FotoDelBus{}
+	for _, clave := range claves {
+		foto, err := dominio.FotoPublicada(clave)
+		if err != nil {
+			continue
+		}
+		fotos = append(fotos, foto.Desde(f.origenFotos))
+	}
+	return fotos
 }
