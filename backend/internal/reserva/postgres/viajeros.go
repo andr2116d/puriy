@@ -24,6 +24,9 @@ func (r *Repositorio) GuardarViajeros(ctx context.Context, compra dominio.Compra
 		if !actual.Vigente(ahora) {
 			return dominio.ErrCompraVencida
 		}
+		if err := sinPagoEnMarcha(ctx, tx, actual.ID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, "DELETE FROM pasajeros WHERE compra_id = $1", actual.ID); err != nil {
 			return err
 		}

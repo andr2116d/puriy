@@ -65,6 +65,17 @@ func ultimoPago(ctx context.Context, db consultor, compraID, titular string) (do
 	return pago, true, nil
 }
 
+// sinPagoEnMarcha falla si la compra se está cobrando o está en revisión: mientras tanto sus asientos
+// y sus datos no cambian.
+func sinPagoEnMarcha(ctx context.Context, tx pgx.Tx, compraID string) error {
+	var hay bool
+	err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pagos WHERE compra_id::text = $1 AND estado IN ('en_curso', 'en_revision'))", compraID).Scan(&hay)
+	if err == nil && hay {
+		return dominio.ErrPagoEnCurso
+	}
+	return err
+}
+
 func (r *Repositorio) Resumen(ctx context.Context, compraID, titular string, ahora time.Time) (dominio.Pago, error) {
 	pago, hay, err := ultimoPago(ctx, r.pool, compraID, titular)
 	if err != nil {
