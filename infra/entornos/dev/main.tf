@@ -34,6 +34,7 @@ module "base_datos" {
   vpc_id                        = module.red.vpc_id
   subred_ids                    = module.red.subred_datos_ids
   grupos_permitidos_ids         = { api = module.api.grupo_seguridad_tareas_id }
+  clientes_proxy_ids            = { emitir-comprobante = module.comprobantes.grupo_seguridad_id }
   clase_instancia               = "db.t4g.micro"
   almacenamiento_gb             = 20
   retencion_respaldos_dias      = 7
@@ -271,6 +272,8 @@ module "datos_personales" {
   proyecto    = local.proyecto
   entorno     = local.entorno
   rol_api_arn = "arn:aws:iam::${var.cuenta_id}:role/${module.api.rol_tarea_name}"
+  # La Lambda de comprobantes lee el contacto y el primer pasajero de cada venta.
+  roles_descifrar_arns = ["arn:aws:iam::${var.cuenta_id}:role/${module.comprobantes.rol_name}"]
 }
 
 # La llave de la pasarela de pagos. La salida hacia Culqi ya la dan el firewall de DNS del módulo red
@@ -291,4 +294,37 @@ module "ventas" {
   proyecto = local.proyecto
   entorno  = local.entorno
   tema     = "ventas"
+  colas = {
+    # La visibilidad es seis veces el tiempo límite de la Lambda, como pide AWS para una cola que la
+    # dispara.
+    emitir-comprobante = { tipos_evento = ["VentaConfirmada", "VentaAnulada"], visibilidad_segundos = 360 }
+  }
+}
+
+# Cada venta confirmada llega por la cola de ventas a la Lambda, que emite su comprobante; si SUNAT o
+# el proveedor caen, las ventas siguen y los comprobantes esperan en la cola.
+module "comprobantes" {
+  source = "../../modulos/comprobantes"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/emitir-comprobante/${var.etiqueta_backend}.zip"
+  }
+  cola = module.ventas.colas["emitir-comprobante"]
+  base_datos = {
+    host               = module.base_datos.proxy.endpoint
+    resource_id        = module.base_datos.proxy.resource_id
+    grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
+  }
+  llave_datos = {
+    alias = module.datos_personales.llave_cifrado_alias
+    arn   = module.datos_personales.llave_cifrado_arn
+  }
+  red = {
+    vpc_id     = module.red.vpc_id
+    subred_ids = module.red.subred_privada_ids
+  }
+  retencion_logs_dias = 30
 }

@@ -104,7 +104,12 @@ func configuracionDelPool(config Configuracion, firmar Firmador) (*pgxpool.Confi
 	}
 	opciones.ConnConfig.Password = config.Contrasena
 	if config.TLS {
-		raices := x509.NewCertPool()
+		// La base presenta un certificado de RDS; RDS Proxy, uno de ACM firmado por las raíces de
+		// Amazon que trae el sistema. Se aceptan los dos.
+		raices, err := x509.SystemCertPool()
+		if err != nil {
+			raices = x509.NewCertPool()
+		}
 		if !raices.AppendCertsFromPEM(certificadosRDS) {
 			return nil, errors.New("leer los certificados de RDS")
 		}

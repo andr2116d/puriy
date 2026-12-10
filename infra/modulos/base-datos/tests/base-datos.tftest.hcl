@@ -7,6 +7,18 @@ mock_provider "aws" {
     }
   }
 
+  mock_data "aws_caller_identity" {
+    defaults = {
+      account_id = "123456789012"
+    }
+  }
+
+  mock_data "aws_region" {
+    defaults = {
+      region = "sa-east-1"
+    }
+  }
+
   # El provider revisa que estos atributos sean ARN de verdad.
   mock_resource "aws_kms_key" {
     defaults = {
@@ -17,6 +29,19 @@ mock_provider "aws" {
   mock_resource "aws_iam_role" {
     defaults = {
       arn = "arn:aws:iam::123456789012:role/puriy-project-dev-base-datos-monitoreo"
+    }
+  }
+
+  mock_resource "aws_db_proxy" {
+    defaults = {
+      arn      = "arn:aws:rds:sa-east-1:123456789012:db-proxy:prx-0123456789abcdef0"
+      endpoint = "puriy-project-dev.proxy-abc.sa-east-1.rds.amazonaws.com"
+    }
+  }
+
+  mock_resource "aws_db_instance" {
+    defaults = {
+      resource_id = "db-ABCDEFGHIJKLMNOPQRSTUVWXYZ"
     }
   }
 
@@ -211,6 +236,51 @@ run "solo_los_grupos_permitidos_entran_y_solo_a_postgresql" {
   assert {
     condition     = alltrue([for r in aws_vpc_security_group_ingress_rule.postgres : r.cidr_ipv4 == null && r.cidr_ipv6 == null])
     error_message = "La entrada debe abrirse por grupo de seguridad, nunca por rango de direcciones."
+  }
+}
+
+run "sin_clientes_no_hay_proxy" {
+  command = apply
+
+  assert {
+    condition     = length(aws_db_proxy.this) == 0 && output.proxy == null
+    error_message = "El proxy cobra por hora: sin quien lo use no debe existir."
+  }
+}
+
+run "las_lambdas_entran_por_el_proxy_con_iam_y_tls" {
+  command = apply
+
+  variables {
+    clientes_proxy_ids = { emitir-comprobante = "sg-0lambda000000000" }
+  }
+
+  assert {
+    condition     = one(aws_db_proxy.this).engine_family == "POSTGRESQL" && one(aws_db_proxy.this).require_tls && one(aws_db_proxy.this).default_auth_scheme == "IAM_AUTH"
+    error_message = "El proxy debe exigir TLS y entrar a la base con IAM, sin contraseñas guardadas."
+  }
+
+  assert {
+    condition     = toset(one(aws_db_proxy.this).vpc_subnet_ids) == toset(var.subred_ids) && one(aws_db_proxy_target.this).db_instance_identifier == aws_db_instance.this.identifier
+    error_message = "El proxy debe vivir en las subredes de datos y apuntar a la base."
+  }
+
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.proxy_clientes["emitir-comprobante"].referenced_security_group_id == "sg-0lambda000000000" && aws_vpc_security_group_ingress_rule.postgres_desde_proxy[0].referenced_security_group_id == aws_security_group.proxy[0].id
+    error_message = "Solo los clientes declarados entran al proxy, y la base acepta al proxy."
+  }
+
+  assert {
+    condition = alltrue([
+      for declaracion in data.aws_iam_policy_document.proxy.statement :
+      declaracion.actions == toset(["rds-db:connect"]) && declaracion.resources == toset(["arn:aws:rds-db:sa-east-1:123456789012:dbuser:db-ABCDEFGHIJKLMNOPQRSTUVWXYZ/puriy_api"])
+    ])
+    error_message = "El proxy solo debe entrar a la base como los usuarios declarados."
+  }
+
+  assert {
+    condition     = output.proxy.endpoint == "puriy-project-dev.proxy-abc.sa-east-1.rds.amazonaws.com" && output.proxy.resource_id == "prx-0123456789abcdef0"
+    error_message = "El módulo debe dar la dirección del proxy y su ID, que forma parte del permiso rds-db:connect de sus clientes."
   }
 }
 

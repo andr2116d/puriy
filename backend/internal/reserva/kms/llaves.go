@@ -13,6 +13,7 @@ import (
 // Cliente es la parte del cliente de KMS que usan las llaves.
 type Cliente interface {
 	Encrypt(ctx context.Context, pedido *awskms.EncryptInput, opciones ...func(*awskms.Options)) (*awskms.EncryptOutput, error)
+	Decrypt(ctx context.Context, pedido *awskms.DecryptInput, opciones ...func(*awskms.Options)) (*awskms.DecryptOutput, error)
 	GenerateMac(ctx context.Context, pedido *awskms.GenerateMacInput, opciones ...func(*awskms.Options)) (*awskms.GenerateMacOutput, error)
 }
 
@@ -34,6 +35,16 @@ func (l *Llaves) Cifrar(ctx context.Context, datos []byte) ([]byte, error) {
 		return nil, fmt.Errorf("cifrar con KMS: %w", err)
 	}
 	return salida.CiphertextBlob, nil
+}
+
+// Descifrar nombra la llave aunque el cifrado ya diga cuál es: así KMS rechaza un dato cifrado con
+// otra llave.
+func (l *Llaves) Descifrar(ctx context.Context, cifrado []byte) ([]byte, error) {
+	salida, err := l.cliente.Decrypt(ctx, &awskms.DecryptInput{KeyId: aws.String(l.cifrado), CiphertextBlob: cifrado})
+	if err != nil {
+		return nil, fmt.Errorf("descifrar con KMS: %w", err)
+	}
+	return salida.Plaintext, nil
 }
 
 func (l *Llaves) Huella(ctx context.Context, datos []byte) ([]byte, error) {
