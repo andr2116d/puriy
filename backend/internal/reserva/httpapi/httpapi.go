@@ -37,16 +37,18 @@ type Apartados interface {
 type Servicios struct {
 	Apartados Apartados
 	Datos     Datos
+	Pagos     Pagos
 }
 
 type manejador struct {
 	apartados Apartados
 	datos     Datos
+	pagos     Pagos
 	ahora     func() time.Time
 }
 
 func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servicios Servicios, ahora func() time.Time) {
-	m := manejador{apartados: servicios.Apartados, datos: servicios.Datos, ahora: ahora}
+	m := manejador{apartados: servicios.Apartados, datos: servicios.Datos, pagos: servicios.Pagos, ahora: ahora}
 	admitir := accesohttp.Admitir(autorizacion)
 	for ruta, funcion := range map[string]http.HandlerFunc{
 		"GET /api/salidas/{salida}/asientos":              m.mapa,
@@ -54,6 +56,7 @@ func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servi
 		"GET /api/compras/{compra}":                       m.compra,
 		"DELETE /api/compras/{compra}/asientos/{asiento}": m.soltar,
 		"PUT /api/compras/{compra}/pasajeros":             m.guardarViajeros,
+		"GET /api/compras/{compra}/pago":                  m.resumenDePago,
 	} {
 		ruteador.Handle(ruta, admitir(funcion))
 	}
