@@ -1,0 +1,76 @@
+package aplicacion
+
+import (
+	"context"
+	"time"
+
+	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
+)
+
+// Cobro es lo que se le pide a la pasarela. Llave identifica el cobro, así repetirlo no cobra dos
+// veces.
+type Cobro struct {
+	Token         string
+	MontoCentimos int64
+	Llave         string
+}
+
+type Pasarela interface {
+	// Cobrar devuelve el identificador del cargo o dominio.PagoRechazado. Cualquier otro error deja
+	// sin saber si se cobró.
+	Cobrar(ctx context.Context, cobro Cobro) (string, error)
+	Devolver(ctx context.Context, cargoID string) error
+}
+
+type Cobros interface {
+	// Resumen devuelve el último pago de la compra o, sin ninguno, lo que se va a cobrar.
+	Resumen(ctx context.Context, compraID, titular string, ahora time.Time) (dominio.Pago, error)
+	// Iniciar anota el cobro antes de pedirlo. nuevo es falso si la compra ya tiene uno aprobado, en
+	// revisión o en marcha, que es el que devuelve.
+	Iniciar(ctx context.Context, compraID, titular string, ahora time.Time) (pago dominio.Pago, nuevo bool, err error)
+	Rechazar(ctx context.Context, pago dominio.Pago, motivo string) error
+	// Revisar deja el pago en revisión y los asientos apartados hasta que se resuelva.
+	Revisar(ctx context.Context, pago dominio.Pago, cargoID string, ahora time.Time) error
+	// Confirmar vende los asientos, guarda la venta y el evento en una sola operación. Falla con
+	// dominio.ErrAsientoPerdido si alguno ya es de otra persona.
+	Confirmar(ctx context.Context, pago dominio.Pago, cargoID string, ahora time.Time) (dominio.Pago, error)
+	Devolver(ctx context.Context, pago dominio.Pago, cargoID string) error
+}
+
+type Pagos struct {
+	cobros   Cobros
+	pasarela Pasarela
+	ahora    func() time.Time
+}
+
+func NuevosPagos(cobros Cobros, pasarela Pasarela, ahora func() time.Time) *Pagos {
+	return &Pagos{cobros: cobros, pasarela: pasarela, ahora: ahora}
+}
+
+func (p *Pagos) Resumen(ctx context.Context, compraID, titular string) (dominio.Pago, error) {
+	return p.cobros.Resumen(ctx, compraID, titular, p.ahora())
+}
+
+// Pagar cobra una sola vez la compra y confirma la venta. Si no se sabe qué pasó con el dinero, el
+// pago queda en revisión: ni se confirma ni se rechaza por suposición.
+func (p *Pagos) Pagar(ctx context.Context, compraID, titular, token string) (dominio.Pago, error) {
+	pago, nuevo, err := p.cobros.Iniciar(ctx, compraID, titular, p.ahora())
+	if err != nil {
+		return dominio.Pago{}, err
+	}
+	if !nuevo {
+		if pago.Estado == dominio.EnCurso {
+			return dominio.Pago{}, dominio.ErrPagoEnCurso
+		}
+		return pago, nil
+	}
+	cargo, err := p.pasarela.Cobrar(ctx, Cobro{Token: token, MontoCentimos: pago.MontoCentimos, Llave: pago.ID})
+	if err != nil {
+		return dominio.Pago{}, err
+	}
+	vendido, err := p.cobros.Confirmar(ctx, pago, cargo, p.ahora())
+	if err != nil {
+		return dominio.Pago{}, err
+	}
+	return vendido, nil
+}
