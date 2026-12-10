@@ -349,3 +349,25 @@ func TestGuardarRuta(t *testing.T) {
 		}
 	})
 }
+
+func TestGuardarTerminal(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	repositorio := postgres.NuevoRepositorio(pool)
+	piura := dominio.Terminal{Nombre: "Terminal Piura", Ciudad: "Piura", Direccion: "Av. Sánchez Cerro 1234", Referencia: "Frente al óvalo"}
+
+	err := repositorio.EnTransaccionDeCarga(t.Context(), func(tx aplicacion.TransaccionDeCarga) error {
+		return tx.GuardarTerminal(t.Context(), piura)
+	})
+	if err != nil {
+		t.Fatalf("GuardarTerminal() = %v, quiere nil", err)
+	}
+
+	var leida dominio.Terminal
+	err = pool.QueryRow(t.Context(), "SELECT nombre, ciudad, direccion, referencia FROM terminales").Scan(&leida.Nombre, &leida.Ciudad, &leida.Direccion, &leida.Referencia)
+	if err != nil {
+		t.Fatalf("leer la terminal = %v", err)
+	}
+	if diff := cmp.Diff(piura, leida); diff != "" {
+		t.Errorf("terminal guardada (-quiere +tiene):\n%s", diff)
+	}
+}

@@ -290,7 +290,10 @@ func (t *transaccion) HayRutas(ctx context.Context) (bool, error) {
 }
 
 func (t *transaccion) GuardarTerminal(ctx context.Context, terminal dominio.Terminal) error {
-	_, err := t.tx.Exec(ctx, "INSERT INTO terminales (nombre, ciudad) VALUES ($1, $2) ON CONFLICT (nombre) DO NOTHING", terminal.Nombre, terminal.Ciudad)
+	_, err := t.tx.Exec(ctx, `
+		INSERT INTO terminales (nombre, ciudad, direccion, referencia) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (nombre) DO NOTHING`,
+		terminal.Nombre, terminal.Ciudad, terminal.Direccion, terminal.Referencia)
 	return err
 }
 
