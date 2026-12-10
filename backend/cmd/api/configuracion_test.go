@@ -8,6 +8,7 @@ import (
 
 	"github.com/andr2116d/puriy/backend/internal/acceso/cognito"
 	"github.com/andr2116d/puriy/backend/internal/basedatos"
+	"github.com/andr2116d/puriy/backend/internal/busqueda/valkey"
 )
 
 func variables(valores map[string]string) func(string) string {
@@ -118,6 +119,57 @@ func TestLeerConfiguracionDatosDeEjemplo(t *testing.T) {
 
 		if _, err := leerConfiguracion(variables(valores)); err == nil {
 			t.Error("leerConfiguracion(DATOS_DE_EJEMPLO=quizas) = nil, quiere un error")
+		}
+	})
+}
+
+func TestLeerConfiguracionCache(t *testing.T) {
+	t.Run("sin dirección se busca directo en la base", func(t *testing.T) {
+		obtenida, err := leerConfiguracion(variables(completas()))
+		if err != nil || obtenida.cache != nil {
+			t.Errorf("leerConfiguracion() = %v, %v, quiere sin caché", obtenida.cache, err)
+		}
+	})
+
+	pruebas := []struct {
+		nombre string
+		tls    string
+		quiere valkey.Configuracion
+	}{
+		{nombre: "con TLS si no se dice nada", quiere: valkey.Configuracion{Direccion: "cache.puriy:6379", Contrasena: "secreta", TLS: true}},
+		{nombre: "sin TLS en local", tls: "false", quiere: valkey.Configuracion{Direccion: "cache.puriy:6379", Contrasena: "secreta"}},
+	}
+	for _, p := range pruebas {
+		t.Run(p.nombre, func(t *testing.T) {
+			valores := completas()
+			valores["CACHE_DIRECCION"] = "cache.puriy:6379"
+			valores["CACHE_CONTRASENA"] = "secreta"
+			valores["CACHE_TLS"] = p.tls
+			obtenida, err := leerConfiguracion(variables(valores))
+			if err != nil {
+				t.Fatalf("leerConfiguracion() error = %v", err)
+			}
+			if diff := cmp.Diff(&p.quiere, obtenida.cache); diff != "" {
+				t.Errorf("leerConfiguracion().cache (-quiere +obtenido):\n%s", diff)
+			}
+		})
+	}
+
+	t.Run("una dirección sin contraseña es un error", func(t *testing.T) {
+		valores := completas()
+		valores["CACHE_DIRECCION"] = "cache.puriy:6379"
+		if _, err := leerConfiguracion(variables(valores)); err == nil || !strings.Contains(err.Error(), "CACHE_CONTRASENA") {
+			t.Errorf("leerConfiguracion() = %v, quiere un error que nombre CACHE_CONTRASENA", err)
+		}
+	})
+
+	t.Run("un TLS que no es true ni false es un error", func(t *testing.T) {
+		valores := completas()
+		valores["CACHE_DIRECCION"] = "cache.puriy:6379"
+		valores["CACHE_CONTRASENA"] = "secreta"
+		valores["CACHE_TLS"] = "quizas"
+		if _, err := leerConfiguracion(variables(valores)); err == nil {
+			t.Error("leerConfiguracion(CACHE_TLS=quizas) = nil, quiere un error")
 		}
 	})
 }

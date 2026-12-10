@@ -7,6 +7,7 @@ import (
 
 	"github.com/andr2116d/puriy/backend/internal/acceso/cognito"
 	"github.com/andr2116d/puriy/backend/internal/basedatos"
+	"github.com/andr2116d/puriy/backend/internal/busqueda/valkey"
 )
 
 const puertoPorDefecto = "8080"
@@ -19,6 +20,9 @@ type configuracion struct {
 	bucketMedios string
 	// datosDeEjemplo deja cargar las 50 rutas de ejemplo. Solo se prende en dev, qa y local.
 	datosDeEjemplo bool
+	// cache es el Valkey donde se guardan las búsquedas unos segundos. Sin él, se busca directo en
+	// la base, como en local mientras ninguna medición lo pida.
+	cache *valkey.Configuracion
 }
 
 func leerConfiguracion(variable func(string) string) (configuracion, error) {
@@ -66,7 +70,30 @@ func leerConfiguracion(variable func(string) string) (configuracion, error) {
 			return configuracion{}, fmt.Errorf("DATOS_DE_EJEMPLO debe ser true o false: %w", err)
 		}
 	}
+	c.cache, err = leerCache(variable)
+	if err != nil {
+		return configuracion{}, err
+	}
 	return c, nil
+}
+
+func leerCache(variable func(string) string) (*valkey.Configuracion, error) {
+	direccion := variable("CACHE_DIRECCION")
+	if direccion == "" {
+		return nil, nil
+	}
+	contrasena, err := requerida(variable, "CACHE_CONTRASENA")
+	if err != nil {
+		return nil, err
+	}
+	cache := valkey.Configuracion{Direccion: direccion, Contrasena: contrasena, TLS: true}
+	if texto := variable("CACHE_TLS"); texto != "" {
+		cache.TLS, err = strconv.ParseBool(texto)
+		if err != nil {
+			return nil, fmt.Errorf("CACHE_TLS debe ser true o false: %w", err)
+		}
+	}
+	return &cache, nil
 }
 
 func requerida(variable func(string) string, nombre string) (string, error) {
