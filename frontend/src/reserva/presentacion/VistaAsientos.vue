@@ -37,7 +37,7 @@ function confirmarPreferencial() {
 
 <template>
   <EncabezadoSitio />
-  <main class="mx-auto w-[min(1080px,calc(100%-2rem))] pt-6 pb-20 sm:pt-10">
+  <main class="mx-auto w-[min(1080px,calc(100%-2rem))] pt-6 pb-40 sm:pt-10 lg:pb-20">
     <button
       type="button"
       class="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-noche/70 transition hover:text-noche"
@@ -87,7 +87,7 @@ function confirmarPreferencial() {
     </div>
     <div
       v-else
-      class="entrada-escalonada mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start"
+      class="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start"
     >
       <MapaAsientos
         :asientos="asientos"
@@ -96,42 +96,47 @@ function confirmarPreferencial() {
       />
 
       <aside class="grid gap-4 lg:sticky lg:top-6">
-        <MensajeError :mensaje="aviso" />
-        <Transition name="panel">
-          <div
-            v-if="porConfirmar"
-            class="rounded-2xl border-2 border-dashed border-ruta bg-white p-5 text-sm"
-          >
-            <p class="font-medium">
-              El asiento {{ porConfirmar.numero }} es preferencial
-            </p>
-            <p class="mt-1 text-noche/70">
-              Es para personas con discapacidad, gestantes y adultos mayores. Se confirma en el embarque.
-            </p>
-            <div class="mt-4 flex flex-wrap gap-2">
-              <button
-                type="button"
-                data-test="confirmar-preferencial"
-                class="min-h-11 rounded-lg bg-noche px-4 font-medium text-arena transition hover:bg-ruta active:scale-[0.98]"
-                @click="confirmarPreferencial"
-              >
-                El pasajero lo necesita
-              </button>
-              <button
-                type="button"
-                class="min-h-11 rounded-lg px-4 font-medium text-noche/70 hover:text-noche"
-                @click="porConfirmar = null"
-              >
-                Elegir otro
-              </button>
+        <!-- En el celular va fijo abajo: junto al mapa quedaría fuera de la pantalla. -->
+        <div class="fixed inset-x-3 bottom-3 z-20 grid gap-2 lg:static lg:gap-4">
+          <MensajeError
+            :mensaje="aviso"
+            class="bg-white shadow-lg lg:shadow-none"
+          />
+          <Transition name="panel">
+            <div
+              v-if="porConfirmar"
+              class="rounded-2xl border-2 border-dashed border-ruta bg-white p-5 text-sm"
+            >
+              <p class="font-medium">
+                El asiento {{ porConfirmar.numero }} es preferencial
+              </p>
+              <p class="mt-1 text-noche/70">
+                Es para personas con discapacidad, gestantes y adultos mayores. Se confirma en el embarque.
+              </p>
+              <div class="mt-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  data-test="confirmar-preferencial"
+                  class="min-h-11 rounded-lg bg-noche px-4 font-medium text-arena transition hover:bg-ruta active:scale-[0.98]"
+                  @click="confirmarPreferencial"
+                >
+                  El pasajero lo necesita
+                </button>
+                <button
+                  type="button"
+                  class="min-h-11 rounded-lg px-4 font-medium text-noche/70 hover:text-noche"
+                  @click="porConfirmar = null"
+                >
+                  Elegir otro
+                </button>
+              </div>
             </div>
-          </div>
-        </Transition>
-        <ContadorApartado
-          v-if="segundosRestantes !== null"
-          :segundos="segundosRestantes"
-          class="sticky bottom-3 z-10 shadow-xl shadow-noche/15 lg:static lg:shadow-none"
-        />
+          </Transition>
+          <ContadorApartado
+            v-if="segundosRestantes !== null"
+            :segundos="segundosRestantes"
+          />
+        </div>
         <ResumenCompra
           :asientos="tuyos"
           :total="total"

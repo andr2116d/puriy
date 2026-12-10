@@ -11,6 +11,8 @@ const emit = defineEmits<{ elegir: [asiento: Asiento] }>()
 const pisos = computed(() => pisosDe(asientos))
 const pisoElegido = ref(1)
 const piso = computed(() => pisos.value.find((p) => p.numero === pisoElegido.value) ?? pisos.value[0])
+// El bus tiene tantas columnas como use el piso; la del pasillo queda vacía.
+const columnas = computed(() => Math.max(1, ...(piso.value?.asientos.map((a) => a.columna) ?? [])))
 const precioDesde = (delPiso: Asiento[]) => formatearSoles(Math.min(...delPiso.map((a) => a.precioCentimos)))
 
 const leyenda = [
@@ -74,7 +76,8 @@ const leyenda = [
       >
         <div
           :key="piso.numero"
-          class="grid grid-cols-5 gap-2"
+          class="grid justify-center gap-2"
+          :style="{ gridTemplateColumns: `repeat(${columnas}, minmax(0, 3.5rem))` }"
           role="group"
           :aria-label="`Asientos del piso ${piso.numero}`"
         >
