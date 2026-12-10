@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { asientosPreferenciales, equipaje } from './condiciones'
+import { asientosPreferenciales, equipaje, postergacion } from './condiciones'
 
 describe('equipaje', () => {
   it('incluye 20 kg en bodega y 5 kg de mano', () => {
@@ -35,5 +35,29 @@ describe('asientosPreferenciales', () => {
   it('dice dónde se ven y cuándo se confirman', () => {
     expect(asientosPreferenciales.donde).toMatch(/mapa de asientos/)
     expect(asientosPreferenciales.confirmacion).toMatch(/embarque/)
+  })
+})
+
+describe('postergacion', () => {
+  const texto = postergacion.puntos.join(' ')
+
+  it('resume cuándo y cómo se posterga un pasaje', () => {
+    expect(texto).toMatch(/24 horas antes/)
+    expect(texto).toMatch(/misma ruta/)
+    expect(texto).toMatch(/90 días/)
+    expect(texto).toMatch(/diferencia/)
+  })
+
+  it('dice que el pasaje se puede pasar a otro nombre en el mismo plazo', () => {
+    expect(texto).toMatch(/otro nombre/)
+  })
+
+  it('dice qué pasa si la empresa cancela o cambia la salida', () => {
+    expect(texto).toMatch(/sin costo/)
+    expect(texto).toMatch(/devolución completa/)
+  })
+
+  it('no inventa porcentajes', () => {
+    expect(texto).not.toMatch(/%/)
   })
 })

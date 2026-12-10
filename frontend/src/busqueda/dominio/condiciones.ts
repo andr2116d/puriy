@@ -24,3 +24,15 @@ export const asientosPreferenciales = {
   donde: 'Están marcados en el mapa de asientos, en el siguiente paso.',
   confirmacion: 'El personal los confirma en el embarque.',
 } as const
+
+// Resumen de la postergación y el endoso (HU22) para leer antes de pagar.
+export const postergacion = {
+  titulo: 'Postergar o cambiar de nombre',
+  puntos: [
+    'Puedes postergar tu pasaje hasta 24 horas antes de la salida, desde tu panel o en una terminal.',
+    'Eliges otra salida de la misma ruta dentro de los siguientes 90 días.',
+    'Si la nueva tarifa es mayor, pagas la diferencia; si es menor, la diferencia queda anotada en la nueva venta.',
+    'Con el mismo plazo de 24 horas puedes pasar el pasaje a otro nombre.',
+    'Si la empresa cancela o cambia la salida, postergar es sin costo y puedes pedir la devolución completa.',
+  ],
+} as const
