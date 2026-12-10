@@ -26,6 +26,7 @@ func completas() map[string]string {
 		"BASE_DATOS_USUARIO":        "puriy_api",
 		"BASE_DATOS_TLS":            "true",
 		"BUCKET_MEDIOS":             "puriy-project-dev-medios",
+		"ORIGEN_FOTOS":              "https://d123.cloudfront.net",
 	}
 }
 
@@ -58,6 +59,7 @@ func TestLeerConfiguracion(t *testing.T) {
 			TLS:     true,
 		},
 		bucketMedios: "puriy-project-dev-medios",
+		origenFotos:  "https://d123.cloudfront.net",
 	}
 	if diff := cmp.Diff(quiere, obtenida, cmp.AllowUnexported(configuracion{})); diff != "" {
 		t.Errorf("leerConfiguracion() (-quiere +obtenida):\n%s", diff)
@@ -172,4 +174,16 @@ func TestLeerConfiguracionCache(t *testing.T) {
 			t.Error("leerConfiguracion(CACHE_TLS=quizas) = nil, quiere un error")
 		}
 	})
+}
+
+func TestLeerConfiguracionConUnOrigenDeFotosQueNoEsUnEnlace(t *testing.T) {
+	for _, origen := range []string{"d123.cloudfront.net", "ftp://fotos.puriy", "https://"} {
+		t.Run(origen, func(t *testing.T) {
+			valores := completas()
+			valores["ORIGEN_FOTOS"] = origen
+			if _, err := leerConfiguracion(variables(valores)); err == nil || !strings.Contains(err.Error(), "ORIGEN_FOTOS") {
+				t.Errorf("leerConfiguracion() = %v, quiere un error que nombre ORIGEN_FOTOS", err)
+			}
+		})
+	}
 }
