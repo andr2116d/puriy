@@ -33,6 +33,7 @@ func TestViajerosRevisar(t *testing.T) {
 		{nombre: "un asiento que no es de la compra", cambiar: func(v *dominio.Viajeros) { v.Pasajeros[1].Asiento = 9 }, campo: "pasajeros", regla: dominio.ErrFaltanPasajeros},
 		{nombre: "DNI de 7 dígitos", cambiar: func(v *dominio.Viajeros) { v.Pasajeros[0].NumeroDocumento = "4567891" }, campo: "pasajeros.0.numeroDocumento", regla: dominio.ErrDocumentoInvalido},
 		{nombre: "tipo de documento desconocido", cambiar: func(v *dominio.Viajeros) { v.Pasajeros[0].TipoDocumento = "X" }, campo: "pasajeros.0.numeroDocumento", regla: dominio.ErrDocumentoInvalido},
+		{nombre: "la misma persona dos veces", cambiar: func(v *dominio.Viajeros) { v.Pasajeros[1].NumeroDocumento = "45678912" }, campo: "pasajeros.1.numeroDocumento", regla: dominio.ErrDocumentoRepetido},
 	}
 	for _, p := range pruebas {
 		t.Run(p.nombre, func(t *testing.T) {

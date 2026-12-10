@@ -11,6 +11,7 @@ import (
 var (
 	ErrFaltanPasajeros   = errors.New("cada asiento necesita su pasajero")
 	ErrDocumentoInvalido = errors.New("documento inválido")
+	ErrDocumentoRepetido = errors.New("la persona ya tiene un asiento en el viaje")
 )
 
 // formatosDeDocumento son los mismos que se piden al crear una cuenta.
@@ -67,16 +68,21 @@ func (v Viajeros) Revisar(asientos []int, ahora time.Time) error {
 	if len(esperados) == 0 || !slices.Equal(pedidos, esperados) {
 		return DatoInvalido{Campo: "pasajeros", Regla: ErrFaltanPasajeros}
 	}
+	vistos := make(map[string]bool, len(v.Pasajeros))
 	formatos := formatosDeDocumento()
 	for i, p := range v.Pasajeros {
 		campo := func(nombre string, regla error) error {
 			return DatoInvalido{Campo: fmt.Sprintf("pasajeros.%d.%s", i, nombre), Regla: regla}
 		}
 		formato, conocido := formatos[p.TipoDocumento]
+		documento := p.TipoDocumento + " " + p.NumeroDocumento
 		switch {
 		case !conocido || !formato.MatchString(p.NumeroDocumento):
 			return campo("numeroDocumento", ErrDocumentoInvalido)
+		case vistos[documento]:
+			return campo("numeroDocumento", ErrDocumentoRepetido)
 		}
+		vistos[documento] = true
 	}
 	return nil
 }
