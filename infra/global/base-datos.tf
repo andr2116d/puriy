@@ -10,6 +10,9 @@ data "aws_iam_policy_document" "lectura_base_datos" {
       "rds:DescribeDBInstances",
       "rds:DescribeDBParameterGroups",
       "rds:DescribeDBParameters",
+      "rds:DescribeDBProxies",
+      "rds:DescribeDBProxyTargetGroups",
+      "rds:DescribeDBProxyTargets",
       "rds:DescribeDBSnapshots",
       "rds:DescribeDBSubnetGroups",
       "rds:ListTagsForResource",
@@ -98,12 +101,51 @@ data "aws_iam_policy_document" "escritura_base_datos" {
     resources = ["${local.arn_logs}:log-group:/aws/rds/instance/${local.proyecto}-${each.key}/*"]
   }
 
-  # El rol lo asume el monitoreo de RDS, pero quien lo recibe al crear la base es RDS, y eso es lo
-  # que AWS revisa en el momento de pasarlo.
+  # AWS nombra el proxy con un ID propio, así que se crea y se cambia por la etiqueta del entorno.
   statement {
-    sid       = "PasarElRolDeMonitoreo"
+    sid       = "CrearElProxyDelEntorno"
+    actions   = ["rds:AddTagsToResource", "rds:CreateDBProxy"]
+    resources = ["${local.arn_rds}:db-proxy:*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Entorno"
+      values   = [each.key]
+    }
+  }
+
+  statement {
+    sid = "CambiarElProxyDelEntorno"
+    actions = [
+      "rds:DeleteDBProxy",
+      "rds:DeregisterDBProxyTargets",
+      "rds:ModifyDBProxy",
+      "rds:RegisterDBProxyTargets",
+      "rds:RemoveTagsFromResource",
+    ]
+    resources = ["${local.arn_rds}:db-proxy:*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Entorno"
+      values   = [each.key]
+    }
+  }
+
+  # El grupo de destinos no lleva etiquetas: lo que lo limita es que el proxy, revisado arriba, y la
+  # base sean los del entorno.
+  statement {
+    sid       = "ApuntarElProxyALaBase"
+    actions   = ["rds:DeregisterDBProxyTargets", "rds:ModifyDBProxyTargetGroup", "rds:RegisterDBProxyTargets"]
+    resources = ["${local.arn_rds}:target-group:*", "${local.arn_rds}:db:${local.proyecto}-${each.key}"]
+  }
+
+  # Los roles los asumen el monitoreo de RDS y el proxy, pero quien los recibe es RDS, y eso es lo
+  # que AWS revisa en el momento de pasarlos.
+  statement {
+    sid       = "PasarLosRolesARds"
     actions   = ["iam:PassRole"]
-    resources = ["${local.arn_iam}:role/${local.proyecto}-${each.key}-base-datos-monitoreo"]
+    resources = ["${local.arn_iam}:role/${local.proyecto}-${each.key}-base-datos-monitoreo", "${local.arn_iam}:role/${local.proyecto}-${each.key}-base-datos-proxy"]
 
     condition {
       test     = "StringEquals"
