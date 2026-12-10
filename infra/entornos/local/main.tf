@@ -83,3 +83,46 @@ module "salidas" {
   entorno  = local.entorno
   tema     = "salidas"
 }
+
+# El trabajador publica aquí cada asiento que se aparta o se libera, y la Lambda lo lleva al canal
+# de su salida.
+module "asientos" {
+  source = "../../modulos/mensajeria"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  tema     = "asientos"
+  colas    = { publicar-asientos = {} }
+}
+
+module "tiempo_real" {
+  source = "../../modulos/tiempo-real"
+
+  proyecto                  = local.proyecto
+  entorno                   = local.entorno
+  region                    = var.region
+  user_pool_id              = module.identidad.user_pool_ids["pasajeros"]
+  cola_arn                  = module.asientos.colas["publicar-asientos"].arn
+  id_fijo                   = "tiemporeallocal"
+  funcion_publicar_asientos = module.publicar_asientos.lambda_function_arn
+}
+
+module "publicar_asientos" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "publicar-asientos"
+  descripcion            = "Publica en el canal de cada salida los asientos que se ocupan o se liberan."
+  tiempo_limite_segundos = 15
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = aws_s3_object.publicar_asientos.bucket
+    clave  = aws_s3_object.publicar_asientos.key
+  }
+  permisos_json = format("%s", module.tiempo_real.permisos_publicar_json)
+
+  variables_entorno = {
+    TIEMPO_REAL_URL = "http://${module.tiempo_real.dominio_http}/event"
+  }
+}

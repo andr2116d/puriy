@@ -38,3 +38,14 @@ variable "funcion_publicar_asientos" {
   description = "ARN de la Lambda publicar-asientos, la única que publica en los canales."
   nullable    = false
 }
+
+variable "id_fijo" {
+  type        = string
+  description = "ID fijo de la API de eventos. Solo LocalStack lo respeta, así la web local conoce su dirección antes de crearla; en AWS lo elige AWS."
+  default     = null
+
+  validation {
+    condition     = var.id_fijo == null || var.entorno == "local"
+    error_message = "El ID fijo solo se usa en el entorno local."
+  }
+}

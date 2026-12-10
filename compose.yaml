@@ -157,7 +157,7 @@ services:
       BASE_DATOS_USUARIO: puriy_api
       BASE_DATOS_CONTRASENA: puriy_api
       BASE_DATOS_TLS: "false"
-      TEMAS_EVENTOS: '{"salidas": "arn:aws:sns:sa-east-1:000000000000:puriy-project-local-salidas.fifo"}'
+      TEMAS_EVENTOS: '{"salidas": "arn:aws:sns:sa-east-1:000000000000:puriy-project-local-salidas.fifo", "asientos": "arn:aws:sns:sa-east-1:000000000000:puriy-project-local-asientos.fifo"}'
       AWS_ENDPOINT_URL: http://localstack:4566
       AWS_REGION: sa-east-1
       AWS_ACCESS_KEY_ID: test

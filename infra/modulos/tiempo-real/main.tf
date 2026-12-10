@@ -34,9 +34,10 @@ resource "aws_appsync_api" "this" {
     }
   }
 
-  tags = {
-    Name = "${local.nombre}-tiempo-real"
-  }
+  tags = merge(
+    { Name = "${local.nombre}-tiempo-real" },
+    var.id_fijo == null ? {} : { _custom_id_ = var.id_fijo },
+  )
 }
 
 resource "aws_appsync_channel_namespace" "salidas" {

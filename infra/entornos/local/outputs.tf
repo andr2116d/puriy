@@ -22,3 +22,11 @@ output "tema_salidas_arn" {
   description = "Tema donde el trabajador publica los cambios de las salidas."
   value       = module.salidas.tema_arn
 }
+
+output "tiempo_real_dominios" {
+  description = "Direcciones de AppSync Events de LocalStack, la de publicar y la del WebSocket."
+  value = {
+    http        = module.tiempo_real.dominio_http
+    tiempo_real = module.tiempo_real.dominio_tiempo_real
+  }
+}
