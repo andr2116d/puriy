@@ -52,3 +52,8 @@ output "tema_salidas_arn" {
   description = "Tema donde el trabajador publica los cambios de las salidas."
   value       = module.salidas.tema_arn
 }
+
+output "tema_alarmas_arn" {
+  description = "Tema donde avisan las alarmas del entorno. Se le suscribe a mano un correo o un chat para recibirlas."
+  value       = module.observacion.tema_alarmas_arn
+}
