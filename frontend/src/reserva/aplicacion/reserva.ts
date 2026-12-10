@@ -1,16 +1,17 @@
 import { ReservaRechazadaError } from '../dominio/errores'
 import type { Asiento, Compra, TramoDeSalida } from '../dominio/mapa'
-import type { AlmacenCompra, ApiReserva, Comprador, SesionesDeCompra } from './puertos'
+import type { AlmacenCompra, ApiReserva, AvisosDeAsientos, Comprador, Oyente, SesionesDeCompra } from './puertos'
 
 export interface DependenciasReserva {
   api: ApiReserva
   almacen: AlmacenCompra
   sesiones: SesionesDeCompra
+  avisos?: AvisosDeAsientos
 }
 
 const claveDe = ({ salidaId, origen, destino }: TramoDeSalida) => `${salidaId}:${origen}-${destino}`
 
-export function crearReserva({ api, almacen, sesiones }: DependenciasReserva) {
+export function crearReserva({ api, almacen, sesiones, avisos }: DependenciasReserva) {
   async function comprador(): Promise<Comprador> {
     const token = (await sesiones.sesionVigente())?.acceso
     return token === undefined ? { sesion: almacen.sesion() } : { sesion: almacen.sesion(), token }
@@ -27,6 +28,13 @@ export function crearReserva({ api, almacen, sesiones }: DependenciasReserva) {
   }
 
   return {
+    // El canal en vivo pide un token: sin cuenta no se escucha y la pantalla sigue consultando.
+    async escuchar(viaje: TramoDeSalida, oyente: Oyente): Promise<() => void> {
+      const token = (await sesiones.sesionVigente())?.acceso
+      if (!avisos || token === undefined) return () => {}
+      return avisos.escuchar(viaje.salidaId, token, oyente)
+    },
+
     async mapa(viaje: TramoDeSalida): Promise<Asiento[]> {
       return api.mapa(viaje, await comprador(), almacen.leer(claveDe(viaje)) ?? undefined)
     },

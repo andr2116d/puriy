@@ -18,7 +18,7 @@ const viaje = {
 }
 const ciudades = [ruta.query.de, ruta.query.a].filter((ciudad) => typeof ciudad === 'string')
 
-const { asientos, tuyos, total, segundosRestantes, cargando, errorDeCarga, aviso, enProceso, elegir, cargar } = useAsientos(viaje)
+const { asientos, tuyos, total, segundosRestantes, cargando, errorDeCarga, aviso, enProceso, enVivo, elegir, cargar } = useAsientos(viaje)
 
 const porConfirmar = ref<Asiento | null>(null)
 
@@ -62,6 +62,16 @@ function confirmarPreferencial() {
       class="mt-1 text-sm text-noche/65"
     >
       De {{ ciudades[0] }} a {{ ciudades[1] }}
+    </p>
+    <p
+      v-if="enVivo"
+      class="mt-3 inline-flex items-center gap-2 text-xs font-medium text-noche/65"
+    >
+      <span
+        class="size-2 rounded-full bg-[#4f7a2a] motion-safe:animate-pulse"
+        aria-hidden="true"
+      />
+      Mapa en vivo
     </p>
 
     <p

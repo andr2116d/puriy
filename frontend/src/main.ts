@@ -14,6 +14,7 @@ import { llaveBusqueda } from './busqueda/presentacion/llaveBusqueda'
 import { crearReserva } from './reserva/aplicacion/reserva'
 import { crearAlmacenCompra } from './reserva/infraestructura/almacenCompra'
 import { crearApiReserva } from './reserva/infraestructura/apiReserva'
+import { crearAvisosAppSync } from './reserva/infraestructura/avisosAppSync'
 import { llaveReserva } from './reserva/presentacion/llaveReserva'
 import { crearProgramacion } from './programacion/aplicacion/programacion'
 import { crearApiProgramacion } from './programacion/infraestructura/apiProgramacion'
@@ -21,7 +22,7 @@ import { llaveProgramacion } from './programacion/presentacion/llaveProgramacion
 import { cargarConfiguracion } from './configuracion'
 import { crearRuteador } from './router'
 
-const { cognito } = await cargarConfiguracion()
+const { cognito, tiempoReal } = await cargarConfiguracion()
 const cliente = new CognitoIdentityProviderClient({ region: cognito.region, endpoint: cognito.endpoint })
 const ahora = () => Date.now()
 
@@ -41,6 +42,7 @@ const reserva = crearReserva({
   api: crearApiReserva(),
   almacen: crearAlmacenCompra(localStorage, () => crypto.randomUUID()),
   sesiones: acceso,
+  ...(tiempoReal ? { avisos: crearAvisosAppSync(tiempoReal) } : {}),
 })
 
 createApp(App)

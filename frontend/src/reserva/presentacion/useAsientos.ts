@@ -5,8 +5,12 @@ import { ReservaRechazadaError } from '../dominio/errores'
 import { asientosTuyos, totalCentimos, type Asiento, type TramoDeSalida } from '../dominio/mapa'
 import { useReserva } from './llaveReserva'
 
-// Mientras no llegue el aviso en vivo, el mapa se vuelve a pedir cada pocos segundos.
+// Sin aviso en vivo, el mapa se vuelve a pedir cada pocos segundos. En vivo se pide igual cada
+// tanto, por si algún aviso se pierde.
 const pausaEntreConsultas = 5000
+const consultasPorRepasoEnVivo = 6
+// Varios avisos seguidos, como una compra de cinco asientos, piden el mapa una sola vez.
+const esperaTrasUnAviso = 300
 const avisoDeVencimiento = 'Pasaron los 10 minutos: tus asientos se liberaron. Elígelos de nuevo.'
 
 export function useAsientos(viaje: TramoDeSalida) {
@@ -18,6 +22,7 @@ export function useAsientos(viaje: TramoDeSalida) {
   const enProceso = ref<number | null>(null)
   const venceEn = ref<number | null>(null)
   const ahora = ref(Date.now())
+  const enVivo = ref(false)
 
   const tuyos = computed(() => asientosTuyos(asientos.value))
   const total = computed(() => totalCentimos(asientos.value))
@@ -93,18 +98,48 @@ export function useAsientos(viaje: TramoDeSalida) {
 
   let reloj: ReturnType<typeof setInterval> | undefined
   let consulta: ReturnType<typeof setInterval> | undefined
+  let porAviso: ReturnType<typeof setTimeout> | undefined
+  let dejarDeEscuchar = () => {}
+  let seFue = false
+
+  async function escuchar() {
+    const dejar = await reserva.escuchar(viaje, {
+      conectar() {
+        enVivo.value = true
+        void actualizar()
+      },
+      cambiar() {
+        clearTimeout(porAviso)
+        porAviso = setTimeout(() => void actualizar(), esperaTrasUnAviso)
+      },
+      cortarse() {
+        enVivo.value = false
+      },
+    })
+    // La persona pudo salir de la pantalla mientras se leía su sesión.
+    if (seFue) dejar()
+    else dejarDeEscuchar = dejar
+  }
 
   onMounted(() => {
     void cargar()
+    // Si no se puede escuchar, las consultas periódicas mantienen el mapa al día.
+    escuchar().catch(() => {})
+    let vueltas = 0
     reloj = setInterval(marcarElTiempo, 1000)
     consulta = setInterval(() => {
+      vueltas += 1
+      if (enVivo.value && vueltas % consultasPorRepasoEnVivo !== 0) return
       if (!document.hidden && !cargando.value && enProceso.value === null) void actualizar()
     }, pausaEntreConsultas)
   })
   onUnmounted(() => {
     clearInterval(reloj)
     clearInterval(consulta)
+    clearTimeout(porAviso)
+    seFue = true
+    dejarDeEscuchar()
   })
 
-  return { asientos, tuyos, total, segundosRestantes, cargando, errorDeCarga, aviso, enProceso, elegir, cargar }
+  return { asientos, tuyos, total, segundosRestantes, cargando, errorDeCarga, aviso, enProceso, enVivo, elegir, cargar }
 }

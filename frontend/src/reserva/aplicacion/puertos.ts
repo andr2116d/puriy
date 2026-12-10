@@ -26,6 +26,17 @@ export interface AlmacenCompra {
   borrar(clave: string): void
 }
 
+export interface Oyente {
+  conectar(): void
+  cambiar(): void
+  cortarse(): void
+}
+
+export interface AvisosDeAsientos {
+  // Devuelve la función que deja de escuchar.
+  escuchar(salidaId: number, token: string, al: Oyente): () => void
+}
+
 export interface SesionesDeCompra {
   sesionVigente(): Promise<{ acceso: string } | null>
 }

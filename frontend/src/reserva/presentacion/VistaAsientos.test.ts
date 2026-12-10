@@ -7,6 +7,7 @@ import { llaveAcceso } from '../../acceso/presentacion/llaveAcceso'
 import type { Reserva } from '../aplicacion/reserva'
 import { ReservaRechazadaError } from '../dominio/errores'
 import type { Asiento } from '../dominio/mapa'
+import type { Oyente } from '../aplicacion/puertos'
 import { llaveReserva } from './llaveReserva'
 import VistaAsientos from './VistaAsientos.vue'
 
@@ -27,8 +28,10 @@ function busFalso(inicial: Asiento[]) {
   let asientos = inicial
   const marcar = (numero: number, estado: Asiento['estado']) =>
     (asientos = asientos.map((a) => (a.numero === numero ? { ...a, estado } : a)))
+  const enVivo: { oyente?: Oyente } = {}
   return {
     marcar,
+    enVivo,
     reserva: {
       mapa: vi.fn<Reserva['mapa']>(async () => asientos),
       compraEnCurso: vi.fn<Reserva['compraEnCurso']>(async () => null),
@@ -37,6 +40,10 @@ function busFalso(inicial: Asiento[]) {
         return { id: 'c-1', segundosRestantes: 600, asientos: [numero] }
       }),
       soltar: vi.fn<Reserva['soltar']>(async (_viaje, numero) => void marcar(numero, 'libre')),
+      escuchar: vi.fn<Reserva['escuchar']>(async (_viaje, oyente) => {
+        enVivo.oyente = oyente
+        return () => {}
+      }),
     },
   }
 }
@@ -149,6 +156,35 @@ describe('VistaAsientos', () => {
     await vi.advanceTimersByTimeAsync(5000)
 
     expect(boton(vista, 1).attributes('aria-label')).toContain('vendido')
+  })
+
+  it('en vivo muestra el cambio apenas llega el aviso', async () => {
+    const bus = busFalso([asiento(1)])
+    const vista = await montar(bus.reserva)
+    bus.enVivo.oyente?.conectar()
+    await flushPromises()
+    bus.marcar(1, 'apartado')
+
+    bus.enVivo.oyente?.cambiar()
+    await vi.advanceTimersByTimeAsync(300)
+
+    expect(boton(vista, 1).attributes('aria-label')).toContain('apartado por otra persona')
+    expect(texto(vista)).toContain('Mapa en vivo')
+  })
+
+  it('en vivo consulta menos, y vuelve a consultar seguido si se corta', async () => {
+    const bus = busFalso([asiento(1)])
+    await montar(bus.reserva)
+    bus.enVivo.oyente?.conectar()
+    await flushPromises()
+    bus.reserva.mapa.mockClear()
+
+    await vi.advanceTimersByTimeAsync(25000)
+    expect(bus.reserva.mapa).not.toHaveBeenCalled()
+
+    bus.enVivo.oyente?.cortarse()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(bus.reserva.mapa).toHaveBeenCalledOnce()
   })
 
   it('deja volver a intentar si el mapa no carga', async () => {

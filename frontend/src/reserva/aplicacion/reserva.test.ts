@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { ReservaRechazadaError } from '../dominio/errores'
 import { crearReserva } from './reserva'
-import type { AlmacenCompra, ApiReserva } from './puertos'
+import type { AlmacenCompra, ApiReserva, AvisosDeAsientos } from './puertos'
 
 const viaje = { salidaId: 7, origen: 1, destino: 2 }
 
@@ -59,5 +59,31 @@ describe('reserva', () => {
     await reserva.soltar(viaje, 12, 0)
 
     expect(compras.size).toBe(0)
+  })
+})
+
+describe('reserva en vivo', () => {
+  const oyente = { conectar: () => {}, cambiar: () => {}, cortarse: () => {} }
+  const dependencias = (token: string | null, escuchar: AvisosDeAsientos['escuchar']) => ({
+    api: preparar().api,
+    almacen: { sesion: () => 's', leer: () => null, guardar: () => {}, borrar: () => {} },
+    sesiones: { sesionVigente: async () => (token === null ? null : { acceso: token }) },
+    avisos: { escuchar },
+  })
+
+  it('escucha la salida con el token de la sesión', async () => {
+    const escuchar = vi.fn<AvisosDeAsientos['escuchar']>(() => () => {})
+
+    await crearReserva(dependencias('t', escuchar)).escuchar(viaje, oyente)
+
+    expect(escuchar).toHaveBeenCalledWith(7, 't', oyente)
+  })
+
+  it('sin cuenta no escucha, porque el canal pide un token', async () => {
+    const escuchar = vi.fn<AvisosDeAsientos['escuchar']>(() => () => {})
+
+    await crearReserva(dependencias(null, escuchar)).escuchar(viaje, oyente)
+
+    expect(escuchar).not.toHaveBeenCalled()
   })
 })
