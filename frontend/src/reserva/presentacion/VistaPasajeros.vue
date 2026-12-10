@@ -5,26 +5,18 @@ import { useRoute } from 'vue-router'
 import EncabezadoSitio from '../../acceso/presentacion/EncabezadoSitio.vue'
 import MensajeError from '../../acceso/presentacion/MensajeError.vue'
 import { hoyEnLima } from '../../busqueda/dominio/busqueda'
-import { idaDeConsulta, tramoDeConsulta } from '../../busqueda/presentacion/rutaBusqueda'
 import BaseBoton from '../../ui/BaseBoton.vue'
 import ContadorApartado from './ContadorApartado.vue'
 import DatosCompra from './DatosCompra.vue'
 import FormularioPasajero from './FormularioPasajero.vue'
 import { useViajeros } from './useViajeros'
+import { viajesDeLaRuta } from './viajesDeLaRuta'
 
 const ruta = useRoute()
 
-function viajesDeLaRuta() {
-  const actual = tramoDeConsulta(ruta.query)
-  if (!actual) return []
-  const este = { salidaId: Number(ruta.params.salida), origen: actual.sube, destino: actual.baja }
-  const ida = actual.tramo === 'vuelta' ? idaDeConsulta(ruta.query) : null
-  return ida ? [{ salidaId: ida.salidaId, origen: ida.sube, destino: ida.baja }, este] : [este]
-}
-
 const hoy = hoyEnLima(new Date())
 const { borrador, tramos, cargando, liberados, enviando, guardado, errores, aviso, segundosRestantes, guardar, cargar } =
-  useViajeros(viajesDeLaRuta(), hoy)
+  useViajeros(viajesDeLaRuta(ruta), hoy)
 
 const razonConfirmada = ref(false)
 const faltaConfirmar = ref(false)
