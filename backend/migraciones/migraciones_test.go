@@ -452,3 +452,30 @@ func TestPagosYVentas(t *testing.T) {
 		ejecutarSinError(t, pool, asiento, salida, 12, 3, 4, []byte("a"))
 	})
 }
+
+func TestSeries(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+
+	t.Run("la boleta y la factura empiezan sin números usados", func(t *testing.T) {
+		filas, err := pool.Query(t.Context(), "SELECT serie, ultimo FROM series ORDER BY serie")
+		if err != nil {
+			t.Fatalf("leer las series: %v", err)
+		}
+		series, err := pgx.CollectRows(filas, pgx.RowToMap)
+		if err != nil {
+			t.Fatalf("leer las series: %v", err)
+		}
+		if len(series) != 2 || series[0]["serie"] != "B001" || series[1]["serie"] != "F001" || series[0]["ultimo"] != int32(0) || series[1]["ultimo"] != int32(0) {
+			t.Errorf("series = %v, quiere B001 y F001 en cero", series)
+		}
+	})
+
+	t.Run("la API no crea ni borra series", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, "INSERT INTO series (serie) VALUES ('B002')"), codigoSinPrivilegios)
+		quiereCodigo(t, ejecutar(t, pool, "DELETE FROM series"), codigoSinPrivilegios)
+	})
+
+	t.Run("el número no pasa de ocho cifras", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, "UPDATE series SET ultimo = 100000000 WHERE serie = 'B001'"), codigoRestriccion)
+	})
+}
