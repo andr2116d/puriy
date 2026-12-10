@@ -1,6 +1,7 @@
 import { campo, fecha, numero, texto } from '../../compartido/leerJson'
 import type { ApiBusqueda } from '../aplicacion/puertos'
 import { BusquedaRechazadaError } from '../dominio/errores'
+import type { FichaDelViaje, FotoDelBus, ParadaDelRecorrido, PisoDelBus, TerminalDeEmbarque } from '../dominio/ficha'
 import type { DetalleViaje, ServicioDelViaje } from '../dominio/servicio'
 import type { Conexion, Parada, Servicio, Viaje } from '../dominio/viaje'
 
@@ -120,6 +121,75 @@ function aDetalleViaje(cuerpo: unknown): DetalleViaje {
   }
 }
 
+function fichaIncompleta(): Error {
+  return new Error('la API devolvió una ficha incompleta')
+}
+
+// Las partes de la ficha usan el mismo error, así una respuesta rota se reconoce sin importar dónde.
+function comoFicha<T>(leer: () => T): T {
+  try {
+    return leer()
+  } catch {
+    throw fichaIncompleta()
+  }
+}
+
+function aParadaDelRecorrido(cuerpo: unknown): ParadaDelRecorrido {
+  const sube = campo(cuerpo, 'sube')
+  const baja = campo(cuerpo, 'baja')
+  if (typeof sube !== 'boolean' || typeof baja !== 'boolean') throw fichaIncompleta()
+  return { ...comoFicha(() => aParada(cuerpo)), sube, baja }
+}
+
+function aTerminalDeEmbarque(cuerpo: unknown): TerminalDeEmbarque {
+  const nombre = texto(cuerpo, 'nombre')
+  const ciudad = texto(cuerpo, 'ciudad')
+  const direccion = texto(cuerpo, 'direccion')
+  const referencia = texto(cuerpo, 'referencia')
+  if (nombre === undefined || ciudad === undefined || direccion === undefined || referencia === undefined) throw fichaIncompleta()
+  return { nombre, ciudad, direccion, referencia }
+}
+
+function aPisoDelBus(cuerpo: unknown): PisoDelBus {
+  const numeroDePiso = numero(cuerpo, 'numero')
+  const tipoAsiento = texto(cuerpo, 'tipoAsiento')
+  const asientos = numero(cuerpo, 'asientos')
+  if (numeroDePiso === undefined || tipoAsiento === undefined || asientos === undefined) throw fichaIncompleta()
+  return { numero: numeroDePiso, tipoAsiento, asientos }
+}
+
+function aFotoDelBus(cuerpo: unknown): FotoDelBus {
+  const versiones = campo(cuerpo, 'versiones')
+  if (!Array.isArray(versiones)) throw fichaIncompleta()
+  return {
+    versiones: versiones.map((version: unknown) => {
+      const ancho = numero(version, 'ancho')
+      const url = texto(version, 'url')
+      if (ancho === undefined || url === undefined) throw fichaIncompleta()
+      return { ancho, url }
+    }),
+  }
+}
+
+function aFicha(cuerpo: unknown): FichaDelViaje {
+  const salidaId = numero(cuerpo, 'salidaId')
+  const recorrido = campo(cuerpo, 'recorrido')
+  const presentarse = fecha(cuerpo, 'presentarse')
+  const pisos = campo(cuerpo, 'pisos')
+  const fotos = campo(cuerpo, 'fotos')
+  if (salidaId === undefined || !Array.isArray(recorrido) || presentarse === undefined || !Array.isArray(pisos) || !Array.isArray(fotos)) {
+    throw fichaIncompleta()
+  }
+  return {
+    salidaId,
+    recorrido: recorrido.map(aParadaDelRecorrido),
+    embarque: aTerminalDeEmbarque(campo(cuerpo, 'embarque')),
+    presentarse,
+    pisos: pisos.map(aPisoDelBus),
+    fotos: fotos.map(aFotoDelBus),
+  }
+}
+
 export function crearApiBusqueda(): ApiBusqueda {
   return {
     async ciudades() {
@@ -141,6 +211,11 @@ export function crearApiBusqueda(): ApiBusqueda {
     async servicios(salidaId, sube, baja) {
       const consulta = new URLSearchParams({ sube: String(sube), baja: String(baja) })
       return aDetalleViaje(await pedir(`/api/viajes/${salidaId}/servicios?${consulta}`))
+    },
+
+    async ficha(salidaId, sube, baja) {
+      const consulta = new URLSearchParams({ sube: String(sube), baja: String(baja) })
+      return aFicha(await pedir(`/api/viajes/${salidaId}/ficha?${consulta}`))
     },
   }
 }

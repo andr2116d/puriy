@@ -31,6 +31,10 @@ function apiEnMemoria(): ApiBusqueda & { pedidos: string[] } {
       pedidos.push(`${origen}-${destino}-${fecha}`)
       return oferta(pedidos.length)
     },
+    ficha: async (salidaId, sube, baja) => {
+      pedidos.push(`ficha ${salidaId} de ${sube} a ${baja}`)
+      throw new Error('apiEnMemoria no tiene fichas')
+    },
     servicios: async (salidaId, sube, baja) => {
       pedidos.push(`servicios ${salidaId} de ${sube} a ${baja}`)
       const { servicios: _, asientosLibres: __, precioDesdeCentimos: ___, ...resto } = viaje(salidaId)
