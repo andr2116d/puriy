@@ -101,3 +101,25 @@ describe('reserva en vivo', () => {
     expect(escuchar).not.toHaveBeenCalled()
   })
 })
+
+describe('reserva pagos', () => {
+  it('paga la compra del viaje y después sigue mostrando su código', async () => {
+    const { api, compras, reserva } = preparar()
+    await reserva.apartar(viaje, 12, false)
+
+    await reserva.pagar(viaje, 'tkn_prueba_aprobada')
+    await reserva.resumenPago(viaje)
+
+    expect(api.pagar).toHaveBeenCalledWith('c-1', 'tkn_prueba_aprobada', { sesion: 'navegador' })
+    expect(api.resumenPago).toHaveBeenCalledWith('c-1', { sesion: 'navegador' })
+    // La compra ya no existe: elegir otro asiento empieza una nueva.
+    expect(compras.has('7:1-2')).toBe(false)
+  })
+
+  it('sin compra no hay nada que pagar', async () => {
+    const { api, reserva } = preparar()
+
+    await expect(reserva.pagar(viaje, 'tkn_prueba_aprobada')).rejects.toMatchObject({ codigo: 'compra-vencida' })
+    expect(api.pagar).not.toHaveBeenCalled()
+  })
+})

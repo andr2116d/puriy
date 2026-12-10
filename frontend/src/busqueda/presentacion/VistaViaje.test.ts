@@ -91,6 +91,8 @@ const reserva: Reserva = {
   apartar: async () => ({ id: 'c-1', segundosRestantes: 600, asientos: [] }),
   soltar: async () => {},
   guardarViajeros: async () => {},
+  resumenPago: async () => ({ estado: 'pendiente', totalCentimos: 0, asientos: [] }),
+  pagar: async () => ({ estado: 'pendiente', totalCentimos: 0, asientos: [] }),
   escuchar: async () => () => {},
 }
 
