@@ -14,6 +14,7 @@ import (
 	"time"
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	awskms "github.com/aws/aws-sdk-go-v2/service/kms"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/jackc/pgx/v5/pgxpool"
 	valkeygo "github.com/valkey-io/valkey-go"
@@ -30,6 +31,8 @@ import (
 	programacionhttp "github.com/andr2116d/puriy/backend/internal/programacion/httpapi"
 	programacionpostgres "github.com/andr2116d/puriy/backend/internal/programacion/postgres"
 	reservaaplicacion "github.com/andr2116d/puriy/backend/internal/reserva/aplicacion"
+	reservahttp "github.com/andr2116d/puriy/backend/internal/reserva/httpapi"
+	reservakms "github.com/andr2116d/puriy/backend/internal/reserva/kms"
 	reservapostgres "github.com/andr2116d/puriy/backend/internal/reserva/postgres"
 )
 
@@ -72,7 +75,10 @@ func run(ctx context.Context, variable func(string) string) error {
 	viajes, cerrarCache := viajesDeLaBusqueda(ctx, pool, config.cache)
 	defer cerrarCache()
 	buscador := busquedaaplicacion.NuevoBuscador(viajes, time.Now)
-	apartados := reservaaplicacion.NuevosApartados(reservapostgres.NuevoRepositorio(pool), time.Now)
+	reserva, err := serviciosDeReserva(ctx, pool, config)
+	if err != nil {
+		return err
+	}
 	// Elegir un servicio lee el precio de la base, sin caché, para que nadie pague un precio viejo.
 	eleccion := busquedaaplicacion.NuevaEleccion(busquedapostgres.NuevoRepositorio(pool), time.Now)
 	ficha := busquedaaplicacion.NuevaFicha(busquedapostgres.NuevoRepositorio(pool), config.origenFotos)
@@ -81,7 +87,7 @@ func run(ctx context.Context, variable func(string) string) error {
 	verificador := cognito.NuevoVerificador(config.emisores, &http.Client{Timeout: esperaLlavesDeAWS}, time.Now)
 	servidor := &http.Server{
 		Addr:              ":" + puerto,
-		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, busquedahttp.Servicios{Buscador: buscador, Eleccion: eleccion, Ficha: ficha}, apartados),
+		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, busquedahttp.Servicios{Buscador: buscador, Eleccion: eleccion, Ficha: ficha}, reserva),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -127,6 +133,21 @@ func viajesDeLaBusqueda(ctx context.Context, pool *pgxpool.Pool, config *valkey.
 		intento.Wait()
 		cache.Cerrar()
 	}
+}
+
+// serviciosDeReserva arma los apartados y el guardado de los datos de los pasajeros, que se cifran
+// con las llaves de KMS antes de llegar a la base.
+func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configuracion) (reservahttp.Servicios, error) {
+	aws, err := awsconfig.LoadDefaultConfig(ctx)
+	if err != nil {
+		return reservahttp.Servicios{}, fmt.Errorf("leer las credenciales de AWS: %w", err)
+	}
+	repositorio := reservapostgres.NuevoRepositorio(pool)
+	llaves := reservakms.NuevasLlaves(awskms.NewFromConfig(aws), config.llaveDatos, config.llaveHuella)
+	return reservahttp.Servicios{
+		Apartados: reservaaplicacion.NuevosApartados(repositorio, time.Now),
+		Datos:     reservaaplicacion.NuevosDatos(repositorio, llaves, time.Now),
+	}, nil
 }
 
 // serviciosDeProgramacion arma la administración de rutas, buses y salidas. Las fotos se firman con

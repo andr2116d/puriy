@@ -1,6 +1,6 @@
 import { ReservaRechazadaError } from '../dominio/errores'
 import type { Asiento, Compra, TramoDeSalida } from '../dominio/mapa'
-import type { AlmacenCompra, ApiReserva, AvisosDeAsientos, Comprador, Oyente, SesionesDeCompra } from './puertos'
+import type { AlmacenCompra, ApiReserva, AvisosDeAsientos, Comprador, Oyente, SesionesDeCompra, ViajerosDeCompra } from './puertos'
 
 export interface DependenciasReserva {
   api: ApiReserva
@@ -56,6 +56,12 @@ export function crearReserva({ api, almacen, sesiones, avisos }: DependenciasRes
       const compra = await olvidandoLaVencida(viaje, async () => api.apartar(viaje, await comprador(), pedido))
       almacen.guardar(claveDe(viaje), compra.id)
       return compra
+    },
+
+    async guardarViajeros(viaje: TramoDeSalida, viajeros: ViajerosDeCompra): Promise<void> {
+      const id = almacen.leer(claveDe(viaje))
+      if (id === null) throw new ReservaRechazadaError('compra-vencida', 'Tus asientos se liberaron. Elígelos de nuevo.')
+      await olvidandoLaVencida(viaje, async () => api.guardarViajeros(id, await comprador(), viajeros))
     },
 
     // quedan es cuántos asientos conserva la compra; sin ninguno, la API ya la borró.

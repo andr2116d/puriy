@@ -359,3 +359,58 @@ func TestApartados(t *testing.T) {
 		ejecutarSinError(t, pool, apartar, compra("sub-3"), salida, 12, 1, 2)
 	})
 }
+
+func TestPasajeros(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	salida := insertarSalida(t, pool)
+	compraCon := func(titular string, asiento int) string {
+		var id string
+		err := pool.QueryRow(t.Context(), "INSERT INTO compras (salida_id, origen, destino, titular, vence_en) VALUES ($1, 1, 4, $2, now()) RETURNING id", salida, titular).Scan(&id)
+		if err != nil {
+			t.Fatalf("insertar la compra: %v", err)
+		}
+		ejecutarSinError(t, pool, "INSERT INTO apartados (compra_id, salida_id, asiento, origen, destino) VALUES ($1, $2, $3, 1, 4)", id, salida, asiento)
+		return id
+	}
+	primera, segunda := compraCon("sub-1", 1), compraCon("sub-2", 2)
+	const viajar = "INSERT INTO pasajeros (compra_id, salida_id, asiento, origen, destino, huella, datos) VALUES ($1, $2, $3, $4, $5, '\\x0a'::bytea, '\\x0b'::bytea)"
+	ejecutarSinError(t, pool, viajar, primera, salida, 1, 1, 4)
+
+	t.Run("un documento no va dos veces en el mismo tramo de una salida", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, viajar, segunda, salida, 2, 2, 3), codigoExclusion)
+	})
+
+	t.Run("el pasajero ocupa un asiento apartado por su compra", func(t *testing.T) {
+		const otraPersona = "INSERT INTO pasajeros (compra_id, salida_id, asiento, origen, destino, huella, datos) VALUES ($1, $2, 9, 1, 4, 'otra'::bytea, 'datos'::bytea)"
+		quiereCodigo(t, ejecutar(t, pool, otraPersona, segunda, salida), codigoSinReferencia)
+	})
+
+	t.Run("soltar el asiento borra sus datos", func(t *testing.T) {
+		ejecutarSinError(t, pool, "DELETE FROM apartados WHERE compra_id = $1", primera)
+
+		ejecutarSinError(t, pool, viajar, segunda, salida, 2, 1, 4)
+	})
+}
+
+func TestContactos(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	salida := insertarSalida(t, pool)
+	var compra string
+	if err := pool.QueryRow(t.Context(), "INSERT INTO compras (salida_id, origen, destino, titular, vence_en) VALUES ($1, 1, 4, 'sub-1', now()) RETURNING id", salida).Scan(&compra); err != nil {
+		t.Fatalf("insertar la compra: %v", err)
+	}
+	const guardar = "INSERT INTO contactos (compra_id, datos) VALUES ($1, '\\x0a'::bytea)"
+	ejecutarSinError(t, pool, guardar, compra)
+
+	t.Run("una compra tiene un solo contacto", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, guardar, compra), codigoRepetido)
+	})
+
+	t.Run("se borra con su compra", func(t *testing.T) {
+		ejecutarSinError(t, pool, "DELETE FROM compras WHERE id = $1", compra)
+		var quedan int
+		if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM contactos").Scan(&quedan); err != nil || quedan != 0 {
+			t.Errorf("contactos = (%d, %v), quiere 0", quedan, err)
+		}
+	})
+}

@@ -33,19 +33,27 @@ type Apartados interface {
 	Compra(ctx context.Context, compraID, titular string) (dominio.Compra, error)
 }
 
+// Servicios son los casos de uso que atienden estas rutas.
+type Servicios struct {
+	Apartados Apartados
+	Datos     Datos
+}
+
 type manejador struct {
 	apartados Apartados
+	datos     Datos
 	ahora     func() time.Time
 }
 
-func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, apartados Apartados, ahora func() time.Time) {
-	m := manejador{apartados: apartados, ahora: ahora}
+func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servicios Servicios, ahora func() time.Time) {
+	m := manejador{apartados: servicios.Apartados, datos: servicios.Datos, ahora: ahora}
 	admitir := accesohttp.Admitir(autorizacion)
 	for ruta, funcion := range map[string]http.HandlerFunc{
 		"GET /api/salidas/{salida}/asientos":              m.mapa,
 		"POST /api/salidas/{salida}/apartados":            m.apartar,
 		"GET /api/compras/{compra}":                       m.compra,
 		"DELETE /api/compras/{compra}/asientos/{asiento}": m.soltar,
+		"PUT /api/compras/{compra}/pasajeros":             m.guardarViajeros,
 	} {
 		ruteador.Handle(ruta, admitir(funcion))
 	}
@@ -198,6 +206,7 @@ func rechazos() []rechazo {
 		{dominio.ErrSoloPreferencial, http.StatusBadRequest, "solo-preferencial", "Es un asiento preferencial: indica que el pasajero lo necesita."},
 		{dominio.ErrViajeNoDisponible, http.StatusNotFound, "viaje-no-disponible", "Este viaje ya no está a la venta."},
 		{dominio.ErrAsientoNoExiste, http.StatusNotFound, "asiento-no-existe", "Ese asiento no está a la venta en este viaje."},
+		{dominio.ErrDocumentoRepetido, http.StatusConflict, "documento-repetido", "Esta persona ya tiene un asiento en este viaje."},
 	}
 }
 
@@ -206,6 +215,11 @@ func pedidoInvalido(w http.ResponseWriter, r *http.Request) {
 }
 
 func responderError(w http.ResponseWriter, r *http.Request, err error) {
+	var invalido dominio.DatoInvalido
+	if errors.As(err, &invalido) && !errors.Is(err, dominio.ErrDocumentoRepetido) {
+		responderDatoInvalido(w, r, invalido)
+		return
+	}
 	for _, regla := range rechazos() {
 		if errors.Is(err, regla.regla) {
 			responder(w, r, regla.estado, map[string]string{"error": regla.mensaje, "codigo": regla.codigo})

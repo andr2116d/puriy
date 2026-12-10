@@ -61,6 +61,23 @@ describe('apiReserva', () => {
     expect(pedir.mock.calls[0]?.[1]).toMatchObject({ method: 'DELETE' })
   })
 
+  it('envía los pasajeros, y el RUC solo si pide factura', async () => {
+    const pedir = responder(204, null)
+    const persona = { asiento: 3, tipoDocumento: 'DNI' as const, numeroDocumento: '45678912', nombres: 'Ana', apellidos: 'Quispe', fechaNacimiento: '1990-03-02' }
+    const contacto = { correo: 'ana@correo.test', celular: '987654321' }
+
+    await crearApiReserva().guardarViajeros('c-1', quien, { pasajeros: [persona], contacto, factura: false, ruc: '20123456789' })
+
+    expect(pedir.mock.calls[0]?.[0]).toBe('/api/compras/c-1/pasajeros')
+    expect(pedir.mock.calls[0]?.[1]).toMatchObject({ method: 'PUT', body: JSON.stringify({ pasajeros: [persona], contacto, ruc: '' }) })
+  })
+
+  it('dice qué campo rechazó la API', async () => {
+    responder(400, { error: 'El RUC tiene 11 dígitos.', codigo: 'datos-invalidos', campo: 'ruc' })
+
+    await expect(crearApiReserva().compra('c-1', quien)).rejects.toMatchObject({ campo: 'ruc' })
+  })
+
   it('trata una falla del servidor como algo que se puede reintentar', async () => {
     responder(500, { error: 'Internal Server Error' })
 

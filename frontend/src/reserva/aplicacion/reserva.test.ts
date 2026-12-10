@@ -12,6 +12,7 @@ function preparar(cambios: Partial<ApiReserva> = {}) {
     apartar: vi.fn<ApiReserva['apartar']>(async () => ({ id: 'c-1', segundosRestantes: 600, asientos: [12] })),
     soltar: vi.fn<ApiReserva['soltar']>(async () => {}),
     compra: vi.fn<ApiReserva['compra']>(async () => ({ id: 'c-1', segundosRestantes: 300, asientos: [12] })),
+    guardarViajeros: vi.fn<ApiReserva['guardarViajeros']>(async () => {}),
     ...cambios,
   }
   const compras = new Map<string, string>()
@@ -50,6 +51,17 @@ describe('reserva', () => {
 
     expect(await reserva.compraEnCurso(viaje)).toBeNull()
     expect(compras.size).toBe(0)
+  })
+
+  it('guarda los pasajeros en la compra del viaje', async () => {
+    const { api, reserva } = preparar()
+    const viajeros = { pasajeros: [], contacto: { correo: '', celular: '' }, factura: false, ruc: '' }
+    await expect(reserva.guardarViajeros(viaje, viajeros)).rejects.toMatchObject({ codigo: 'compra-vencida' })
+
+    await reserva.apartar(viaje, 12, false)
+    await reserva.guardarViajeros(viaje, viajeros)
+
+    expect(api.guardarViajeros).toHaveBeenCalledWith('c-1', { sesion: 'navegador' }, viajeros)
   })
 
   it('olvida la compra al soltar su último asiento', async () => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 
 import MensajeError from '../../acceso/presentacion/MensajeError.vue'
 import { asientosPreferenciales } from '../../busqueda/dominio/condiciones'
@@ -11,7 +11,11 @@ import { useAsientos } from './useAsientos'
 
 const { viaje, tipoAsiento = '' } = defineProps<{ viaje: TramoDeSalida; tipoAsiento?: string }>()
 
+const emit = defineEmits<{ elegidos: [cantidad: number] }>()
+
 const { asientos, tuyos, total, segundosRestantes, cargando, errorDeCarga, aviso, enProceso, enVivo, elegir, cargar } = useAsientos(viaje)
+
+watch(() => tuyos.value.length, (cantidad) => emit('elegidos', cantidad))
 
 // Los mismos textos que la página del viaje, para que no digan cosas distintas.
 const paraQuienes = new Intl.ListFormat('es-PE').format(asientosPreferenciales.para.map((persona) => persona.toLowerCase()))

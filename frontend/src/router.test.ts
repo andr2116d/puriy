@@ -30,6 +30,7 @@ describe('crearRuteador', () => {
   it.each([
     ['/viajes/7/asientos', 'asientos'],
     ['/viajes/siete/asientos', 'no-encontrada'],
+    ['/viajes/7/pasajeros', 'pasajeros'],
   ])('en %s muestra %s, también sin cuenta', async (direccion, nombre) => {
     expect((await navegar(direccion, null)).name).toBe(nombre)
   })

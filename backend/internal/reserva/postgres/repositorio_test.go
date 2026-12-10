@@ -309,3 +309,45 @@ func TestAvisosDeAsientos(t *testing.T) {
 }
 
 const noExiste = "00000000-0000-0000-0000-000000000000"
+
+func TestGuardarViajeros(t *testing.T) {
+	pool, repositorio, salida := conSalida(t)
+	comprar := func(titular string, tramo programacion.Tramo, asiento int, en time.Time) dominio.Compra {
+		t.Helper()
+		compra, err := apartar(t, repositorio, aplicacion.Pedido{SalidaID: salida, Tramo: tramo, Titular: titular, Asiento: asiento}, en)
+		if err != nil {
+			t.Fatalf("Apartar() = %v", err)
+		}
+		return compra
+	}
+	persona := func(asiento int, huella string) aplicacion.ViajerosProtegidos {
+		return aplicacion.ViajerosProtegidos{Pasajeros: []aplicacion.PasajeroProtegido{{Asiento: asiento, Huella: []byte(huella), Datos: []byte("cifrado")}}, Contacto: []byte("cifrado")}
+	}
+	primera := comprar("ana", limaTrujillo, 1, ahora)
+	segunda := comprar("luis", limaChiclayo, 2, ahora)
+	otroTramo := comprar("eva", trujilloPiura, 3, ahora)
+
+	for range 2 {
+		if err := repositorio.GuardarViajeros(t.Context(), primera, persona(1, "dni-1"), ahora); err != nil {
+			t.Fatalf("GuardarViajeros() = %v, quiere nil también al corregir los datos", err)
+		}
+	}
+	if err := repositorio.GuardarViajeros(t.Context(), segunda, persona(2, "dni-1"), ahora); !errors.Is(err, dominio.ErrDocumentoRepetido) {
+		t.Errorf("la misma persona en un tramo que se cruza = %v, quiere %v", err, dominio.ErrDocumentoRepetido)
+	}
+	if err := repositorio.GuardarViajeros(t.Context(), otroTramo, persona(3, "dni-1"), ahora); err != nil {
+		t.Errorf("la misma persona en un tramo que no se cruza = %v, quiere nil", err)
+	}
+	despues := ahora.Add(11 * time.Minute)
+	if err := repositorio.GuardarViajeros(t.Context(), segunda, persona(2, "dni-2"), despues); !errors.Is(err, dominio.ErrCompraVencida) {
+		t.Errorf("con los apartados vencidos = %v, quiere %v", err, dominio.ErrCompraVencida)
+	}
+	nueva := comprar("sol", limaTrujillo, 4, despues)
+	if err := repositorio.GuardarViajeros(t.Context(), nueva, persona(4, "dni-1"), despues); err != nil {
+		t.Errorf("un documento de una compra vencida = %v, quiere nil sin esperar la limpieza", err)
+	}
+	var contactos int
+	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM contactos").Scan(&contactos); err != nil || contactos == 0 {
+		t.Errorf("contactos guardados = (%d, %v)", contactos, err)
+	}
+}

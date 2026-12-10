@@ -1,9 +1,11 @@
 package httpapi_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -60,7 +62,7 @@ func (verificador) Verificar(context.Context, string) (identidad.Identidad, erro
 
 func llamar(apartados *apartadosEnMemoria, metodo, ruta, cuerpo string, cabeceras map[string]string) *httptest.ResponseRecorder {
 	ruteador := http.NewServeMux()
-	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificador{}), apartados, func() time.Time { return ahora })
+	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificador{}), httpapi.Servicios{Apartados: apartados, Datos: datos}, func() time.Time { return ahora })
 	r := httptest.NewRequest(metodo, ruta, strings.NewReader(cuerpo))
 	for nombre, valor := range cabeceras {
 		r.Header.Set(nombre, valor)
@@ -78,6 +80,19 @@ func cuerpoDe(t *testing.T, respuesta *httptest.ResponseRecorder) any {
 	}
 	return cuerpo
 }
+
+type datosEnMemoria struct {
+	err      error
+	viajeros dominio.Viajeros
+}
+
+func (d *datosEnMemoria) Guardar(_ context.Context, _, _ string, viajeros dominio.Viajeros) error {
+	d.viajeros = viajeros
+	return d.err
+}
+
+// datos es lo que reciben los pedidos de pasajeros en las pruebas.
+var datos httpapi.Datos = &datosEnMemoria{}
 
 const pedidoValido = `{"origen":1,"destino":2,"asiento":12}`
 
@@ -199,4 +214,70 @@ func TestMapaCompraYSoltar(t *testing.T) {
 			t.Errorf("DELETE asiento = %d de %q, quiere 204 del navegador", respuesta.Code, apartados.suelta)
 		}
 	})
+}
+
+const viajeros = `{"pasajeros":[{"asiento":3,"tipoDocumento":"DNI","numeroDocumento":"45678912","nombres":"Ana","apellidos":"Quispe","fechaNacimiento":"1990-03-02"}],"contacto":{"correo":"ana@correo.test","celular":"987654321"},"ruc":""}`
+
+func TestPasajeros(t *testing.T) {
+	guardados := &datosEnMemoria{}
+	datos = guardados
+	t.Cleanup(func() { datos = &datosEnMemoria{} })
+
+	respuesta := llamar(&apartadosEnMemoria{}, http.MethodPut, "/api/compras/c-1/pasajeros", viajeros, invitada)
+
+	if respuesta.Code != http.StatusNoContent {
+		t.Fatalf("PUT pasajeros = %d %s, quiere 204", respuesta.Code, respuesta.Body)
+	}
+	quiere := dominio.Viajeros{
+		Pasajeros: []dominio.Pasajero{{Asiento: 3, TipoDocumento: "DNI", NumeroDocumento: "45678912", Nombres: "Ana", Apellidos: "Quispe", Nacimiento: time.Date(1990, 3, 2, 0, 0, 0, 0, time.UTC)}},
+		Contacto:  dominio.Contacto{Correo: "ana@correo.test", Celular: "987654321"},
+	}
+	if diff := cmp.Diff(quiere, guardados.viajeros); diff != "" {
+		t.Errorf("viajeros (-quiere +obtenido):\n%s", diff)
+	}
+}
+
+func TestPasajerosRechazados(t *testing.T) {
+	var registro bytes.Buffer
+	anterior := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&registro, nil)))
+	t.Cleanup(func() {
+		slog.SetDefault(anterior)
+		datos = &datosEnMemoria{}
+	})
+	pruebas := []struct {
+		nombre string
+		err    error
+		cuerpo string
+		estado int
+		quiere map[string]any
+	}{
+		{nombre: "documento repetido", err: dominio.ErrDocumentoRepetido, cuerpo: viajeros, estado: 409,
+			quiere: map[string]any{"codigo": "documento-repetido", "error": "Esta persona ya tiene un asiento en este viaje."}},
+		{nombre: "RUC corto", err: dominio.DatoInvalido{Campo: "ruc", Regla: dominio.ErrRUCInvalido}, cuerpo: viajeros, estado: 400,
+			quiere: map[string]any{"codigo": "datos-invalidos", "campo": "ruc", "error": "El RUC tiene 11 dígitos."}},
+		{nombre: "fecha mal escrita", cuerpo: strings.Replace(viajeros, "1990-03-02", "02/03/1990", 1), estado: 400,
+			quiere: map[string]any{"codigo": "datos-invalidos", "campo": "pasajeros.0.fechaNacimiento", "error": "Revisa la fecha de nacimiento."}},
+		{nombre: "falla el cifrado", err: errors.New("KMS no responde"), cuerpo: viajeros, estado: 500,
+			quiere: map[string]any{"error": "Internal Server Error"}},
+	}
+	for _, p := range pruebas {
+		t.Run(p.nombre, func(t *testing.T) {
+			datos = &datosEnMemoria{err: p.err}
+
+			respuesta := llamar(&apartadosEnMemoria{}, http.MethodPut, "/api/compras/c-1/pasajeros", p.cuerpo, invitada)
+
+			if respuesta.Code != p.estado {
+				t.Errorf("estado = %d, quiere %d", respuesta.Code, p.estado)
+			}
+			if diff := cmp.Diff(any(p.quiere), cuerpoDe(t, respuesta)); diff != "" {
+				t.Errorf("cuerpo (-quiere +obtenido):\n%s", diff)
+			}
+		})
+	}
+	for _, secreto := range []string{"45678912", "ana@correo.test", "987654321", "Quispe"} {
+		if strings.Contains(registro.String(), secreto) {
+			t.Errorf("los logs muestran %q: %s", secreto, registro.String())
+		}
+	}
 }

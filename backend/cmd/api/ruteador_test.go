@@ -11,6 +11,7 @@ import (
 	busquedadominio "github.com/andr2116d/puriy/backend/internal/busqueda/dominio"
 	busquedahttp "github.com/andr2116d/puriy/backend/internal/busqueda/httpapi"
 	programacionhttp "github.com/andr2116d/puriy/backend/internal/programacion/httpapi"
+	reservahttp "github.com/andr2116d/puriy/backend/internal/reserva/httpapi"
 )
 
 type buscadorVacio struct{}
@@ -63,7 +64,7 @@ func TestRuteador(t *testing.T) {
 		t.Run(p.nombre, func(t *testing.T) {
 			respuesta := httptest.NewRecorder()
 
-			nuevoRuteador(autorizacion, programacionhttp.Servicios{}, busquedahttp.Servicios{Buscador: buscadorVacio{}, Eleccion: buscadorVacio{}, Ficha: buscadorVacio{}}, nil).ServeHTTP(respuesta, httptest.NewRequest(p.metodo, p.ruta, nil))
+			nuevoRuteador(autorizacion, programacionhttp.Servicios{}, busquedahttp.Servicios{Buscador: buscadorVacio{}, Eleccion: buscadorVacio{}, Ficha: buscadorVacio{}}, reservahttp.Servicios{}).ServeHTTP(respuesta, httptest.NewRequest(p.metodo, p.ruta, nil))
 
 			if respuesta.Code != p.quiere {
 				t.Errorf("%s %s = %d, quiere %d", p.metodo, p.ruta, respuesta.Code, p.quiere)

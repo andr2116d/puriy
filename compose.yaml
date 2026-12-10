@@ -138,6 +138,9 @@ services:
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test
       AWS_ENDPOINT_URL_S3: http://s3.localhost.localstack.cloud:4566
+      AWS_ENDPOINT_URL_KMS: http://localstack:4566
+      LLAVE_DATOS_PERSONALES: alias/puriy-project-local-datos-personales
+      LLAVE_HUELLA_DOCUMENTOS: alias/puriy-project-local-datos-personales-huella
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
