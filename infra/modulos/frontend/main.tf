@@ -179,13 +179,20 @@ resource "aws_s3_object" "configuracion" {
   key           = "config.json"
   content_type  = "application/json"
   cache_control = "no-store"
-  content = jsonencode({
-    cognito = {
-      region           = var.configuracion.cognito.region
-      clientePasajeros = var.configuracion.cognito.cliente_pasajeros
-      clientePersonal  = var.configuracion.cognito.cliente_personal
-    }
-  })
+  content = jsonencode(merge(
+    {
+      cognito = {
+        region           = var.configuracion.cognito.region
+        clientePasajeros = var.configuracion.cognito.cliente_pasajeros
+        clientePersonal  = var.configuracion.cognito.cliente_personal
+      }
+    },
+    # Se recorre en lugar de usar un condicional, que exigiría dos objetos de la misma forma.
+    { for tiempo_real in var.configuracion.tiempo_real[*] : "tiempoReal" => {
+      host = tiempo_real.host
+      url  = "wss://${tiempo_real.dominio}/event/realtime"
+    } },
+  ))
 
   depends_on = [aws_s3_bucket_server_side_encryption_configuration.this]
 }

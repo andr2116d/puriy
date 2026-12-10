@@ -401,3 +401,32 @@ run "rechaza_un_origen_de_imagenes_sin_https" {
 
   expect_failures = [var.origenes_imagenes]
 }
+
+run "con_tiempo_real_la_web_puede_abrir_su_websocket" {
+  variables {
+    configuracion = {
+      cognito = {
+        region            = "sa-east-1"
+        cliente_pasajeros = "pasajeros"
+        cliente_personal  = "personal"
+      }
+      tiempo_real = {
+        host    = "abc.appsync-api.sa-east-1.amazonaws.com"
+        dominio = "abc.appsync-realtime-api.sa-east-1.amazonaws.com"
+      }
+    }
+  }
+
+  assert {
+    condition     = strcontains(one(one(aws_cloudfront_response_headers_policy.this.security_headers_config).content_security_policy).content_security_policy, "wss://abc.appsync-realtime-api.sa-east-1.amazonaws.com")
+    error_message = "La política de contenido debe dejar abrir el WebSocket del tiempo real."
+  }
+
+  assert {
+    condition = jsondecode(aws_s3_object.configuracion.content).tiempoReal == {
+      host = "abc.appsync-api.sa-east-1.amazonaws.com"
+      url  = "wss://abc.appsync-realtime-api.sa-east-1.amazonaws.com/event/realtime"
+    }
+    error_message = "config.json debe llevar las direcciones del tiempo real con los nombres que lee la web."
+  }
+}

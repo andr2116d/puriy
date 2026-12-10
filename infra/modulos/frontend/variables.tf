@@ -73,6 +73,10 @@ variable "configuracion" {
       cliente_pasajeros = string
       cliente_personal  = string
     })
+    tiempo_real = optional(object({
+      host    = string
+      dominio = string
+    }))
   })
   description = "Configuración pública que la web lee al arrancar desde config.json. Nunca lleva secretos: cualquiera puede leerla."
   nullable    = false
