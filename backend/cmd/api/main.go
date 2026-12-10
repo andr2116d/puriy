@@ -33,6 +33,7 @@ import (
 	reservaaplicacion "github.com/andr2116d/puriy/backend/internal/reserva/aplicacion"
 	reservahttp "github.com/andr2116d/puriy/backend/internal/reserva/httpapi"
 	reservakms "github.com/andr2116d/puriy/backend/internal/reserva/kms"
+	"github.com/andr2116d/puriy/backend/internal/reserva/pasarela"
 	reservapostgres "github.com/andr2116d/puriy/backend/internal/reserva/postgres"
 )
 
@@ -147,6 +148,8 @@ func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configur
 	return reservahttp.Servicios{
 		Apartados: reservaaplicacion.NuevosApartados(repositorio, time.Now),
 		Datos:     reservaaplicacion.NuevosDatos(repositorio, llaves, time.Now),
+		// El cobro no mueve dinero: lo responde la pasarela de prueba.
+		Pagos: reservaaplicacion.NuevosPagos(repositorio, pasarela.Simulador{}, time.Now),
 	}, nil
 }
 
