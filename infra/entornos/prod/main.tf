@@ -201,6 +201,26 @@ module "salidas" {
   tema     = "salidas"
 }
 
+# Alarmas, tablero y trazas de la operación. El tema de alarmas queda sin suscriptores: se le
+# suscribe a mano un correo o un chat, porque el pipeline solo puede suscribir colas.
+module "observacion" {
+  source = "../../modulos/observacion"
+
+  proyecto                    = local.proyecto
+  entorno                     = local.entorno
+  balanceador_arn             = module.api.balanceador_arn
+  ecs_cluster_name            = module.api.ecs_cluster_name
+  ecs_service_name            = module.api.ecs_service_name
+  ecs_service_trabajador_name = module.api.ecs_service_trabajador_name
+
+  funciones = {
+    redimensionar-foto = {
+      lambda_function_name = module.redimensionar_foto.lambda_function_name
+      cola_errores_arn     = module.redimensionar_foto.cola_errores_arn
+    }
+  }
+}
+
 # El trabajador publica aquí cada asiento que se aparta o se libera, y la Lambda lo lleva al canal
 # de su salida.
 module "asientos" {

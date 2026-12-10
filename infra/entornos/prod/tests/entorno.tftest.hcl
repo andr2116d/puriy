@@ -31,3 +31,12 @@ variables {
 run "el_entorno_se_planea_desde_cero" {
   command = plan
 }
+
+run "la_operacion_se_vigila_desde_el_entorno" {
+  command = plan
+
+  assert {
+    condition     = module.observacion.tablero_nombre == "puriy-project-prod-operacion"
+    error_message = "El entorno debe conectar el módulo observacion con su propio nombre de entorno."
+  }
+}
