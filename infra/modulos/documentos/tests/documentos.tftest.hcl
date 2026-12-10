@@ -11,6 +11,12 @@ mock_provider "aws" {
     }
   }
 
+  mock_data "aws_region" {
+    defaults = {
+      region = "sa-east-1"
+    }
+  }
+
   mock_resource "aws_kms_key" {
     defaults = {
       arn = "arn:aws:kms:sa-east-1:123456789012:key/00000000-0000-0000-0000-000000000000"
@@ -86,6 +92,31 @@ run "la_credencial_del_proveedor_vive_en_secrets_manager_cifrada" {
   assert {
     condition     = aws_secretsmanager_secret.proveedor.name == "puriy-project-dev-proveedor-comprobantes" && aws_secretsmanager_secret.proveedor.kms_key_id == aws_kms_key.this.arn
     error_message = "La credencial del proveedor debe ir en su secreto del entorno, cifrada con la llave de los documentos."
+  }
+}
+
+run "la_lambda_solo_escribe_bajo_las_ventas_y_lee_su_credencial" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for sentencia in data.aws_iam_policy_document.emitir.statement :
+      !contains(sentencia.resources, "*") && alltrue([for accion in sentencia.actions : !strcontains(accion, "*")])
+    ])
+    error_message = "Los permisos de la Lambda no deben usar comodines en recursos ni en acciones."
+  }
+
+  assert {
+    condition = anytrue([
+      for sentencia in data.aws_iam_policy_document.emitir.statement :
+      contains(sentencia.actions, "s3:PutObject") && sentencia.resources == toset(["arn:aws:s3:::puriy-project-dev-documentos-123456789012/ventas/*"])
+    ])
+    error_message = "La Lambda solo debe escribir bajo ventas/."
+  }
+
+  assert {
+    condition     = output.permisos_emitir_json != ""
+    error_message = "El módulo debe dar la política de la Lambda para que el entorno se la pase."
   }
 }
 
