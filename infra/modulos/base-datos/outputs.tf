@@ -37,3 +37,12 @@ output "llave_arn" {
   description = "ARN de la llave KMS que cifra la base, sus respaldos, el secreto y los logs."
   value       = aws_kms_key.this.arn
 }
+
+output "proxy" {
+  description = "Dirección del RDS Proxy y su ID, que forma parte del permiso rds-db:connect de sus clientes. Sin clientes, null."
+  value = local.con_proxy ? {
+    endpoint           = aws_db_proxy.this[0].endpoint
+    resource_id        = element(split(":", aws_db_proxy.this[0].arn), 6)
+    grupo_seguridad_id = aws_security_group.proxy[0].id
+  } : null
+}

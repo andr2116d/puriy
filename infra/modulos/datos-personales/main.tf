@@ -55,6 +55,22 @@ data "aws_iam_policy_document" "cifrado" {
       identifiers = [var.rol_api_arn]
     }
   }
+
+  # Quien lee los datos de una venta ya guardada, como la Lambda de comprobantes, no los cifra.
+  dynamic "statement" {
+    for_each = length(var.roles_descifrar_arns) > 0 ? [true] : []
+
+    content {
+      sid       = "OtrosRolesSoloDescifran"
+      actions   = ["kms:Decrypt"]
+      resources = ["*"]
+
+      principals {
+        type        = "AWS"
+        identifiers = var.roles_descifrar_arns
+      }
+    }
+  }
 }
 
 data "aws_iam_policy_document" "huella" {

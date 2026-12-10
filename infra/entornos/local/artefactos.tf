@@ -44,3 +44,9 @@ resource "aws_s3_object" "publicar_asientos" {
   key    = "lambdas/publicar-asientos/${filemd5("${var.carpeta_funciones}/publicar-asientos.zip")}.zip"
   source = "${var.carpeta_funciones}/publicar-asientos.zip"
 }
+
+resource "aws_s3_object" "emitir_comprobante" {
+  bucket = aws_s3_bucket.artefactos.id
+  key    = "lambdas/emitir-comprobante/${filemd5("${var.carpeta_funciones}/emitir-comprobante.zip")}.zip"
+  source = "${var.carpeta_funciones}/emitir-comprobante.zip"
+}

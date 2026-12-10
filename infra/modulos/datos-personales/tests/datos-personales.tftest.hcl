@@ -45,6 +45,39 @@ run "solo_la_api_usa_las_llaves" {
   }
 }
 
+run "otros_roles_solo_descifran" {
+  command = plan
+
+  variables {
+    roles_descifrar_arns = ["arn:aws:iam::123456789012:role/puriy-project-dev-emitir-comprobante"]
+  }
+
+  assert {
+    condition = anytrue([
+      for sentencia in data.aws_iam_policy_document.cifrado.statement :
+      sentencia.actions == toset(["kms:Decrypt"]) && anytrue([for principal in sentencia.principals : contains(principal.identifiers, "arn:aws:iam::123456789012:role/puriy-project-dev-emitir-comprobante")])
+    ])
+    error_message = "La Lambda de comprobantes debe poder descifrar los datos de la venta, y nada más."
+  }
+
+  assert {
+    condition = alltrue([
+      for sentencia in data.aws_iam_policy_document.huella.statement :
+      alltrue([for principal in sentencia.principals : !contains(principal.identifiers, "arn:aws:iam::123456789012:role/puriy-project-dev-emitir-comprobante")])
+    ])
+    error_message = "Quien solo descifra no calcula huellas."
+  }
+}
+
+run "sin_otros_roles_solo_la_api_descifra" {
+  command = plan
+
+  assert {
+    condition     = length([for sentencia in data.aws_iam_policy_document.cifrado.statement : sentencia if sentencia.sid == "OtrosRolesSoloDescifran"]) == 0
+    error_message = "Sin roles declarados no debe haber otra sentencia que descifre."
+  }
+}
+
 run "las_etiquetas_solo_se_cambian_en_llaves_del_propio_entorno" {
   command = plan
 

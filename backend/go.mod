@@ -10,7 +10,9 @@ require (
 	github.com/aws/aws-sdk-go-v2/feature/rds/auth v1.7.16
 	github.com/aws/aws-sdk-go-v2/service/kms v1.64.0
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.2
+	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.52.0
 	github.com/aws/aws-sdk-go-v2/service/sns v1.48.4
+	github.com/aws/aws-sdk-go-v2/service/sqs v1.54.0
 	github.com/google/go-cmp v0.7.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/pressly/goose/v3 v3.30.2

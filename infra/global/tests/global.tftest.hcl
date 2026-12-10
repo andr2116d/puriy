@@ -412,7 +412,7 @@ run "cada_despliegue_solo_toca_la_base_de_su_entorno" {
         for declaracion in data.aws_iam_policy_document.escritura_base_datos[entorno].statement : [
           for recurso in declaracion.resources :
           strcontains(recurso, "puriy-project-${entorno}") || strcontains(recurso, ":og:default:")
-        ] if contains(["BaseDelEntorno", "LogsDeLaBase", "PasarElRolDeMonitoreo"], declaracion.sid)
+        ] if contains(["BaseDelEntorno", "LogsDeLaBase", "PasarLosRolesARds"], declaracion.sid)
       ]
     ]))
     error_message = "La base, sus logs y su rol solo deben tocarse con el nombre del propio entorno."
@@ -424,14 +424,14 @@ run "cada_despliegue_solo_toca_la_base_de_su_entorno" {
       anytrue([
         for declaracion in data.aws_iam_policy_document.escritura_base_datos[entorno].statement :
         declaracion.actions == toset(["iam:PassRole"]) &&
-        declaracion.resources == toset(["arn:aws:iam::123456789012:role/puriy-project-${entorno}-base-datos-monitoreo"]) &&
+        declaracion.resources == toset(["arn:aws:iam::123456789012:role/puriy-project-${entorno}-base-datos-monitoreo", "arn:aws:iam::123456789012:role/puriy-project-${entorno}-base-datos-proxy"]) &&
         anytrue([
           for condicion in declaracion.condition :
           condicion.variable == "iam:PassedToService" && condicion.values == tolist(["rds.amazonaws.com"])
         ])
       ])
     ])
-    error_message = "Solo el rol de monitoreo del entorno debe pasarse, y solo a RDS, que es quien lo recibe al crear la base."
+    error_message = "Solo los roles de monitoreo y del proxy del entorno deben pasarse, y solo a RDS, que es quien los recibe."
   }
 
   assert {
@@ -1569,5 +1569,45 @@ run "el_plan_puede_inventar_las_contrasenas" {
       for declaracion in data.aws_iam_policy_document.lectura_cache.statement : contains(declaracion.actions, "secretsmanager:GetRandomPassword")
     ])
     error_message = "El plan debe poder pedir las contraseñas que Terraform inventa para sus secretos."
+  }
+}
+
+run "el_proxy_de_la_base_se_crea_y_cambia_solo_con_la_etiqueta_de_su_entorno" {
+  command = apply
+
+  assert {
+    condition = length(setintersection(
+      toset(flatten([for declaracion in data.aws_iam_policy_document.lectura_base_datos.statement : declaracion.actions])),
+      toset(["rds:DescribeDBProxies", "rds:DescribeDBProxyTargetGroups", "rds:DescribeDBProxyTargets"]),
+    )) == 3
+    error_message = "El plan debe poder leer el proxy, sus grupos de destinos y sus destinos."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] :
+      anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_base_datos[entorno].statement :
+        contains(declaracion.actions, "rds:CreateDBProxy") &&
+        anytrue([for condicion in declaracion.condition : condicion.variable == "aws:RequestTag/Entorno" && condicion.values == tolist([entorno])])
+      ]) &&
+      anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_base_datos[entorno].statement :
+        contains(declaracion.actions, "rds:DeleteDBProxy") &&
+        anytrue([for condicion in declaracion.condition : condicion.variable == "aws:ResourceTag/Entorno" && condicion.values == tolist([entorno])])
+      ])
+    ])
+    error_message = "AWS nombra el proxy con un ID propio: solo se crea y se cambia con la etiqueta de su entorno."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] :
+      anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_base_datos[entorno].statement :
+        contains(declaracion.actions, "rds:RegisterDBProxyTargets") && contains(declaracion.resources, "arn:aws:rds:sa-east-1:123456789012:db:puriy-project-${entorno}")
+      ])
+    ])
+    error_message = "El proxy solo debe apuntar a la base de su propio entorno."
   }
 }

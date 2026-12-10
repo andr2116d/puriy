@@ -1,0 +1,46 @@
+locals {
+  # Los archivos de cada venta van juntos, bajo ventas/<venta>/.
+  prefijo_ventas = "ventas/"
+}
+
+data "aws_region" "this" {}
+
+# Lo que necesita la Lambda emitir-comprobante: subir los archivos de cada venta y leer la
+# credencial del proveedor.
+data "aws_iam_policy_document" "emitir" {
+  statement {
+    sid       = "SubirLosArchivosDeCadaVenta"
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.this.arn}/${local.prefijo_ventas}*"]
+  }
+
+  statement {
+    sid       = "CifrarLosArchivosConLaLlave"
+    actions   = ["kms:GenerateDataKey"]
+    resources = [aws_kms_key.this.arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["s3.${data.aws_region.this.region}.amazonaws.com"]
+    }
+  }
+
+  statement {
+    sid       = "LeerLaCredencialDelProveedor"
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = [aws_secretsmanager_secret.proveedor.arn]
+  }
+
+  statement {
+    sid       = "DescifrarlaSoloPorSecretsManager"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.this.arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["secretsmanager.${data.aws_region.this.region}.amazonaws.com"]
+    }
+  }
+}

@@ -186,6 +186,38 @@ run "fuera_de_la_vpc_no_tiene_permisos_de_red" {
   }
 }
 
+run "una_cola_la_dispara_y_le_devuelve_solo_lo_que_fallo" {
+  command = apply
+
+  variables {
+    cola = {
+      arn = "arn:aws:sqs:sa-east-1:123456789012:puriy-project-dev-ventas-emitir-comprobante.fifo"
+    }
+  }
+
+  assert {
+    condition     = one(aws_lambda_event_source_mapping.cola).event_source_arn == var.cola.arn && one(aws_lambda_event_source_mapping.cola).function_response_types == toset(["ReportBatchItemFailures"]) && one(aws_lambda_event_source_mapping.cola).batch_size == 10
+    error_message = "La cola debe disparar la Lambda en lotes de 10 y repetir solo los mensajes que fallaron."
+  }
+
+  assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.cola.statement :
+      declaracion.resources == toset([var.cola.arn]) && declaracion.actions == toset(["sqs:ChangeMessageVisibility", "sqs:DeleteMessage", "sqs:GetQueueAttributes", "sqs:ReceiveMessage"])
+    ]) && length(aws_iam_role_policy.cola) == 1
+    error_message = "La Lambda solo debe leer, borrar y postergar los mensajes de su cola."
+  }
+}
+
+run "sin_cola_no_hay_disparador_ni_permisos_de_sqs" {
+  command = apply
+
+  assert {
+    condition     = length(aws_lambda_event_source_mapping.cola) == 0 && length(aws_iam_role_policy.cola) == 0
+    error_message = "Una Lambda sin cola no debe leer ninguna."
+  }
+}
+
 run "solo_invocan_los_servicios_declarados_y_desde_su_recurso" {
   command = apply
 

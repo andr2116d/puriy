@@ -129,3 +129,17 @@ variable "invocadores" {
     error_message = "Cada invocador debe ser un servicio de AWS (como s3.amazonaws.com) con el ARN exacto de su recurso."
   }
 }
+
+variable "cola" {
+  type = object({
+    arn  = string
+    lote = optional(number, 10)
+  })
+  description = "Cola SQS que dispara la Lambda, si la hay. La Lambda devuelve solo los mensajes que fallaron, y la cola repite esos. lote es cuántos mensajes recibe por invocación."
+  default     = null
+
+  validation {
+    condition     = var.cola == null || (startswith(try(var.cola.arn, ""), "arn:aws:sqs:") && try(var.cola.lote >= 1 && var.cola.lote <= 10, false))
+    error_message = "La cola debe ser el ARN de una cola SQS, con lotes de 1 a 10 mensajes, el máximo de una cola FIFO."
+  }
+}
