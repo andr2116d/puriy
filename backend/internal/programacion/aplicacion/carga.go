@@ -46,7 +46,8 @@ func NuevaCargaInicial(base BaseDeCarga, ahora func() time.Time) *CargaInicial {
 	return &CargaInicial{base: base, ahora: ahora}
 }
 
-// Cargar no hace nada si ya hay rutas, así apretar el botón dos veces no repite los datos.
+// Cargar no repite rutas, buses ni salidas si ya hay rutas: solo completa la dirección de las
+// terminales que no la tienen.
 func (c *CargaInicial) Cargar(ctx context.Context, quien string) (ResumenCarga, error) {
 	rutas, err := rutasDelCatalogo()
 	if err != nil {
@@ -63,8 +64,9 @@ func (c *CargaInicial) Cargar(ctx context.Context, quien string) (ResumenCarga, 
 			return fmt.Errorf("revisar si ya hay rutas: %w", err)
 		}
 		if hay {
+			// Las rutas no se repiten, pero las terminales cargadas antes de tener dirección la reciben.
 			resumen = ResumenCarga{YaEstaban: true}
-			return nil
+			return guardarTerminales(ctx, tx)
 		}
 		if err := guardarTerminales(ctx, tx); err != nil {
 			return err

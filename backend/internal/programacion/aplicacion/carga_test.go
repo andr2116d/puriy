@@ -2,9 +2,12 @@ package aplicacion_test
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/go-cmp/cmp"
 
 	"github.com/andr2116d/puriy/backend/internal/programacion/aplicacion"
 	"github.com/andr2116d/puriy/backend/internal/programacion/dominio"
@@ -33,7 +36,12 @@ func (c *cargaEnMemoria) EnTransaccionDeCarga(_ context.Context, hacer func(apli
 
 func (c *cargaEnMemoria) HayRutas(context.Context) (bool, error) { return len(c.rutas) > 0, nil }
 
+// GuardarTerminal sigue la regla del repositorio: una terminal que ya existe solo se completa si no
+// tenía dirección.
 func (c *cargaEnMemoria) GuardarTerminal(_ context.Context, terminal dominio.Terminal) error {
+	if guardada, ok := c.terminales[terminal.Nombre]; ok && guardada.Direccion != "" {
+		return nil
+	}
 	c.terminales[terminal.Nombre] = terminal
 	return nil
 }
@@ -152,6 +160,28 @@ func TestCargarDatosIniciales(t *testing.T) {
 		resumen, err := carga.Cargar(t.Context(), "admin-1")
 		if err != nil || !resumen.YaEstaban || len(base.rutas) != 50 || len(base.cambios) != 1 {
 			t.Errorf("segundo Cargar() = (%+v, %v) con %d rutas y %d cambios, quiere YaEstaban y nada nuevo", resumen, err, len(base.rutas), len(base.cambios))
+		}
+	})
+
+	t.Run("cargar de nuevo completa la dirección de las terminales cargadas antes de que existiera", func(t *testing.T) {
+		base := &cargaEnMemoria{terminales: map[string]dominio.Terminal{}}
+		carga := aplicacion.NuevaCargaInicial(base, ahora)
+		if _, err := carga.Cargar(t.Context(), "admin-1"); err != nil {
+			t.Fatalf("primer Cargar() = %v, quiere nil", err)
+		}
+		completas := maps.Clone(base.terminales)
+		for nombre, terminal := range base.terminales {
+			terminal.Direccion, terminal.Referencia = "", ""
+			base.terminales[nombre] = terminal
+		}
+
+		resumen, err := carga.Cargar(t.Context(), "admin-1")
+
+		if err != nil || !resumen.YaEstaban || len(base.rutas) != 50 || len(base.cambios) != 1 {
+			t.Errorf("segundo Cargar() = (%+v, %v) con %d rutas y %d cambios, quiere YaEstaban y nada nuevo", resumen, err, len(base.rutas), len(base.cambios))
+		}
+		if diff := cmp.Diff(completas, base.terminales); diff != "" {
+			t.Errorf("terminales (-quiere +tiene):\n%s", diff)
 		}
 	})
 
