@@ -84,6 +84,21 @@ func (r *Repositorio) Reservar(ctx context.Context, ventaID string, tipo dominio
 	return comprobante, nil
 }
 
+// Comprobante devuelve la boleta o la factura de la venta.
+func (r *Repositorio) Comprobante(ctx context.Context, ventaID string) (dominio.Comprobante, error) {
+	return leer(ctx, r.pool, ventaID, false)
+}
+
+// MarcarEmitido solo cambia un comprobante en emisión: uno emitido ya no cambia.
+func (r *Repositorio) MarcarEmitido(ctx context.Context, id string, claves dominio.Claves, ahora time.Time) error {
+	_, err := r.pool.Exec(ctx, `UPDATE comprobantes SET estado = 'emitido', emitido_en = $2, pdf = $3, xml = $4, constancia = $5
+		WHERE id = $1 AND estado = 'en_emision'`, id, ahora, claves.PDF, claves.XML, claves.Constancia)
+	if err != nil {
+		return fmt.Errorf("marcar emitido el comprobante %s: %w", id, err)
+	}
+	return nil
+}
+
 type consultor interface {
 	QueryRow(ctx context.Context, sql string, argumentos ...any) pgx.Row
 }

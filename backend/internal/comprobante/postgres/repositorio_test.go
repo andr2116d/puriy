@@ -179,3 +179,27 @@ func TestReservar(t *testing.T) {
 		}
 	})
 }
+
+func TestMarcarEmitido(t *testing.T) {
+	_, repo, ventas := conVentas(t, 1)
+	if _, err := repo.Comprobante(t.Context(), ventas[0]); !errors.Is(err, aplicacion.ErrSinComprobante) {
+		t.Errorf("Comprobante() antes de reservar = %v, quiere ErrSinComprobante", err)
+	}
+	reservado, err := repo.Reservar(t.Context(), ventas[0], dominio.Boleta, "B001", ahora)
+	if err != nil {
+		t.Fatalf("Reservar() = %v", err)
+	}
+
+	if err := repo.MarcarEmitido(t.Context(), reservado.ID, reservado.Claves(), ahora.Add(time.Minute)); err != nil {
+		t.Fatalf("MarcarEmitido() = %v", err)
+	}
+
+	c, err := repo.Comprobante(t.Context(), ventas[0])
+	if err != nil || c.Estado != dominio.Emitido || c.Codigo() != "B001-1" {
+		t.Errorf("Comprobante() = %s %s, %v; quiere B001-1 emitido", c.Codigo(), c.Estado, err)
+	}
+	otra, err := repo.Reservar(t.Context(), ventas[0], dominio.Boleta, "B001", ahora)
+	if err != nil || otra.Estado != dominio.Emitido || otra.Numero != 1 {
+		t.Errorf("Reservar() tras emitir = %s %s, %v; quiere el mismo B001-1 emitido", otra.Codigo(), otra.Estado, err)
+	}
+}
