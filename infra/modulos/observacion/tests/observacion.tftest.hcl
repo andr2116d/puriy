@@ -298,3 +298,72 @@ run "sin_funciones_el_tablero_no_tiene_graficos_de_lambda" {
     error_message = "Sin Lambdas, el tablero solo debe mostrar las 9 alarmas del balanceador y los servicios."
   }
 }
+
+run "los_grupos_de_trazas_separan_errores_y_lentas" {
+  command = apply
+
+  assert {
+    condition     = aws_xray_group.errores.group_name == "puriy-project-dev-errores" && aws_xray_group.errores.filter_expression == "fault = true OR error = true"
+    error_message = "El grupo de errores debe reunir las trazas con fallos del servidor o del cliente."
+  }
+
+  assert {
+    condition     = aws_xray_group.lentas.group_name == "puriy-project-dev-lentas" && aws_xray_group.lentas.filter_expression == "responsetime >= 2"
+    error_message = "El grupo de lentas debe reunir las trazas que tardan 2 segundos o más, igual que la alarma del p95."
+  }
+
+  assert {
+    condition = alltrue([
+      for grupo in [aws_xray_group.errores, aws_xray_group.lentas] :
+      one(grupo.insights_configuration).insights_enabled && one(grupo.insights_configuration).notifications_enabled
+    ])
+    error_message = "Cada grupo debe tener insights activados, con sus notificaciones, para detectar anomalías sin buscarlas."
+  }
+}
+
+run "la_regla_de_muestreo_es_del_entorno_y_va_antes_que_la_de_x_ray" {
+  command = apply
+
+  assert {
+    condition     = aws_xray_sampling_rule.this.rule_name == "puriy-project-dev-muestreo" && aws_xray_sampling_rule.this.priority == 1010
+    error_message = "La regla debe llevar el prefijo del entorno y una prioridad propia, menor que la de X-Ray (10000)."
+  }
+
+  assert {
+    condition     = aws_xray_sampling_rule.this.reservoir_size == 1 && aws_xray_sampling_rule.this.fixed_rate == 0.05
+    error_message = "Debe trazar 1 pedido por segundo garantizado y el 5 % del resto."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_xray_sampling_rule.this.service_name == "puriy-project-dev-*",
+      aws_xray_sampling_rule.this.service_type == "*",
+      aws_xray_sampling_rule.this.host == "*",
+      aws_xray_sampling_rule.this.http_method == "*",
+      aws_xray_sampling_rule.this.url_path == "*",
+      aws_xray_sampling_rule.this.resource_arn == "*",
+    ])
+    error_message = "La regla solo debe valer para los servicios de su entorno, o la de dev afectaría a las trazas de prod."
+  }
+}
+
+run "los_nombres_de_trazas_caben_en_32_caracteres" {
+  command = apply
+
+  variables {
+    entorno = "local"
+  }
+
+  assert {
+    condition = alltrue([
+      for nombre in [aws_xray_group.errores.group_name, aws_xray_group.lentas.group_name, aws_xray_sampling_rule.this.rule_name] :
+      length(nombre) <= 32
+    ])
+    error_message = "X-Ray no acepta nombres de más de 32 caracteres, ni con el entorno de nombre más largo."
+  }
+
+  assert {
+    condition     = aws_xray_sampling_rule.this.priority == 1000
+    error_message = "Cada entorno debe tener su propia prioridad: dos reglas de la cuenta no pueden compartirla."
+  }
+}
