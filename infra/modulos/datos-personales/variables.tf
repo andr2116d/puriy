@@ -25,3 +25,10 @@ variable "rol_api_arn" {
     error_message = "Debe ser el ARN de un rol, o el de la cuenta en local."
   }
 }
+
+variable "roles_descifrar_arns" {
+  type        = list(string)
+  description = "Roles que leen los datos ya cifrados sin cifrar nuevos, como el de la Lambda de comprobantes."
+  default     = []
+  nullable    = false
+}
