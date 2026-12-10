@@ -19,3 +19,14 @@ type TerminalDeEmbarque struct {
 	Direccion  string
 	Referencia string
 }
+
+// FichaDelViaje es lo que el pasajero revisa antes de elegir sus asientos: por dónde pasa el bus,
+// dónde y a qué hora se presenta, cómo es el bus y sus fotos.
+type FichaDelViaje struct {
+	SalidaID    int64
+	Recorrido   []ParadaDelRecorrido
+	Embarque    TerminalDeEmbarque
+	Presentarse time.Time
+	Pisos       []PisoDelBus
+	Fotos       []FotoDelBus
+}
