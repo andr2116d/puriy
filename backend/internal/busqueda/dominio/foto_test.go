@@ -32,3 +32,25 @@ func TestFotoPublicada(t *testing.T) {
 		}
 	})
 }
+
+func TestFotoDesdeUnOrigen(t *testing.T) {
+	foto, _ := dominio.FotoPublicada("originales/buses/7/abc.jpg")
+
+	for _, origen := range []string{"https://d123.cloudfront.net", "https://d123.cloudfront.net/"} {
+		t.Run(origen, func(t *testing.T) {
+			conEnlaces := foto.Desde(origen)
+
+			quiere := []string{"https://d123.cloudfront.net/fotos/400/buses/7/abc.jpg", "https://d123.cloudfront.net/fotos/800/buses/7/abc.jpg"}
+			var enlaces []string
+			for _, version := range conEnlaces.Versiones {
+				enlaces = append(enlaces, version.URL)
+			}
+			if diff := cmp.Diff(quiere, enlaces); diff != "" {
+				t.Errorf("enlaces (-quiere +tiene):\n%s", diff)
+			}
+			if foto.Versiones[0].URL != "" {
+				t.Error("Desde() cambió la foto original en vez de devolver una copia")
+			}
+		})
+	}
+}
