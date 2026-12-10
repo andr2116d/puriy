@@ -32,10 +32,13 @@ type Viaje struct {
 	AsientosLibres int
 }
 
-// SePuedeComprar dice si todavía faltan más de 30 minutos para que el bus pase por donde sube el
-// pasajero.
+// SeVende dice si todavía faltan más de 30 minutos para que el bus pase por donde sube el pasajero.
+func SeVende(pasaPorElOrigen, ahora time.Time) bool {
+	return pasaPorElOrigen.Sub(ahora) > cierreDeVenta
+}
+
 func (v Viaje) SePuedeComprar(ahora time.Time) bool {
-	return v.Sube.Hora.Sub(ahora) > cierreDeVenta
+	return SeVende(v.Sube.Hora, ahora)
 }
 
 func (v Viaje) Duracion() time.Duration {
