@@ -25,6 +25,7 @@ async function montar(reserva: ReturnType<typeof reservaFalsa>, pinia: Pinia = c
     routes: [
       { path: '/viajes/:salida/asientos', name: 'asientos', component: vacia },
       { path: '/viajes/:salida/pasajeros', name: 'pasajeros', component: vacia },
+      { path: '/viajes/:salida/pago', name: 'pago', component: vacia },
     ],
   })
   await ruteador.push('/viajes/7/pasajeros?fecha=2026-12-11&tramo=ida&sube=1&baja=2&elegido=Cama')
@@ -94,6 +95,7 @@ describe('VistaPasajeros', () => {
       }),
     )
     expect(texto(vista)).toContain('Tus datos quedaron guardados')
+    expect(vista.get('[data-test="ir-al-pago"]').attributes('href')).toContain('/viajes/7/pago')
   })
 
   it('avisa lo que debe llevar un menor de edad', async () => {
