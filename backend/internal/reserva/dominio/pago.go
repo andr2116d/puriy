@@ -2,8 +2,60 @@ package dominio
 
 import (
 	"crypto/rand"
+	"errors"
 	"regexp"
+
+	programacion "github.com/andr2116d/puriy/backend/internal/programacion/dominio"
 )
+
+// EstadoDePago es en qué quedó un cobro.
+type EstadoDePago string
+
+const (
+	PorPagar   EstadoDePago = "pendiente"
+	EnCurso    EstadoDePago = "en_curso"
+	Aprobado   EstadoDePago = "aprobado"
+	Rechazado  EstadoDePago = "rechazado"
+	EnRevision EstadoDePago = "en_revision"
+	Devuelto   EstadoDePago = "devuelto"
+)
+
+var (
+	ErrPagoEnCurso    = errors.New("la compra ya tiene un cobro en marcha")
+	ErrFaltanDatos    = errors.New("faltan los datos de los pasajeros")
+	ErrAsientoPerdido = errors.New("el asiento ya es de otra persona")
+	ErrPagoDevuelto   = errors.New("el cobro se devolvió")
+)
+
+// PagoRechazado lleva el motivo con palabras que el pasajero entiende.
+type PagoRechazado struct {
+	Motivo string
+}
+
+func (p PagoRechazado) Error() string { return "pago rechazado: " + p.Motivo }
+
+// AsientoCobrado es un asiento tal como se cobra. La huella y los datos del pasajero viajan cifrados
+// hasta la venta.
+type AsientoCobrado struct {
+	Numero         int
+	PrecioCentimos int64
+	Huella         []byte
+	Datos          []byte
+}
+
+// Pago es un cobro con la copia de lo que se cobra, que sigue ahí aunque los apartados venzan.
+type Pago struct {
+	ID            string
+	CompraID      string
+	Titular       string
+	SalidaID      int64
+	Tramo         programacion.Tramo
+	Asientos      []AsientoCobrado
+	Contacto      []byte
+	MontoCentimos int64
+	Estado        EstadoDePago
+	Codigo        string
+}
 
 // Sin 0, O, 1 ni I, que se confunden al dictar el código.
 const alfabetoDeCodigo = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
