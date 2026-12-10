@@ -50,6 +50,9 @@ func (d *Datos) Guardar(ctx context.Context, compraID, titular string, viajeros 
 		return err
 	}
 	ahora := d.ahora()
+	if !compra.Vigente(ahora) {
+		return dominio.ErrCompraVencida
+	}
 	asientos := make([]int, len(compra.Asientos))
 	for i, a := range compra.Asientos {
 		asientos[i] = a.Asiento

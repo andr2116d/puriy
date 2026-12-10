@@ -3,6 +3,7 @@ package aplicacion_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -52,6 +53,18 @@ func TestGuardarViajeros(t *testing.T) {
 		p := compras.guardado.Pasajeros[0]
 		if string(p.Huella) != "huella:PAS AB123456" || !bytes.HasPrefix(p.Datos, []byte("cifrado:")) || !bytes.HasPrefix(compras.guardado.Contacto, []byte("cifrado:")) {
 			t.Errorf("pasajero guardado = huella %q, datos %q", p.Huella, p.Datos)
+		}
+	})
+
+	t.Run("no guarda si los apartados vencieron", func(t *testing.T) {
+		vencida := compra
+		vencida.VenceEn = ahora
+		compras := &comprasEnMemoria{compra: vencida}
+
+		err := aplicacion.NuevosDatos(compras, llavesFalsas{}, func() time.Time { return ahora }).Guardar(t.Context(), "c-1", "sub-1", viajeros)
+
+		if !errors.Is(err, dominio.ErrCompraVencida) || compras.guardado.Pasajeros != nil {
+			t.Errorf("Guardar() = %v, quiere %v sin guardar nada", err, dominio.ErrCompraVencida)
 		}
 	})
 }
