@@ -444,4 +444,11 @@ func TestPagosYVentas(t *testing.T) {
 		ejecutarSinError(t, pool, vender, "ABC234", pago, salida)
 	})
 
+	t.Run("un asiento se vende una sola vez en un tramo", func(t *testing.T) {
+		const asiento = "INSERT INTO asientos_vendidos (salida_id, asiento, origen, destino, huella) VALUES ($1, $2, $3, $4, $5)"
+		ejecutarSinError(t, pool, asiento, salida, 12, 1, 3, []byte("a"))
+		quiereCodigo(t, ejecutar(t, pool, asiento, salida, 12, 2, 4, []byte("b")), codigoExclusion)
+		quiereCodigo(t, ejecutar(t, pool, asiento, salida, 13, 2, 4, []byte("a")), codigoExclusion)
+		ejecutarSinError(t, pool, asiento, salida, 12, 3, 4, []byte("a"))
+	})
 }
