@@ -41,3 +41,10 @@ variable "colas" {
     error_message = "Cada cola debe tener un nombre en minúsculas con guiones, entre 1 y 1000 intentos y una visibilidad de 0 a 43200 segundos."
   }
 }
+
+variable "acciones_alarma" {
+  type        = list(string)
+  description = "A quién avisa la alarma de cada cola de errores, como un tema SNS de alertas. Vacía, la alarma igual cambia de estado y se ve en CloudWatch."
+  default     = []
+  nullable    = false
+}
