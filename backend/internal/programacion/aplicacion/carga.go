@@ -66,14 +66,8 @@ func (c *CargaInicial) Cargar(ctx context.Context, quien string) (ResumenCarga, 
 			resumen = ResumenCarga{YaEstaban: true}
 			return nil
 		}
-		numero := 0
-		for _, ciudad := range ciudadesDelCatalogo() {
-			for _, nombre := range append([]string{nombreTerminal(ciudad)}, terminalesAlternas()[ciudad]...) {
-				numero++
-				if err := tx.GuardarTerminal(ctx, terminalDelCatalogo(nombre, ciudad, numero)); err != nil {
-					return fmt.Errorf("guardar la terminal %s: %w", nombre, err)
-				}
-			}
+		if err := guardarTerminales(ctx, tx); err != nil {
+			return err
 		}
 		var salidas []NuevaSalida
 		for i, ruta := range rutas {
@@ -105,4 +99,19 @@ func (c *CargaInicial) Cargar(ctx context.Context, quien string) (ResumenCarga, 
 		return ResumenCarga{}, err
 	}
 	return resumen, nil
+}
+
+// guardarTerminales guarda las terminales del catálogo, numeradas siempre en el mismo orden para que
+// cada una reciba la misma dirección de ejemplo en cada carga.
+func guardarTerminales(ctx context.Context, tx TransaccionDeCarga) error {
+	numero := 0
+	for _, ciudad := range ciudadesDelCatalogo() {
+		for _, nombre := range append([]string{nombreTerminal(ciudad)}, terminalesAlternas()[ciudad]...) {
+			numero++
+			if err := tx.GuardarTerminal(ctx, terminalDelCatalogo(nombre, ciudad, numero)); err != nil {
+				return fmt.Errorf("guardar la terminal %s: %w", nombre, err)
+			}
+		}
+	}
+	return nil
 }
