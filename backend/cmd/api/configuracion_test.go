@@ -27,6 +27,8 @@ func completas() map[string]string {
 		"BASE_DATOS_TLS":            "true",
 		"BUCKET_MEDIOS":             "puriy-project-dev-medios",
 		"ORIGEN_FOTOS":              "https://d123.cloudfront.net",
+		"LLAVE_DATOS_PERSONALES":    "alias/puriy-project-dev-datos-personales",
+		"LLAVE_HUELLA_DOCUMENTOS":   "alias/puriy-project-dev-datos-personales-huella",
 	}
 }
 
@@ -60,6 +62,8 @@ func TestLeerConfiguracion(t *testing.T) {
 		},
 		bucketMedios: "puriy-project-dev-medios",
 		origenFotos:  "https://d123.cloudfront.net",
+		llaveDatos:   "alias/puriy-project-dev-datos-personales",
+		llaveHuella:  "alias/puriy-project-dev-datos-personales-huella",
 	}
 	if diff := cmp.Diff(quiere, obtenida, cmp.AllowUnexported(configuracion{})); diff != "" {
 		t.Errorf("leerConfiguracion() (-quiere +obtenida):\n%s", diff)
