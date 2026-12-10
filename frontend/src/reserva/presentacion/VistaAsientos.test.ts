@@ -1,0 +1,164 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { createPinia } from 'pinia'
+
+import { llaveAcceso } from '../../acceso/presentacion/llaveAcceso'
+import type { Reserva } from '../aplicacion/reserva'
+import { ReservaRechazadaError } from '../dominio/errores'
+import type { Asiento } from '../dominio/mapa'
+import { llaveReserva } from './llaveReserva'
+import VistaAsientos from './VistaAsientos.vue'
+
+const asiento = (numero: number, cambios: Partial<Asiento> = {}): Asiento => ({
+  numero,
+  piso: 1,
+  fila: numero,
+  columna: 1,
+  tipoAsiento: 'Cama 160°',
+  preferencial: false,
+  precioCentimos: 4500,
+  estado: 'libre',
+  ...cambios,
+})
+
+// Un bus falso que cambia como la API: apartar y soltar se ven en el mapa siguiente.
+function busFalso(inicial: Asiento[]) {
+  let asientos = inicial
+  const marcar = (numero: number, estado: Asiento['estado']) =>
+    (asientos = asientos.map((a) => (a.numero === numero ? { ...a, estado } : a)))
+  return {
+    marcar,
+    reserva: {
+      mapa: vi.fn<Reserva['mapa']>(async () => asientos),
+      compraEnCurso: vi.fn<Reserva['compraEnCurso']>(async () => null),
+      apartar: vi.fn<Reserva['apartar']>(async (_viaje, numero) => {
+        marcar(numero, 'tuyo')
+        return { id: 'c-1', segundosRestantes: 600, asientos: [numero] }
+      }),
+      soltar: vi.fn<Reserva['soltar']>(async (_viaje, numero) => void marcar(numero, 'libre')),
+    },
+  }
+}
+
+async function montar(reserva: Reserva) {
+  const vacia = { template: '<div />' }
+  const ruteador = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', name: 'inicio', component: vacia },
+      { path: '/salidas/:salidaId/asientos', name: 'asientos', component: vacia },
+    ],
+  })
+  await ruteador.push('/salidas/7/asientos?origen=1&destino=2&de=Trujillo&a=Chiclayo')
+  const vista = mount(VistaAsientos, {
+    global: {
+      plugins: [ruteador, createPinia()],
+      provide: { [llaveReserva as symbol]: reserva, [llaveAcceso as symbol]: {} },
+      stubs: { EncabezadoSitio: true },
+    },
+  })
+  await flushPromises()
+  return vista
+}
+
+const boton = (vista: Awaited<ReturnType<typeof montar>>, numero: number) => vista.get(`[data-test="asiento-${numero}"]`)
+const texto = (vista: Awaited<ReturnType<typeof montar>>) => vista.text().replace(/\s+/g, ' ')
+
+beforeEach(() => vi.useFakeTimers())
+afterEach(() => vi.useRealTimers())
+
+describe('VistaAsientos', () => {
+  it('muestra el estado de cada asiento y deja elegir solo los libres', async () => {
+    const { reserva } = busFalso([asiento(1), asiento(2, { estado: 'vendido' }), asiento(3, { estado: 'apartado' })])
+
+    const vista = await montar(reserva)
+
+    expect(boton(vista, 1).attributes('aria-label')?.replace(/\s+/g, ' ')).toBe('Asiento 1, Cama 160°, S/ 45.00, libre')
+    expect(boton(vista, 2).attributes('disabled')).toBeDefined()
+    expect(boton(vista, 3).attributes('aria-label')).toContain('apartado por otra persona')
+  })
+
+  it('al elegir un asiento muestra el total y cuenta los 10 minutos', async () => {
+    const { reserva } = busFalso([asiento(1)])
+    const vista = await montar(reserva)
+
+    await boton(vista, 1).trigger('click')
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(1000)
+
+    expect(reserva.apartar).toHaveBeenCalledWith({ salidaId: 7, origen: 1, destino: 2 }, 1, false)
+    expect(texto(vista)).toContain('09:59')
+    expect(texto(vista)).toContain('Total S/ 45.00')
+  })
+
+  it('suelta el asiento al elegirlo otra vez', async () => {
+    const { reserva } = busFalso([asiento(1, { estado: 'tuyo' })])
+    const vista = await montar(reserva)
+
+    await boton(vista, 1).trigger('click')
+    await flushPromises()
+
+    expect(reserva.soltar).toHaveBeenCalledWith({ salidaId: 7, origen: 1, destino: 2 }, 1, 0)
+  })
+
+  it('pide confirmar que el pasajero necesita un asiento preferencial', async () => {
+    const { reserva } = busFalso([asiento(1, { preferencial: true })])
+    const vista = await montar(reserva)
+
+    await boton(vista, 1).trigger('click')
+    expect(reserva.apartar).not.toHaveBeenCalled()
+    await vista.get('[data-test="confirmar-preferencial"]').trigger('click')
+    await flushPromises()
+
+    expect(reserva.apartar).toHaveBeenCalledWith(expect.anything(), 1, true)
+  })
+
+  it('avisa si otra persona tomó el asiento y actualiza el mapa', async () => {
+    const bus = busFalso([asiento(1)])
+    bus.reserva.apartar.mockImplementation(async () => {
+      bus.marcar(1, 'apartado')
+      throw new ReservaRechazadaError('asiento-ocupado', 'Ese asiento acaba de ocuparse. Elige otro.')
+    })
+    const vista = await montar(bus.reserva)
+
+    await boton(vista, 1).trigger('click')
+    await flushPromises()
+
+    expect(vista.get('[role="alert"]').text()).toBe('Ese asiento acaba de ocuparse. Elige otro.')
+    expect(boton(vista, 1).attributes('disabled')).toBeDefined()
+  })
+
+  it('al vencer los 10 minutos avisa y vuelve a mostrar el mapa', async () => {
+    const bus = busFalso([asiento(1, { estado: 'tuyo' })])
+    bus.reserva.compraEnCurso.mockResolvedValue({ id: 'c-1', segundosRestantes: 2, asientos: [1] })
+    const vista = await montar(bus.reserva)
+    bus.marcar(1, 'libre')
+
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(texto(vista)).toContain('tus asientos se liberaron')
+    expect(boton(vista, 1).attributes('aria-label')).toContain('libre')
+  })
+
+  it('actualiza el mapa solo cada 5 segundos', async () => {
+    const bus = busFalso([asiento(1)])
+    const vista = await montar(bus.reserva)
+    bus.marcar(1, 'vendido')
+
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(boton(vista, 1).attributes('aria-label')).toContain('vendido')
+  })
+
+  it('deja volver a intentar si el mapa no carga', async () => {
+    const { reserva } = busFalso([asiento(1)])
+    reserva.mapa.mockRejectedValueOnce(new Error('sin red'))
+    const vista = await montar(reserva)
+
+    await vista.get('[data-test="reintentar"]').trigger('click')
+    await flushPromises()
+
+    expect(vista.find('[data-test="asiento-1"]').exists()).toBe(true)
+  })
+})
