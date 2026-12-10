@@ -24,10 +24,15 @@ type Eleccion interface {
 	Servicios(ctx context.Context, salidaID int64, sube, baja int) (dominio.DetalleViaje, error)
 }
 
+type Ficha interface {
+	Ficha(ctx context.Context, salidaID int64, sube, baja int) (dominio.FichaDelViaje, error)
+}
+
 // Servicios son los casos de uso que el pasajero usa sin iniciar sesión.
 type Servicios struct {
 	Buscador Buscador
 	Eleccion Eleccion
+	Ficha    Ficha
 }
 
 type manejador struct {
@@ -39,6 +44,7 @@ func Registrar(ruteador *http.ServeMux, servicios Servicios) {
 	ruteador.HandleFunc("GET /api/ciudades", m.ciudades)
 	ruteador.HandleFunc("GET /api/viajes", m.viajes)
 	ruteador.HandleFunc("GET /api/viajes/{salida}/servicios", m.servicios)
+	ruteador.HandleFunc("GET /api/viajes/{salida}/ficha", m.ficha)
 }
 
 func (m manejador) ciudades(w http.ResponseWriter, r *http.Request) {
