@@ -43,11 +43,15 @@ export const personaVacia = (): Persona => ({
 // Devuelve el mensaje de cada campo que no cumple, con la misma ruta que usa la API.
 export function revisarViajeros({ pasajeros }: Viajeros, hoy: string): Record<string, string> {
   const errores: Record<string, string> = {}
+  const vistos = new Set<string>()
   pasajeros.forEach((persona, i) => {
     const marcar = (campo: keyof Persona, mensaje: string) => (errores[`pasajeros.${i}.${campo}`] = mensaje)
     const { formato, regla } = documentos[persona.tipoDocumento]
     const numero = persona.numeroDocumento.trim().toUpperCase()
+    const clave = `${persona.tipoDocumento} ${numero}`
     if (!formato.test(numero)) marcar('numeroDocumento', regla)
+    else if (vistos.has(clave)) marcar('numeroDocumento', 'Esta persona ya tiene un asiento en este viaje.')
+    vistos.add(clave)
     if (!persona.nombres.trim()) marcar('nombres', 'Escribe los nombres.')
     if (!persona.apellidos.trim()) marcar('apellidos', 'Escribe los apellidos.')
     const nacimiento = persona.fechaNacimiento

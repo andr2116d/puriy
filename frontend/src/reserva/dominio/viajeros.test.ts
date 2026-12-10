@@ -28,4 +28,11 @@ describe('datos de los viajeros', () => {
 
     expect(revisarViajeros(viajeros, hoy)).toEqual({ [campo]: mensaje })
   })
+
+  it('avisa el documento que se repite en la compra', () => {
+    const viajeros = valido()
+    viajeros.pasajeros.push({ ...viajeros.pasajeros[0]! })
+
+    expect(revisarViajeros(viajeros, hoy)).toEqual({ 'pasajeros.1.numeroDocumento': 'Esta persona ya tiene un asiento en este viaje.' })
+  })
 })
