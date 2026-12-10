@@ -273,3 +273,20 @@ func quiereCodigo(t *testing.T, err error, codigo string) {
 		t.Errorf("error = %v, quiere el código %s de PostgreSQL", err, codigo)
 	}
 }
+
+func TestAsientosPreferenciales(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	bus := insertarConID(t, pool, "INSERT INTO buses (placa) VALUES ('ABC-123') RETURNING id")
+	ejecutarSinError(t, pool, "INSERT INTO pisos (bus_id, numero, tipo_asiento) VALUES ($1, 1, 'Cama 160°'), ($1, 2, 'Semicama 140°')", bus)
+	ejecutarSinError(t, pool, "INSERT INTO asientos (bus_id, numero, piso, fila, columna) VALUES ($1, 1, 1, 1, 1), ($1, 2, 1, 2, 1), ($1, 3, 2, 1, 1)", bus)
+
+	t.Run("solo la primera fila del primer piso es preferencial", func(t *testing.T) {
+		var numeros []int32
+		if err := pool.QueryRow(t.Context(), "SELECT array_agg(numero ORDER BY numero) FROM asientos WHERE preferencial").Scan(&numeros); err != nil {
+			t.Fatalf("leer los asientos preferenciales: %v", err)
+		}
+		if len(numeros) != 1 || numeros[0] != 1 {
+			t.Errorf("asientos preferenciales = %v, quiere [1]", numeros)
+		}
+	})
+}
