@@ -126,3 +126,12 @@ module "publicar_asientos" {
     TIEMPO_REAL_URL = "http://${module.tiempo_real.dominio_http}/event"
   }
 }
+
+# En local la API usa las credenciales de prueba de la cuenta, porque no hay una tarea de ECS.
+module "datos_personales" {
+  source = "../../modulos/datos-personales"
+
+  proyecto    = local.proyecto
+  entorno     = local.entorno
+  rol_api_arn = "arn:aws:iam::000000000000:root"
+}
