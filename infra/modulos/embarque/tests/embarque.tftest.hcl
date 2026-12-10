@@ -102,3 +102,37 @@ run "el_rol_de_los_horarios_invoca_la_funcion_y_registra_los_fallos" {
     error_message = "El módulo debe entregar el rol, porque la API se lo pasa a cada horario que crea."
   }
 }
+
+run "un_entorno_desconocido_se_rechaza" {
+  command = plan
+
+  variables {
+    entorno = "staging"
+  }
+
+  expect_failures = [var.entorno]
+}
+
+run "una_funcion_que_no_es_lambda_se_rechaza" {
+  command = plan
+
+  variables {
+    funcion_arn = "arn:aws:sqs:sa-east-1:123456789012:una-cola"
+  }
+
+  expect_failures = [var.funcion_arn]
+}
+
+run "solo_scheduler_asume_el_rol_y_solo_desde_esta_cuenta" {
+  command = plan
+
+  assert {
+    condition     = alltrue([for s in data.aws_iam_policy_document.confianza.statement : alltrue([for p in s.principals : p.type == "Service" && length(p.identifiers) == 1 && contains(p.identifiers, "scheduler.amazonaws.com")])])
+    error_message = "Solo EventBridge Scheduler debe poder asumir el rol."
+  }
+
+  assert {
+    condition     = alltrue([for s in data.aws_iam_policy_document.confianza.statement : alltrue([for c in s.condition : c.variable == "aws:SourceAccount" && length(c.values) == 1 && contains(c.values, "123456789012")])])
+    error_message = "El rol solo debe poder asumirse en nombre de esta cuenta."
+  }
+}
