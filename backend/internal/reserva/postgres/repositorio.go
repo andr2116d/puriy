@@ -130,8 +130,9 @@ func guardarApartado(ctx context.Context, tx pgx.Tx, compra dominio.Compra, asie
 	if err := bloquear(ctx, tx, fmt.Sprintf("asiento:%d:%d", compra.SalidaID, asiento)); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `DELETE FROM apartados a USING compras c WHERE c.id = a.compra_id AND c.vence_en <= $5
-		AND a.salida_id = $1 AND a.asiento = $2 AND a.origen < $4 AND a.destino > $3`,
+	err := liberar(ctx, tx, `DELETE FROM apartados a USING compras c WHERE c.id = a.compra_id AND c.vence_en <= $5
+		AND a.salida_id = $1 AND a.asiento = $2 AND a.origen < $4 AND a.destino > $3
+		RETURNING a.salida_id, a.asiento, a.origen, a.destino`,
 		compra.SalidaID, asiento, compra.Tramo.Origen, compra.Tramo.Destino, ahora)
 	if err != nil {
 		return err
@@ -152,7 +153,10 @@ func guardarApartado(ctx context.Context, tx pgx.Tx, compra dominio.Compra, asie
 	if errors.As(err, &errPG) && errPG.Code == codigoExclusion {
 		return dominio.ErrAsientoOcupado
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return avisar(ctx, tx, apartado, cambio{SalidaID: compra.SalidaID, Asiento: asiento, Origen: compra.Tramo.Origen, Destino: compra.Tramo.Destino})
 }
 
 // bloquear toma un candado de la base que se suelta al terminar la transacción.
@@ -208,7 +212,8 @@ func (r *Repositorio) Soltar(ctx context.Context, compraID, titular string, asie
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM apartados WHERE compra_id = $1 AND asiento = $2", compra.ID, asiento); err != nil {
+		err = liberar(ctx, tx, "DELETE FROM apartados WHERE compra_id = $1 AND asiento = $2 RETURNING salida_id, asiento, origen, destino", compra.ID, asiento)
+		if err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, "DELETE FROM compras c WHERE c.id = $1 AND NOT EXISTS (SELECT 1 FROM apartados a WHERE a.compra_id = c.id)", compra.ID)
@@ -220,12 +225,22 @@ func (r *Repositorio) Soltar(ctx context.Context, compraID, titular string, asie
 	return nil
 }
 
-// LiberarVencidos borra las compras cuyo plazo venció, con sus apartados, y dice cuántas eran. El
-// mapa ya los ignora antes de que se borren.
+// LiberarVencidos borra las compras cuyo plazo venció, con sus apartados, avisa qué asientos quedan
+// libres y dice cuántas compras eran. El mapa ya los ignora antes de que se borren.
 func (r *Repositorio) LiberarVencidos(ctx context.Context, ahora time.Time) (int, error) {
-	borradas, err := r.pool.Exec(ctx, "DELETE FROM compras WHERE vence_en <= $1", ahora)
+	var compras int
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		err := liberar(ctx, tx, `DELETE FROM apartados a USING compras c WHERE c.id = a.compra_id AND c.vence_en <= $1
+			RETURNING a.salida_id, a.asiento, a.origen, a.destino`, ahora)
+		if err != nil {
+			return err
+		}
+		borradas, err := tx.Exec(ctx, "DELETE FROM compras WHERE vence_en <= $1", ahora)
+		compras = int(borradas.RowsAffected())
+		return err
+	})
 	if err != nil {
 		return 0, fmt.Errorf("liberar los apartados vencidos: %w", err)
 	}
-	return int(borradas.RowsAffected()), nil
+	return compras, nil
 }

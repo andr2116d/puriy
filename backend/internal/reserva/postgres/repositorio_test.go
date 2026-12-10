@@ -2,10 +2,12 @@ package postgres_test
 
 import (
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/andr2116d/puriy/backend/internal/basedatos/basedatosprueba"
@@ -260,3 +262,50 @@ func TestLiberarVencidos(t *testing.T) {
 		t.Errorf("Compra() liberada = %v, quiere %v", err, dominio.ErrCompraNoExiste)
 	}
 }
+
+func TestAvisosDeAsientos(t *testing.T) {
+	pool, repositorio, salida := conSalida(t)
+	avisos := func() []string {
+		t.Helper()
+		var obtenidos []string
+		err := pool.QueryRow(t.Context(), `SELECT array_agg(tipo || ' ' || grupo || ' ' || (datos->>'asiento') || ' ' || (datos->>'estado') ORDER BY orden)
+			FROM eventos WHERE tema = 'asientos'`).Scan(&obtenidos)
+		if err != nil {
+			t.Fatalf("leer los eventos: %v", err)
+		}
+		return obtenidos
+	}
+	pedido := aplicacion.Pedido{SalidaID: salida, Tramo: limaTrujillo, Titular: "ana", Asiento: 1}
+	compra, err := apartar(t, repositorio, pedido, ahora)
+	if err != nil {
+		t.Fatalf("Apartar() = %v", err)
+	}
+	pedido.CompraID, pedido.Asiento = compra.ID, 2
+	for range 2 {
+		if _, err := apartar(t, repositorio, pedido, ahora); err != nil {
+			t.Fatalf("Apartar() = %v", err)
+		}
+		if err := repositorio.Soltar(t.Context(), compra.ID, "ana", 1); err != nil {
+			t.Fatalf("Soltar() = %v", err)
+		}
+	}
+	if _, err := repositorio.LiberarVencidos(t.Context(), ahora.Add(11*time.Minute)); err != nil {
+		t.Fatalf("LiberarVencidos() = %v", err)
+	}
+	if _, err := apartar(t, repositorio, aplicacion.Pedido{SalidaID: salida, Tramo: limaTrujillo, Titular: "eva", Asiento: 99, CompraID: noExiste}, ahora); err == nil {
+		t.Fatal("Apartar() con una compra que no existe = nil, quiere un error")
+	}
+
+	grupo := fmt.Sprintf("salida-%d", salida)
+	quiere := []string{
+		"AsientoApartado " + grupo + " 1 apartado",
+		"AsientoApartado " + grupo + " 2 apartado",
+		"AsientoLiberado " + grupo + " 1 libre",
+		"AsientoLiberado " + grupo + " 2 libre",
+	}
+	if diff := cmp.Diff(quiere, avisos()); diff != "" {
+		t.Errorf("avisos (-quiere +obtenido):\n%s", diff)
+	}
+}
+
+const noExiste = "00000000-0000-0000-0000-000000000000"
