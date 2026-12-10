@@ -34,6 +34,24 @@ func TestTerminales(t *testing.T) {
 		err := ejecutar(t, pool, "INSERT INTO terminales (nombre, ciudad) VALUES ('', 'Piura')")
 		quiereCodigo(t, err, codigoRestriccion)
 	})
+
+	t.Run("guarda la dirección y la referencia para el pasajero", func(t *testing.T) {
+		ejecutarSinError(t, pool, "INSERT INTO terminales (nombre, ciudad, direccion, referencia) VALUES ('Terminal Piura', 'Piura', 'Av. Sánchez Cerro 1234', 'Frente al óvalo')")
+
+		var direccion, referencia string
+		err := pool.QueryRow(t.Context(), "SELECT direccion, referencia FROM terminales WHERE nombre = 'Terminal Piura'").Scan(&direccion, &referencia)
+		if err != nil || direccion != "Av. Sánchez Cerro 1234" || referencia != "Frente al óvalo" {
+			t.Fatalf("leído %q, %q, %v", direccion, referencia, err)
+		}
+	})
+
+	t.Run("una terminal sin dirección queda con la dirección vacía", func(t *testing.T) {
+		var direccion, referencia string
+		err := pool.QueryRow(t.Context(), "SELECT direccion, referencia FROM terminales WHERE nombre = 'Terminal Trujillo'").Scan(&direccion, &referencia)
+		if err != nil || direccion != "" || referencia != "" {
+			t.Fatalf("leído %q, %q, %v", direccion, referencia, err)
+		}
+	})
 }
 
 func TestRutas(t *testing.T) {

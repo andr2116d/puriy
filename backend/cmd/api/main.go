@@ -22,6 +22,7 @@ import (
 	"github.com/andr2116d/puriy/backend/internal/acceso/cognito"
 	"github.com/andr2116d/puriy/backend/internal/basedatos"
 	busquedaaplicacion "github.com/andr2116d/puriy/backend/internal/busqueda/aplicacion"
+	busquedahttp "github.com/andr2116d/puriy/backend/internal/busqueda/httpapi"
 	busquedapostgres "github.com/andr2116d/puriy/backend/internal/busqueda/postgres"
 	"github.com/andr2116d/puriy/backend/internal/busqueda/valkey"
 	fotos3 "github.com/andr2116d/puriy/backend/internal/foto/s3"
@@ -74,12 +75,13 @@ func run(ctx context.Context, variable func(string) string) error {
 	apartados := reservaaplicacion.NuevosApartados(reservapostgres.NuevoRepositorio(pool), time.Now)
 	// Elegir un servicio lee el precio de la base, sin caché, para que nadie pague un precio viejo.
 	eleccion := busquedaaplicacion.NuevaEleccion(busquedapostgres.NuevoRepositorio(pool), time.Now)
+	ficha := busquedaaplicacion.NuevaFicha(busquedapostgres.NuevoRepositorio(pool), config.origenFotos)
 
 	puerto := config.puerto
 	verificador := cognito.NuevoVerificador(config.emisores, &http.Client{Timeout: esperaLlavesDeAWS}, time.Now)
 	servidor := &http.Server{
 		Addr:              ":" + puerto,
-		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, buscador, eleccion, apartados),
+		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, busquedahttp.Servicios{Buscador: buscador, Eleccion: eleccion, Ficha: ficha}, apartados),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

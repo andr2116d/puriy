@@ -36,6 +36,7 @@ function busquedaCon(cambios: Partial<Busqueda> = {}): Busqueda {
     buscar: vi.fn<Busqueda['buscar']>(async () => ({ ida: directos(viaje(1, 'Trujillo', 'Chiclayo')) })),
     ciudades: vi.fn<Busqueda['ciudades']>(async () => ['Chiclayo', 'Lima', 'Trujillo']),
     servicios: vi.fn<Busqueda['servicios']>(),
+    ficha: vi.fn<Busqueda['ficha']>(),
     hoy: () => '2026-12-09',
     ...cambios,
   }

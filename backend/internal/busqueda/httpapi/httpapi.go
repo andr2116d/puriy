@@ -24,20 +24,31 @@ type Eleccion interface {
 	Servicios(ctx context.Context, salidaID int64, sube, baja int) (dominio.DetalleViaje, error)
 }
 
-type manejador struct {
-	buscador Buscador
-	eleccion Eleccion
+type Ficha interface {
+	Ficha(ctx context.Context, salidaID int64, sube, baja int) (dominio.FichaDelViaje, error)
 }
 
-func Registrar(ruteador *http.ServeMux, buscador Buscador, eleccion Eleccion) {
-	m := manejador{buscador: buscador, eleccion: eleccion}
+// Servicios son los casos de uso que el pasajero usa sin iniciar sesión.
+type Servicios struct {
+	Buscador Buscador
+	Eleccion Eleccion
+	Ficha    Ficha
+}
+
+type manejador struct {
+	Servicios
+}
+
+func Registrar(ruteador *http.ServeMux, servicios Servicios) {
+	m := manejador{Servicios: servicios}
 	ruteador.HandleFunc("GET /api/ciudades", m.ciudades)
 	ruteador.HandleFunc("GET /api/viajes", m.viajes)
 	ruteador.HandleFunc("GET /api/viajes/{salida}/servicios", m.servicios)
+	ruteador.HandleFunc("GET /api/viajes/{salida}/ficha", m.ficha)
 }
 
 func (m manejador) ciudades(w http.ResponseWriter, r *http.Request) {
-	ciudades, err := m.buscador.Ciudades(r.Context())
+	ciudades, err := m.Buscador.Ciudades(r.Context())
 	if err != nil {
 		responderError(w, r, err)
 		return
@@ -83,7 +94,7 @@ type resultado struct {
 
 func (m manejador) viajes(w http.ResponseWriter, r *http.Request) {
 	consulta := r.URL.Query()
-	encontrado, err := m.buscador.Buscar(r.Context(), consulta.Get("origen"), consulta.Get("destino"), consulta.Get("fecha"))
+	encontrado, err := m.Buscador.Buscar(r.Context(), consulta.Get("origen"), consulta.Get("destino"), consulta.Get("fecha"))
 	if err != nil {
 		responderError(w, r, err)
 		return

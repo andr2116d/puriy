@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -18,6 +19,9 @@ type configuracion struct {
 	base     basedatos.Configuracion
 	// bucketMedios es donde se suben las fotos de los buses con un enlace firmado.
 	bucketMedios string
+	// origenFotos es desde donde la web pide las fotos: la distribución de CloudFront de medios en
+	// AWS y el S3 de LocalStack en local. Las fotos nunca pasan por la API.
+	origenFotos string
 	// datosDeEjemplo deja cargar las 50 rutas de ejemplo. Solo se prende en dev, qa y local.
 	datosDeEjemplo bool
 	// cache es el Valkey donde se guardan las búsquedas unos segundos. Sin él, se busca directo en
@@ -64,6 +68,10 @@ func leerConfiguracion(variable func(string) string) (configuracion, error) {
 	if err != nil {
 		return configuracion{}, err
 	}
+	c.origenFotos, err = leerOrigen(variable, "ORIGEN_FOTOS")
+	if err != nil {
+		return configuracion{}, err
+	}
 	if texto := variable("DATOS_DE_EJEMPLO"); texto != "" {
 		c.datosDeEjemplo, err = strconv.ParseBool(texto)
 		if err != nil {
@@ -75,6 +83,18 @@ func leerConfiguracion(variable func(string) string) (configuracion, error) {
 		return configuracion{}, err
 	}
 	return c, nil
+}
+
+func leerOrigen(variable func(string) string, nombre string) (string, error) {
+	origen, err := requerida(variable, nombre)
+	if err != nil {
+		return "", err
+	}
+	enlace, err := url.Parse(origen)
+	if err != nil || (enlace.Scheme != "https" && enlace.Scheme != "http") || enlace.Host == "" {
+		return "", fmt.Errorf("%s debe ser un enlace http o https, como https://d123.cloudfront.net: %q", nombre, origen)
+	}
+	return strings.TrimSuffix(origen, "/"), nil
 }
 
 func leerCache(variable func(string) string) (*valkey.Configuracion, error) {

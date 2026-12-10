@@ -54,6 +54,17 @@ func nombreTerminal(ciudad string) string {
 	return "Terminal " + ciudad
 }
 
+// terminalDelCatalogo pone una dirección inventada, que lo dice en la referencia: es para probar la
+// página del viaje, no para que alguien vaya a embarcar ahí.
+func terminalDelCatalogo(nombre, ciudad string, numero int) dominio.Terminal {
+	return dominio.Terminal{
+		Nombre:     nombre,
+		Ciudad:     ciudad,
+		Direccion:  fmt.Sprintf("Av. de los Viajeros %d", 100+numero*10),
+		Referencia: "Dirección de ejemplo: a una cuadra de la plaza principal",
+	}
+}
+
 // terminalesAlternas son las otras terminales de una ciudad, donde una salida puede embarcar en
 // lugar de la terminal principal.
 func terminalesAlternas() map[string][]string {

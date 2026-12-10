@@ -33,7 +33,7 @@ func (m manejador) servicios(w http.ResponseWriter, r *http.Request) {
 		responderError(w, r, dominio.ErrViajeNoEncontrado)
 		return
 	}
-	detalle, err := m.eleccion.Servicios(r.Context(), salidaID, sube, baja)
+	detalle, err := m.Eleccion.Servicios(r.Context(), salidaID, sube, baja)
 	if err != nil {
 		responderError(w, r, err)
 		return
