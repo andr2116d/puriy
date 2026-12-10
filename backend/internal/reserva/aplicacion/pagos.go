@@ -2,6 +2,8 @@ package aplicacion
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
@@ -65,6 +67,13 @@ func (p *Pagos) Pagar(ctx context.Context, compraID, titular, token string) (dom
 		return pago, nil
 	}
 	cargo, err := p.pasarela.Cobrar(ctx, Cobro{Token: token, MontoCentimos: pago.MontoCentimos, Llave: pago.ID})
+	var rechazo dominio.PagoRechazado
+	if errors.As(err, &rechazo) {
+		if err := p.cobros.Rechazar(ctx, pago, rechazo.Motivo); err != nil {
+			return dominio.Pago{}, fmt.Errorf("anotar el rechazo: %w", err)
+		}
+		return dominio.Pago{}, rechazo
+	}
 	if err != nil {
 		return dominio.Pago{}, err
 	}

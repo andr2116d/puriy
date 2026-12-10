@@ -108,4 +108,15 @@ func TestPagar(t *testing.T) {
 		}
 	})
 
+	t.Run("un rechazo queda anotado y se explica", func(t *testing.T) {
+		cobros := &cobrosEnMemoria{}
+
+		_, err := pagar(t, cobros, &pasarelaFalsa{cobro: dominio.PagoRechazado{Motivo: "Fondos insuficientes"}})
+
+		var rechazo dominio.PagoRechazado
+		if !errors.As(err, &rechazo) || cobros.rechazado != "Fondos insuficientes" || cobros.confirmados != 0 {
+			t.Errorf("Pagar() = %v, anotado %q", err, cobros.rechazado)
+		}
+	})
+
 }
