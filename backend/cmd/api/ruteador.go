@@ -9,12 +9,12 @@ import (
 	programacionhttp "github.com/andr2116d/puriy/backend/internal/programacion/httpapi"
 )
 
-func nuevoRuteador(autorizacion *aplicacion.Autorizacion, programacion programacionhttp.Servicios, buscador busquedahttp.Buscador, eleccion busquedahttp.Eleccion) http.Handler {
+func nuevoRuteador(autorizacion *aplicacion.Autorizacion, programacion programacionhttp.Servicios, busqueda busquedahttp.Servicios) http.Handler {
 	ruteador := http.NewServeMux()
 	ruteador.HandleFunc("GET /api/salud", salud)
 	httpapi.Registrar(ruteador, autorizacion)
 	programacionhttp.Registrar(ruteador, autorizacion, programacion)
-	busquedahttp.Registrar(ruteador, buscador, eleccion)
+	busquedahttp.Registrar(ruteador, busqueda)
 	return ruteador
 }
 

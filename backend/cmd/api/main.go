@@ -22,6 +22,7 @@ import (
 	"github.com/andr2116d/puriy/backend/internal/acceso/cognito"
 	"github.com/andr2116d/puriy/backend/internal/basedatos"
 	busquedaaplicacion "github.com/andr2116d/puriy/backend/internal/busqueda/aplicacion"
+	busquedahttp "github.com/andr2116d/puriy/backend/internal/busqueda/httpapi"
 	busquedapostgres "github.com/andr2116d/puriy/backend/internal/busqueda/postgres"
 	"github.com/andr2116d/puriy/backend/internal/busqueda/valkey"
 	fotos3 "github.com/andr2116d/puriy/backend/internal/foto/s3"
@@ -76,7 +77,7 @@ func run(ctx context.Context, variable func(string) string) error {
 	verificador := cognito.NuevoVerificador(config.emisores, &http.Client{Timeout: esperaLlavesDeAWS}, time.Now)
 	servidor := &http.Server{
 		Addr:              ":" + puerto,
-		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, buscador, eleccion),
+		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, busquedahttp.Servicios{Buscador: buscador, Eleccion: eleccion}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
