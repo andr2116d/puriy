@@ -81,6 +81,11 @@ export function crearApiReserva(): ApiReserva {
       await pedir(`/api/compras/${encodeURIComponent(compra)}/asientos/${asiento}`, comprador, 'DELETE')
     },
 
+    async guardarViajeros(compra, comprador, { pasajeros, contacto, factura, ruc }) {
+      const enviado = { pasajeros, contacto, ruc: factura ? ruc : '' }
+      await pedir(`/api/compras/${encodeURIComponent(compra)}/pasajeros`, comprador, 'PUT', enviado)
+    },
+
     async compra(compra, comprador) {
       return aCompra(await pedir(`/api/compras/${encodeURIComponent(compra)}`, comprador))
     },
