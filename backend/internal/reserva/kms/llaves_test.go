@@ -25,6 +25,11 @@ func (c *clienteFalso) Encrypt(_ context.Context, p *awskms.EncryptInput, _ ...f
 	return &awskms.EncryptOutput{CiphertextBlob: []byte("cifrado")}, c.err
 }
 
+func (c *clienteFalso) Decrypt(_ context.Context, p *awskms.DecryptInput, _ ...func(*awskms.Options)) (*awskms.DecryptOutput, error) {
+	c.llave = aws.ToString(p.KeyId)
+	return &awskms.DecryptOutput{Plaintext: append([]byte("descifrado de "), p.CiphertextBlob...)}, c.err
+}
+
 func (c *clienteFalso) GenerateMac(_ context.Context, p *awskms.GenerateMacInput, _ ...func(*awskms.Options)) (*awskms.GenerateMacOutput, error) {
 	c.llave = aws.ToString(p.KeyId)
 	if p.MacAlgorithm != types.MacAlgorithmSpecHmacSha256 {
@@ -46,8 +51,16 @@ func TestLlaves(t *testing.T) {
 		t.Errorf("Huella() = (%q, %v) con %s", huella, err, cliente.llave)
 	}
 
+	claro, err := llaves.Descifrar(t.Context(), []byte("cifrado"))
+	if err != nil || string(claro) != "descifrado de cifrado" || cliente.llave != "alias/cifrado" {
+		t.Errorf("Descifrar() = (%q, %v) con %s", claro, err, cliente.llave)
+	}
+
 	cliente.err = errors.New("KMS no responde")
 	if _, err := llaves.Cifrar(t.Context(), nil); err == nil {
 		t.Error("Cifrar() con KMS caído = nil, quiere un error")
+	}
+	if _, err := llaves.Descifrar(t.Context(), nil); err == nil {
+		t.Error("Descifrar() con KMS caído = nil, quiere un error")
 	}
 }
