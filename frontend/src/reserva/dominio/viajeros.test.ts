@@ -22,6 +22,7 @@ describe('datos de los viajeros', () => {
     ['sin fecha', (v) => (v.pasajeros[0]!.fechaNacimiento = ''), 'pasajeros.0.fechaNacimiento', 'Revisa la fecha de nacimiento.'],
     ['un correo sin arroba', (v) => (v.contacto.correo = 'ana'), 'contacto.correo', 'Revisa el correo.'],
     ['un celular que no empieza con 9', (v) => (v.contacto.celular = '123456789'), 'contacto.celular', 'El celular tiene 9 dígitos y empieza con 9.'],
+    ['un RUC de 10 dígitos', (v) => Object.assign(v, { factura: true, ruc: '2012345678' }), 'ruc', 'El RUC tiene 11 dígitos.'],
   ])('avisa %s', (_caso, cambiar, campo, mensaje) => {
     const viajeros = valido()
     cambiar(viajeros)

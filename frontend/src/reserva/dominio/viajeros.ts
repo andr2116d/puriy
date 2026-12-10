@@ -41,7 +41,7 @@ export const personaVacia = (): Persona => ({
 })
 
 // Devuelve el mensaje de cada campo que no cumple, con la misma ruta que usa la API.
-export function revisarViajeros({ pasajeros, contacto }: Viajeros, hoy: string): Record<string, string> {
+export function revisarViajeros({ pasajeros, contacto, factura, ruc }: Viajeros, hoy: string): Record<string, string> {
   const errores: Record<string, string> = {}
   const vistos = new Set<string>()
   pasajeros.forEach((persona, i) => {
@@ -59,5 +59,6 @@ export function revisarViajeros({ pasajeros, contacto }: Viajeros, hoy: string):
   })
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contacto.correo.trim())) errores['contacto.correo'] = 'Revisa el correo.'
   if (!/^9\d{8}$/.test(contacto.celular.trim())) errores['contacto.celular'] = 'El celular tiene 9 dígitos y empieza con 9.'
+  if (factura && !/^\d{11}$/.test(ruc.trim())) errores.ruc = 'El RUC tiene 11 dígitos.'
   return errores
 }
