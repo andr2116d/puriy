@@ -38,6 +38,22 @@ func Exigir(autorizacion *aplicacion.Autorizacion, permitidos ...dominio.Rol) fu
 	}
 }
 
+// Admitir deja pasar también a quien no tiene cuenta. Si el pedido trae un token, tiene que servir:
+// uno vencido no se convierte en una compra como invitado.
+func Admitir(autorizacion *aplicacion.Autorizacion) func(http.Handler) http.Handler {
+	exigir := Exigir(autorizacion, dominio.TodosLosRoles()...)
+	return func(siguiente http.Handler) http.Handler {
+		conSesion := exigir(siguiente)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") == "" {
+				siguiente.ServeHTTP(w, r)
+				return
+			}
+			conSesion.ServeHTTP(w, r)
+		})
+	}
+}
+
 // IdentidadDe devuelve la identidad que Exigir dejó en el contexto.
 func IdentidadDe(ctx context.Context) (dominio.Identidad, bool) {
 	identidad, ok := ctx.Value(llaveIdentidad{}).(dominio.Identidad)
