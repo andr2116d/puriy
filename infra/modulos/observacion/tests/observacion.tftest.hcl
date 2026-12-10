@@ -41,6 +41,7 @@ variables {
   ecs_cluster_name            = "puriy-project-dev"
   ecs_service_name            = "puriy-project-dev-api"
   ecs_service_trabajador_name = "puriy-project-dev-trabajador"
+  grupo_logs_api_name         = "/puriy-project/dev/api"
   funciones = {
     redimensionar-foto = {
       lambda_function_name = "puriy-project-dev-redimensionar-foto"
@@ -365,5 +366,19 @@ run "los_nombres_de_trazas_caben_en_32_caracteres" {
   assert {
     condition     = aws_xray_sampling_rule.this.priority == 1000
     error_message = "Cada entorno debe tener su propia prioridad: dos reglas de la cuenta no pueden compartirla."
+  }
+}
+
+run "un_pago_en_revision_avisa_con_el_primero" {
+  command = plan
+
+  assert {
+    condition     = aws_cloudwatch_log_metric_filter.pagos_en_revision.log_group_name == "/puriy-project/dev/api" && aws_cloudwatch_log_metric_filter.pagos_en_revision.pattern == "{ $.msg = \"pago en revisión\" }"
+    error_message = "El filtro debe contar los mensajes «pago en revisión» del grupo de logs de la API."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.pagos_en_revision.metric_name == "PagosEnRevision" && aws_cloudwatch_metric_alarm.pagos_en_revision.namespace == "puriy-project-dev/ventas" && aws_cloudwatch_metric_alarm.pagos_en_revision.threshold == 1 && aws_cloudwatch_metric_alarm.pagos_en_revision.treat_missing_data == "notBreaching"
+    error_message = "Un solo pago en revisión en 5 minutos debe sonar, y sin pagos no hay nada que avisar."
   }
 }

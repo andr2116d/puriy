@@ -213,6 +213,7 @@ module "observacion" {
   ecs_cluster_name            = module.api.ecs_cluster_name
   ecs_service_name            = module.api.ecs_service_name
   ecs_service_trabajador_name = module.api.ecs_service_trabajador_name
+  grupo_logs_api_name         = module.api.grupo_logs_name
 
   funciones = {
     redimensionar-foto = {

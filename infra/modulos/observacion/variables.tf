@@ -44,6 +44,12 @@ variable "ecs_service_trabajador_name" {
   nullable    = false
 }
 
+variable "grupo_logs_api_name" {
+  type        = string
+  description = "Grupo de logs de CloudWatch de la API, donde se cuentan los pagos que quedan en revisión."
+  nullable    = false
+}
+
 variable "funciones" {
   type = map(object({
     lambda_function_name = string
