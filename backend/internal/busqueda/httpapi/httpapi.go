@@ -20,14 +20,20 @@ type Buscador interface {
 	Ciudades(ctx context.Context) ([]string, error)
 }
 
-type manejador struct {
-	buscador Buscador
+type Eleccion interface {
+	Servicios(ctx context.Context, salidaID int64, sube, baja int) (dominio.DetalleViaje, error)
 }
 
-func Registrar(ruteador *http.ServeMux, buscador Buscador) {
-	m := manejador{buscador: buscador}
+type manejador struct {
+	buscador Buscador
+	eleccion Eleccion
+}
+
+func Registrar(ruteador *http.ServeMux, buscador Buscador, eleccion Eleccion) {
+	m := manejador{buscador: buscador, eleccion: eleccion}
 	ruteador.HandleFunc("GET /api/ciudades", m.ciudades)
 	ruteador.HandleFunc("GET /api/viajes", m.viajes)
+	ruteador.HandleFunc("GET /api/viajes/{salida}/servicios", m.servicios)
 }
 
 func (m manejador) ciudades(w http.ResponseWriter, r *http.Request) {
@@ -125,14 +131,21 @@ func responder(w http.ResponseWriter, r *http.Request, estado int, cuerpo any) {
 	}
 }
 
-// mensajes son lo que ve el pasajero cuando su búsqueda no es válida.
-func mensajes() map[error]string {
-	return map[error]string{
-		dominio.ErrFaltaCiudad:   "Elige el origen y el destino.",
-		dominio.ErrMismaCiudad:   "El origen y el destino deben ser distintos.",
-		dominio.ErrFechaInvalida: "La fecha no es válida.",
-		dominio.ErrFechaPasada:   "Elige una fecha desde hoy.",
-		dominio.ErrFechaLejana:   "Elige una fecha dentro de los próximos 90 días.",
+type rechazo struct {
+	estado  int
+	mensaje string
+}
+
+// rechazos son lo que ve el pasajero cuando su búsqueda no es válida o el viaje no se puede elegir.
+func rechazos() map[error]rechazo {
+	return map[error]rechazo{
+		dominio.ErrFaltaCiudad:       {http.StatusBadRequest, "Elige el origen y el destino."},
+		dominio.ErrMismaCiudad:       {http.StatusBadRequest, "El origen y el destino deben ser distintos."},
+		dominio.ErrFechaInvalida:     {http.StatusBadRequest, "La fecha no es válida."},
+		dominio.ErrFechaPasada:       {http.StatusBadRequest, "Elige una fecha desde hoy."},
+		dominio.ErrFechaLejana:       {http.StatusBadRequest, "Elige una fecha dentro de los próximos 90 días."},
+		dominio.ErrViajeNoEncontrado: {http.StatusNotFound, "No encontramos ese viaje. Vuelve a buscar."},
+		dominio.ErrVentaCerrada:      {http.StatusConflict, "Este viaje ya no está a la venta. Elige otro horario."},
 	}
 }
 
@@ -140,9 +153,9 @@ func mensajes() map[error]string {
 // ciudades se guarda una hora.
 func responderError(w http.ResponseWriter, r *http.Request, err error) {
 	w.Header().Set("Cache-Control", "no-store")
-	for regla, mensaje := range mensajes() {
+	for regla, rechazo := range rechazos() {
 		if errors.Is(err, regla) {
-			responder(w, r, http.StatusBadRequest, map[string]string{"error": mensaje})
+			responder(w, r, rechazo.estado, map[string]string{"error": rechazo.mensaje})
 			return
 		}
 	}

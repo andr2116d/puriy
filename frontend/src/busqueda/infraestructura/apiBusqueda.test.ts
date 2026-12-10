@@ -100,3 +100,41 @@ describe('apiBusqueda.ciudades', () => {
     await expect(crearApiBusqueda().ciudades()).rejects.toThrow('ciudades')
   })
 })
+
+describe('apiBusqueda.servicios', () => {
+  const detalleDeLaApi = {
+    salidaId: 7,
+    sube: viajeDeLaApi.sube,
+    baja: viajeDeLaApi.baja,
+    duracionMinutos: 240,
+    comodidades: ['wifi', 'baño'],
+    servicios: [
+      { tipoAsiento: 'Cama 140°', pisos: [2], precioCentimos: 3400, asientosLibres: 0, agotado: true },
+      { tipoAsiento: 'Cama 160°', pisos: [1], precioCentimos: 4500, asientosLibres: 11, agotado: false },
+    ],
+  }
+
+  it('pide los servicios del tramo sin token y convierte las horas', async () => {
+    const fetchSimulado = responderCon(200, detalleDeLaApi)
+
+    const detalle = await crearApiBusqueda().servicios(7, 2, 3)
+
+    expect(fetchSimulado).toHaveBeenCalledWith('/api/viajes/7/servicios?sube=2&baja=3')
+    expect(detalle).toEqual({ ...detalleDeLaApi, sube: viajeConvertido.sube, baja: viajeConvertido.baja })
+  })
+
+  it.each([
+    [404, 'No encontramos ese viaje. Vuelve a buscar.'],
+    [409, 'Este viaje ya no está a la venta. Elige otro horario.'],
+  ])('con %i trae el mensaje de la API para el pasajero', async (estado, mensaje) => {
+    responderCon(estado, { error: mensaje })
+
+    await expect(crearApiBusqueda().servicios(7, 2, 3)).rejects.toEqual(new BusquedaRechazadaError(mensaje))
+  })
+
+  it('rechaza un servicio incompleto', async () => {
+    responderCon(200, { ...detalleDeLaApi, servicios: [{ tipoAsiento: 'Cama 160°' }] })
+
+    await expect(crearApiBusqueda().servicios(7, 2, 3)).rejects.toThrow('incompleto')
+  })
+})

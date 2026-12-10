@@ -15,6 +15,7 @@ const acceso = { sesionVigente: vi.fn<Acceso['sesionVigente']>(async () => null)
 const busqueda: Busqueda = {
   buscar: vi.fn<Busqueda['buscar']>(),
   ciudades: vi.fn<Busqueda['ciudades']>(async () => ['Chiclayo', 'Lima', 'Trujillo']),
+  servicios: vi.fn<Busqueda['servicios']>(),
   hoy: () => '2026-12-09',
 }
 

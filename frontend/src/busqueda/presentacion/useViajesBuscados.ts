@@ -5,10 +5,13 @@ import type { Resultado } from '../aplicacion/busqueda'
 import type { PedidoBusqueda } from '../dominio/busqueda'
 import { BusquedaInvalidaError, BusquedaRechazadaError } from '../dominio/errores'
 import { useBusqueda } from './llaveBusqueda'
+import { usePreciosVistos } from './preciosVistos'
 import { mensajeDeRechazo } from './mensajes'
+import { claveDePedido } from './rutaBusqueda'
 
 export function useViajesBuscados(pedido: Ref<PedidoBusqueda>) {
   const busqueda = useBusqueda()
+  const preciosVistos = usePreciosVistos()
   const resultado = ref<Resultado | null>(null)
   const cargando = ref(true)
   const error = ref('')
@@ -23,7 +26,10 @@ export function useViajesBuscados(pedido: Ref<PedidoBusqueda>) {
     sePuedeReintentar.value = false
     try {
       const encontrado = await busqueda.buscar(pedido.value)
-      if (esta === vigente) resultado.value = encontrado
+      if (esta !== vigente) return
+      resultado.value = encontrado
+      const ofertas = encontrado.vuelta ? [encontrado.ida, encontrado.vuelta] : [encontrado.ida]
+      preciosVistos.recordar(ofertas.flatMap((oferta) => [...oferta.viajes, ...oferta.conexiones.flatMap((c) => [c.primero, c.segundo])]))
     } catch (causa) {
       if (esta !== vigente) return
       resultado.value = null
@@ -38,7 +44,8 @@ export function useViajesBuscados(pedido: Ref<PedidoBusqueda>) {
     }
   }
 
-  watch(pedido, buscar, { immediate: true, deep: true })
+  // Cambiar el orden o los filtros cambia la dirección, pero no la búsqueda: no se vuelve a pedir.
+  watch(() => claveDePedido(pedido.value), buscar, { immediate: true })
 
   return { resultado, cargando, error, sePuedeReintentar, buscar }
 }

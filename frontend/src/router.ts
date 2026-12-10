@@ -33,6 +33,17 @@ export function crearRuteador({ acceso, historial = createWebHistory(import.meta
         component: () => import('./busqueda/presentacion/VistaViajes.vue'),
       },
       {
+        path: '/viajes/:salida(\\d+)',
+        name: 'viaje',
+        component: () => import('./busqueda/presentacion/VistaViaje.vue'),
+      },
+      {
+        // Ruta mínima mientras llega el mapa de asientos (HU06).
+        path: '/viajes/:salida(\\d+)/asientos',
+        name: 'asientos',
+        component: () => import('./busqueda/presentacion/VistaAsientos.vue'),
+      },
+      {
         path: rutaInicioSesion,
         name: 'iniciar-sesion',
         component: () => import('./acceso/presentacion/VistaInicioSesion.vue'),

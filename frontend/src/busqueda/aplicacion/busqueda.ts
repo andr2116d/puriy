@@ -26,6 +26,9 @@ export function crearBusqueda({ api, ahora }: Dependencias) {
 
     ciudades: () => api.ciudades(),
 
+    // El precio se pide de nuevo al elegir, así el pasajero ve el vigente antes de seguir.
+    servicios: (salidaId: number, sube: number, baja: number) => api.servicios(salidaId, sube, baja),
+
     hoy: () => hoyEnLima(ahora()),
   }
 }
