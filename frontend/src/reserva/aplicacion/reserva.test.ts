@@ -13,6 +13,8 @@ function preparar(cambios: Partial<ApiReserva> = {}) {
     soltar: vi.fn<ApiReserva['soltar']>(async () => {}),
     compra: vi.fn<ApiReserva['compra']>(async () => ({ id: 'c-1', segundosRestantes: 300, asientos: [12] })),
     guardarViajeros: vi.fn<ApiReserva['guardarViajeros']>(async () => {}),
+    resumenPago: vi.fn<ApiReserva['resumenPago']>(async () => ({ estado: 'pendiente', totalCentimos: 4500, asientos: [] })),
+    pagar: vi.fn<ApiReserva['pagar']>(async () => ({ estado: 'aprobado', codigo: 'K7Q2MP', totalCentimos: 4500, asientos: [] })),
     ...cambios,
   }
   const compras = new Map<string, string>()
