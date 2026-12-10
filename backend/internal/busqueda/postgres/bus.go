@@ -32,3 +32,24 @@ func (r *Repositorio) PisosDelBus(ctx context.Context, salidaID int64) ([]domini
 	}
 	return pisos, nil
 }
+
+const consultaFotos = `
+SELECT f.clave
+FROM salidas s
+JOIN fotos_bus f ON f.bus_id = s.bus_id
+WHERE s.id = $1
+ORDER BY f.subida_en, f.clave`
+
+// FotosDelBus lee las claves originales de las fotos del bus de la salida, en el orden en que se
+// subieron. Un bus sin fotos devuelve una lista vacía.
+func (r *Repositorio) FotosDelBus(ctx context.Context, salidaID int64) ([]string, error) {
+	filas, err := r.pool.Query(ctx, consultaFotos, salidaID)
+	if err != nil {
+		return nil, fmt.Errorf("leer las fotos del bus de la salida %d: %w", salidaID, err)
+	}
+	claves, err := pgx.CollectRows(filas, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("leer las fotos del bus de la salida %d: %w", salidaID, err)
+	}
+	return claves, nil
+}
