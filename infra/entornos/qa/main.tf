@@ -108,6 +108,8 @@ module "api" {
     COGNITO_CLIENTE_PERSONAL  = module.identidad.cliente_ids["personal"]
     BUCKET_MEDIOS             = module.medios.bucket_id
     ORIGEN_FOTOS              = module.medios.origen_fotos
+    LLAVE_DATOS_PERSONALES    = module.datos_personales.llave_cifrado_alias
+    LLAVE_HUELLA_DOCUMENTOS   = module.datos_personales.llave_huella_alias
     # Prod no la tiene: ahí nadie puede cargar las rutas de ejemplo.
     DATOS_DE_EJEMPLO = "true"
   }
@@ -239,4 +241,13 @@ module "publicar_asientos" {
   variables_entorno = {
     TIEMPO_REAL_URL = "https://${module.tiempo_real.dominio_http}/event"
   }
+}
+
+# Los datos de los pasajeros se cifran antes de llegar a la base, y solo la API puede leerlos.
+module "datos_personales" {
+  source = "../../modulos/datos-personales"
+
+  proyecto    = local.proyecto
+  entorno     = local.entorno
+  rol_api_arn = "arn:aws:iam::${var.cuenta_id}:role/${module.api.rol_tarea_name}"
 }
