@@ -38,7 +38,11 @@ func SeVende(pasaPorElOrigen, ahora time.Time) bool {
 }
 
 func (v Viaje) SePuedeComprar(ahora time.Time) bool {
-	return SeVende(v.Sube.Hora, ahora)
+	return sePuedeComprar(v.Sube, ahora)
+}
+
+func sePuedeComprar(sube Parada, ahora time.Time) bool {
+	return SeVende(sube.Hora, ahora)
 }
 
 func (v Viaje) Duracion() time.Duration {

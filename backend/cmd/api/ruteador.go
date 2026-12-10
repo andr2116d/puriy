@@ -11,12 +11,12 @@ import (
 	reservahttp "github.com/andr2116d/puriy/backend/internal/reserva/httpapi"
 )
 
-func nuevoRuteador(autorizacion *aplicacion.Autorizacion, programacion programacionhttp.Servicios, buscador busquedahttp.Buscador, apartados reservahttp.Apartados) http.Handler {
+func nuevoRuteador(autorizacion *aplicacion.Autorizacion, programacion programacionhttp.Servicios, buscador busquedahttp.Buscador, eleccion busquedahttp.Eleccion, apartados reservahttp.Apartados) http.Handler {
 	ruteador := http.NewServeMux()
 	ruteador.HandleFunc("GET /api/salud", salud)
 	httpapi.Registrar(ruteador, autorizacion)
 	programacionhttp.Registrar(ruteador, autorizacion, programacion)
-	busquedahttp.Registrar(ruteador, buscador)
+	busquedahttp.Registrar(ruteador, buscador, eleccion)
 	reservahttp.Registrar(ruteador, autorizacion, apartados, time.Now)
 	return ruteador
 }

@@ -35,6 +35,7 @@ function busquedaCon(cambios: Partial<Busqueda> = {}): Busqueda {
   return {
     buscar: vi.fn<Busqueda['buscar']>(async () => ({ ida: directos(viaje(1, 'Trujillo', 'Chiclayo')) })),
     ciudades: vi.fn<Busqueda['ciudades']>(async () => ['Chiclayo', 'Lima', 'Trujillo']),
+    servicios: vi.fn<Busqueda['servicios']>(),
     hoy: () => '2026-12-09',
     ...cambios,
   }
@@ -58,6 +59,34 @@ beforeEach(() => {
 })
 
 describe('VistaViajes', () => {
+  it('aplica el orden y los filtros que trae la dirección', async () => {
+    const busqueda = busquedaCon({
+      buscar: vi.fn<Busqueda['buscar']>(async () => ({
+        ida: directos(viaje(1, 'Trujillo', 'Chiclayo'), { ...viaje(2, 'Trujillo', 'Chiclayo'), servicios: [{ tipoAsiento: 'Cama 160°', precioCentimos: 4300 }] }),
+      })),
+    })
+
+    const { app } = await montar('/viajes?origen=Trujillo&destino=Chiclayo&fecha=2026-12-11&servicio=Cama%20160%C2%B0', busqueda)
+
+    expect(app.findAll('[data-salida]').map((tarjeta) => tarjeta.attributes('data-salida'))).toEqual(['2'])
+  })
+
+  it('al filtrar guarda el filtro en la dirección sin volver a buscar', async () => {
+    const busqueda = busquedaCon({
+      buscar: vi.fn<Busqueda['buscar']>(async () => ({
+        ida: directos(viaje(1, 'Trujillo', 'Chiclayo'), { ...viaje(2, 'Trujillo', 'Chiclayo'), servicios: [{ tipoAsiento: 'Cama 160°', precioCentimos: 4300 }] }),
+      })),
+    })
+    const { app, ruteador } = await montar('/viajes?origen=Trujillo&destino=Chiclayo&fecha=2026-12-11', busqueda)
+
+    await app.get('[data-test="orden"]').setValue('precio')
+
+    await vi.waitFor(() => expect(ruteador.currentRoute.value.query.orden).toBe('precio'))
+    await flushPromises()
+    expect(busqueda.buscar).toHaveBeenCalledTimes(1)
+  })
+
+
   it('busca con lo que dice la dirección y muestra los viajes', async () => {
     const busqueda = busquedaCon()
 
@@ -81,6 +110,57 @@ describe('VistaViajes', () => {
     expect(busqueda.buscar).toHaveBeenCalledWith({ origen: 'Lima', destino: 'Trujillo', fecha: '2026-12-11', regreso: '2026-12-14' })
     expect(app.text()).toContain('Vuelta')
     expect(app.findAll('[data-salida]')).toHaveLength(3)
+  })
+
+  it('cada viaje lleva a elegir su servicio con el tramo y la búsqueda', async () => {
+    const { app } = await montar('/viajes?origen=Trujillo&destino=Chiclayo&fecha=2026-12-11&orden=precio', busquedaCon())
+
+    const enlace = app.get('[data-salida="1"] a')
+
+    expect(enlace.attributes('href')).toBe(
+      '/viajes/1?origen=Trujillo&destino=Chiclayo&fecha=2026-12-11&orden=precio&tramo=ida&sube=2&baja=3',
+    )
+  })
+
+  it('en ida y vuelta primero se elige la ida: la vuelta todavía no lleva a sus servicios', async () => {
+    const busqueda = busquedaCon({
+      buscar: vi.fn<Busqueda['buscar']>(async () => ({ ida: directos(viaje(1, 'Lima', 'Trujillo')), vuelta: directos(viaje(2, 'Trujillo', 'Lima')) })),
+    })
+
+    const { app } = await montar('/viajes?origen=Lima&destino=Trujillo&fecha=2026-12-11&regreso=2026-12-14', busqueda)
+
+    expect(app.find('[data-salida="1"] a').exists()).toBe(true)
+    expect(app.find('[data-salida="2"] a').exists()).toBe(false)
+    expect(app.text()).toContain('Primero elige tu ida')
+  })
+
+  it('con la ida elegida la resume y cada vuelta lleva a sus servicios con la ida', async () => {
+    const busqueda = busquedaCon({
+      buscar: vi.fn<Busqueda['buscar']>(async () => ({ ida: directos(viaje(1, 'Lima', 'Trujillo')), vuelta: directos(viaje(2, 'Trujillo', 'Lima')) })),
+    })
+    const consulta = 'origen=Lima&destino=Trujillo&fecha=2026-12-11&regreso=2026-12-14&ida=1-2-3&ida_servicio=Cama%20140%C2%B0'
+
+    const { app, ruteador } = await montar(`/viajes?${consulta}`, busqueda)
+
+    expect(app.get('[data-test="ida-elegida"]').text()).toContain('Cama 140°')
+    expect(app.find('[data-salida="1"]').exists()).toBe(false)
+    expect(app.get('[data-salida="2"] a').attributes('href')).toBe(`/viajes/2?${consulta.replace('%20', '+')}&tramo=vuelta&sube=2&baja=3`)
+
+    await app.get('[data-test="cambiar-ida"]').trigger('click')
+
+    await vi.waitFor(() => expect(ruteador.currentRoute.value.query.ida).toBeUndefined())
+    expect(busqueda.buscar).toHaveBeenCalledTimes(1)
+  })
+
+  it('quitar los filtros los borra todos de la dirección', async () => {
+    const { app, ruteador } = await montar(
+      '/viajes?origen=Trujillo&destino=Chiclayo&fecha=2026-12-11&servicio=Cama%20160%C2%B0&franja=dia',
+      busquedaCon(),
+    )
+
+    await app.get('[data-test="quitar-filtros"]').trigger('click')
+
+    await vi.waitFor(() => expect(ruteador.currentRoute.value.query).toEqual({ origen: 'Trujillo', destino: 'Chiclayo', fecha: '2026-12-11' }))
   })
 
   it('avisa cuando no hay viajes para esa fecha', async () => {

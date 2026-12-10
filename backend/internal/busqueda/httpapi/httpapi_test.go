@@ -34,8 +34,13 @@ func (b *buscadorFalso) Ciudades(context.Context) ([]string, error) {
 
 func pedir(t *testing.T, buscador *buscadorFalso, ruta string) *httptest.ResponseRecorder {
 	t.Helper()
+	return pedirA(t, buscador, &eleccionFalsa{}, ruta)
+}
+
+func pedirA(t *testing.T, buscador *buscadorFalso, eleccion *eleccionFalsa, ruta string) *httptest.ResponseRecorder {
+	t.Helper()
 	ruteador := http.NewServeMux()
-	httpapi.Registrar(ruteador, buscador)
+	httpapi.Registrar(ruteador, buscador, eleccion)
 	respuesta := httptest.NewRecorder()
 	ruteador.ServeHTTP(respuesta, httptest.NewRequest(http.MethodGet, ruta, nil))
 	return respuesta

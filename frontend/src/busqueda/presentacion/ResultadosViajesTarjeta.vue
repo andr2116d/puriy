@@ -1,22 +1,19 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 
 import { diasDespues, formatearDuracion, formatearHora, formatearSoles, textoDiasDespues, type Viaje } from '../dominio/viaje'
 
-const { viaje } = defineProps<{ viaje: Viaje }>()
+// Sin enlace la tarjeta solo informa, como en las conexiones, que todavía no se eligen.
+const { viaje, enlace = undefined } = defineProps<{ viaje: Viaje; enlace?: RouteLocationRaw }>()
 
 const llegaDespues = computed(() => textoDiasDespues(diasDespues(viaje.sube.hora, viaje.baja.hora)))
 const pocosAsientos = computed(() => viaje.asientosLibres <= 5)
 const asientos = computed(() => (viaje.asientosLibres === 1 ? '1 asiento libre' : `${viaje.asientosLibres} asientos libres`))
-const mapaDeAsientos = computed(() => ({
-  name: 'asientos',
-  params: { salidaId: viaje.salidaId },
-  query: { origen: viaje.sube.orden, destino: viaje.baja.orden, de: viaje.sube.ciudad, a: viaje.baja.ciudad },
-}))
 </script>
 
 <template>
-  <article class="tarjeta group overflow-hidden rounded-2xl border border-noche/10 bg-white transition duration-300 hover:-translate-y-0.5 hover:border-noche/20 hover:shadow-xl hover:shadow-noche/8">
+  <article class="tarjeta group relative overflow-hidden rounded-2xl border border-noche/10 bg-white transition duration-300 hover:-translate-y-0.5 hover:border-noche/20 hover:shadow-xl hover:shadow-noche/8">
     <div class="grid gap-5 p-5 sm:p-6 md:grid-cols-[1fr_auto] md:items-center md:gap-8">
       <div class="grid grid-cols-[auto_1fr_auto] items-center gap-4 sm:gap-6">
         <div>
@@ -64,6 +61,22 @@ const mapaDeAsientos = computed(() => ({
           />
           {{ asientos }}
         </p>
+        <RouterLink
+          v-if="enlace"
+          :to="enlace"
+          class="enlace-tarjeta inline-flex min-h-11 items-center gap-2 rounded-lg bg-noche px-4 text-sm font-medium text-arena transition group-hover:bg-ruta"
+        >
+          Ver servicios<span class="sr-only"> del viaje de las {{ formatearHora(viaje.sube.hora) }}</span>
+          <svg
+            viewBox="0 0 24 24"
+            class="size-4 transition-transform duration-300 group-hover:translate-x-0.5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            aria-hidden="true"
+          ><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+        </RouterLink>
       </div>
     </div>
 
@@ -80,28 +93,6 @@ const mapaDeAsientos = computed(() => ({
           {{ servicio.tipoAsiento }} <span class="font-semibold text-noche tabular-nums">{{ formatearSoles(servicio.precioCentimos) }}</span>
         </li>
       </ul>
-      <RouterLink
-        v-if="viaje.asientosLibres > 0"
-        :to="mapaDeAsientos"
-        class="elegir inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-noche px-5 text-sm font-semibold text-arena transition hover:bg-ruta active:scale-[0.98] sm:ml-auto sm:w-auto"
-      >
-        Elegir asientos
-        <svg
-          viewBox="0 0 24 24"
-          class="size-4 transition-transform group-hover:translate-x-1 motion-reduce:transition-none"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          aria-hidden="true"
-        ><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
-      </RouterLink>
-      <p
-        v-else
-        class="font-semibold text-quemado sm:ml-auto"
-      >
-        Agotado
-      </p>
     </div>
   </article>
 </template>
@@ -117,6 +108,22 @@ const mapaDeAsientos = computed(() => ({
   border-radius: 50%;
   background: var(--color-amanecer);
   transition: left 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Toda la tarjeta lleva al viaje, pero el enlace sigue siendo uno solo para el lector de pantalla. */
+.enlace-tarjeta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.enlace-tarjeta:focus-visible {
+  outline: none;
+}
+
+.tarjeta:has(.enlace-tarjeta:focus-visible) {
+  outline: 2px solid var(--color-amanecer);
+  outline-offset: 3px;
 }
 
 .tarjeta:hover .recorrido::after {

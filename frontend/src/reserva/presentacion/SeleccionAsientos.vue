@@ -1,22 +1,14 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRoute } from 'vue-router'
 
-import EncabezadoSitio from '../../acceso/presentacion/EncabezadoSitio.vue'
 import MensajeError from '../../acceso/presentacion/MensajeError.vue'
-import type { Asiento } from '../dominio/mapa'
+import type { Asiento, TramoDeSalida } from '../dominio/mapa'
 import ContadorApartado from './ContadorApartado.vue'
 import MapaAsientos from './MapaAsientos.vue'
 import ResumenCompra from './ResumenCompra.vue'
 import { useAsientos } from './useAsientos'
 
-const ruta = useRoute()
-const viaje = {
-  salidaId: Number(ruta.params.salidaId),
-  origen: Number(ruta.query.origen),
-  destino: Number(ruta.query.destino),
-}
-const ciudades = [ruta.query.de, ruta.query.a].filter((ciudad) => typeof ciudad === 'string')
+const { viaje, tipoAsiento = '' } = defineProps<{ viaje: TramoDeSalida; tipoAsiento?: string }>()
 
 const { asientos, tuyos, total, segundosRestantes, cargando, errorDeCarga, aviso, enProceso, enVivo, elegir, cargar } = useAsientos(viaje)
 
@@ -36,33 +28,7 @@ function confirmarPreferencial() {
 </script>
 
 <template>
-  <EncabezadoSitio />
-  <main class="mx-auto w-[min(1080px,calc(100%-2rem))] pt-6 pb-40 sm:pt-10 lg:pb-20">
-    <button
-      type="button"
-      class="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-noche/70 transition hover:text-noche"
-      @click="$router.back()"
-    >
-      <svg
-        viewBox="0 0 24 24"
-        class="size-4"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        aria-hidden="true"
-      ><path d="M19 12H5m6 6-6-6 6-6" /></svg>
-      Volver a los viajes
-    </button>
-    <h1 class="mt-3 text-[clamp(1.875rem,4vw,3rem)] font-medium tracking-tighter">
-      Elige tus asientos
-    </h1>
-    <p
-      v-if="ciudades.length === 2"
-      class="mt-1 text-sm text-noche/65"
-    >
-      De {{ ciudades[0] }} a {{ ciudades[1] }}
-    </p>
+  <div>
     <p
       v-if="enVivo"
       class="mt-3 inline-flex items-center gap-2 text-xs font-medium text-noche/65"
@@ -102,6 +68,7 @@ function confirmarPreferencial() {
       <MapaAsientos
         :asientos="asientos"
         :en-proceso="enProceso"
+        :tipo-inicial="tipoAsiento"
         @elegir="tocar"
       />
 
@@ -154,7 +121,7 @@ function confirmarPreferencial() {
         />
       </aside>
     </div>
-  </main>
+  </div>
 </template>
 
 <style scoped>

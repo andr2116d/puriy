@@ -5,11 +5,16 @@ import { formatearSoles } from '../../busqueda/dominio/viaje'
 import { pisosDe, type Asiento } from '../dominio/mapa'
 import MapaAsientosAsiento from './MapaAsientosAsiento.vue'
 
-const { asientos, enProceso = null } = defineProps<{ asientos: Asiento[]; enProceso?: number | null }>()
+const {
+  asientos,
+  enProceso = null,
+  tipoInicial = '',
+} = defineProps<{ asientos: Asiento[]; enProceso?: number | null; tipoInicial?: string }>()
 const emit = defineEmits<{ elegir: [asiento: Asiento] }>()
 
 const pisos = computed(() => pisosDe(asientos))
-const pisoElegido = ref(1)
+// Se abre en el piso del servicio que el pasajero eligió.
+const pisoElegido = ref(asientos.find((a) => a.tipoAsiento === tipoInicial)?.piso ?? 1)
 const piso = computed(() => pisos.value.find((p) => p.numero === pisoElegido.value) ?? pisos.value[0])
 // El bus tiene tantas columnas como use el piso; la del pasillo queda vacía.
 const columnas = computed(() => Math.max(1, ...(piso.value?.asientos.map((a) => a.columna) ?? [])))

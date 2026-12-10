@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mount, RouterLinkStub } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 
 import type { Viaje } from '../dominio/viaje'
 import ResultadosViajesTarjeta from './ResultadosViajesTarjeta.vue'
@@ -17,11 +17,8 @@ const viaje: Viaje = {
   asientosLibres: 13,
 }
 
-const montar = (viajeMostrado: Viaje) =>
-  mount(ResultadosViajesTarjeta, { props: { viaje: viajeMostrado }, global: { stubs: { RouterLink: RouterLinkStub } } })
-
 const texto = (viajeMostrado: Viaje) =>
-  montar(viajeMostrado)
+  mount(ResultadosViajesTarjeta, { props: { viaje: viajeMostrado } })
     .text()
     .replace(/\s+/g, ' ')
 
@@ -54,20 +51,5 @@ describe('ResultadosViajesTarjeta', () => {
     const deNoche = { ...viaje, baja: { ...viaje.baja, hora: new Date('2026-12-12T07:00:00-05:00') } }
 
     expect(texto(deNoche)).toContain('+1 día')
-  })
-
-  it('lleva al mapa de asientos del tramo del pasajero', () => {
-    expect(montar(viaje).getComponent(RouterLinkStub).props('to')).toEqual({
-      name: 'asientos',
-      params: { salidaId: 7 },
-      query: { origen: 2, destino: 3, de: 'Trujillo', a: 'Chiclayo' },
-    })
-  })
-
-  it('no deja elegir asientos si no queda ninguno', () => {
-    const lleno = montar({ ...viaje, asientosLibres: 0 })
-
-    expect(lleno.findComponent(RouterLinkStub).exists()).toBe(false)
-    expect(lleno.text()).toContain('Agotado')
   })
 })

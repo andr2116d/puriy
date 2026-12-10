@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createMemoryHistory, createRouter } from 'vue-router'
 import { createPinia } from 'pinia'
 
 import { llaveAcceso } from '../../acceso/presentacion/llaveAcceso'
@@ -9,7 +8,7 @@ import { ReservaRechazadaError } from '../dominio/errores'
 import type { Asiento } from '../dominio/mapa'
 import type { Oyente } from '../aplicacion/puertos'
 import { llaveReserva } from './llaveReserva'
-import VistaAsientos from './VistaAsientos.vue'
+import SeleccionAsientos from './SeleccionAsientos.vue'
 
 const asiento = (numero: number, cambios: Partial<Asiento> = {}): Asiento => ({
   numero,
@@ -48,21 +47,12 @@ function busFalso(inicial: Asiento[]) {
   }
 }
 
-async function montar(reserva: Reserva) {
-  const vacia = { template: '<div />' }
-  const ruteador = createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: '/', name: 'inicio', component: vacia },
-      { path: '/salidas/:salidaId/asientos', name: 'asientos', component: vacia },
-    ],
-  })
-  await ruteador.push('/salidas/7/asientos?origen=1&destino=2&de=Trujillo&a=Chiclayo')
-  const vista = mount(VistaAsientos, {
+async function montar(reserva: Reserva, tipoAsiento?: string) {
+  const vista = mount(SeleccionAsientos, {
+    props: { viaje: { salidaId: 7, origen: 1, destino: 2 }, ...(tipoAsiento ? { tipoAsiento } : {}) },
     global: {
-      plugins: [ruteador, createPinia()],
+      plugins: [createPinia()],
       provide: { [llaveReserva as symbol]: reserva, [llaveAcceso as symbol]: {} },
-      stubs: { EncabezadoSitio: true },
     },
   })
   await flushPromises()
@@ -75,7 +65,7 @@ const texto = (vista: Awaited<ReturnType<typeof montar>>) => vista.text().replac
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
-describe('VistaAsientos', () => {
+describe('SeleccionAsientos', () => {
   it('muestra el estado de cada asiento y deja elegir solo los libres', async () => {
     const { reserva } = busFalso([asiento(1), asiento(2, { estado: 'vendido' }), asiento(3, { estado: 'apartado' })])
 
@@ -84,6 +74,14 @@ describe('VistaAsientos', () => {
     expect(boton(vista, 1).attributes('aria-label')?.replace(/\s+/g, ' ')).toBe('Asiento 1, Cama 160°, S/ 45.00, libre')
     expect(boton(vista, 2).attributes('disabled')).toBeDefined()
     expect(boton(vista, 3).attributes('aria-label')).toContain('apartado por otra persona')
+  })
+
+  it('se abre en el piso del servicio elegido', async () => {
+    const { reserva } = busFalso([asiento(1), asiento(21, { piso: 2, tipoAsiento: 'Semicama 140°' })])
+
+    const vista = await montar(reserva, 'Semicama 140°')
+
+    expect(vista.find('[data-test="asiento-21"]').exists()).toBe(true)
   })
 
   it('al elegir un asiento muestra el total y cuenta los 10 minutos', async () => {
