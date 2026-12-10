@@ -31,6 +31,11 @@ function apiEnMemoria(): ApiBusqueda & { pedidos: string[] } {
       pedidos.push(`${origen}-${destino}-${fecha}`)
       return oferta(pedidos.length)
     },
+    servicios: async (salidaId, sube, baja) => {
+      pedidos.push(`servicios ${salidaId} de ${sube} a ${baja}`)
+      const { servicios: _, asientosLibres: __, precioDesdeCentimos: ___, ...resto } = viaje(salidaId)
+      return { ...resto, comodidades: ['wifi'], servicios: [{ tipoAsiento: 'Semicama', pisos: [1], precioCentimos: 4500, asientosLibres: 30, agotado: false }] }
+    },
   }
 }
 
@@ -92,5 +97,16 @@ describe('busqueda.hoy', () => {
     const tarde = () => new Date('2026-12-10T03:00:00Z')
 
     expect(crearBusqueda({ api: apiEnMemoria(), ahora: tarde }).hoy()).toBe('2026-12-09')
+  })
+})
+
+describe('busqueda.servicios', () => {
+  it('pide a la API los servicios del tramo elegido', async () => {
+    const api = apiEnMemoria()
+
+    const detalle = await crearBusqueda({ api, ahora }).servicios(7, 2, 3)
+
+    expect(api.pedidos).toEqual(['servicios 7 de 2 a 3'])
+    expect(detalle.servicios.map((s) => s.tipoAsiento)).toEqual(['Semicama'])
   })
 })
