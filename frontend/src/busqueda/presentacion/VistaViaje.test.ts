@@ -121,8 +121,8 @@ describe('VistaViaje', () => {
     const { app, ruteador } = await montar(`/viajes?${busquedaDeIda}`, busqueda)
 
     await app.get('[data-salida="7"] a').trigger('click')
-    await flushPromises()
 
+    await vi.waitFor(() => expect(app.find('[data-servicio="Cama 160°"]').exists()).toBe(true))
     expect(ruteador.currentRoute.value.name).toBe('viaje')
     const cama = sinEspacios(app.get('[data-servicio="Cama 160°"]').text())
     expect(cama).toContain('S/ 50.00')
@@ -211,9 +211,9 @@ describe('VistaViaje', () => {
     expect(app.findAll('[data-salida]')).toHaveLength(1)
 
     await app.get('[data-salida="7"] a').trigger('click')
-    await flushPromises()
+    await vi.waitFor(() => expect(app.find('[data-test="volver"]').exists()).toBe(true))
     await app.get('[data-test="volver"]').trigger('click')
-    await flushPromises()
+    await vi.waitFor(() => expect(app.find('[data-salida="7"]').exists()).toBe(true))
 
     expect(ruteador.currentRoute.value.name).toBe('viajes')
     expect(ruteador.currentRoute.value.query).toEqual({
