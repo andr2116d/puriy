@@ -77,6 +77,14 @@ func (d *Datos) proteger(ctx context.Context, viajeros dominio.Viajeros) (Viajer
 		}
 		protegidos.Pasajeros = append(protegidos.Pasajeros, PasajeroProtegido{Asiento: p.Asiento, Huella: huella, Datos: datos})
 	}
+	contacto, err := d.cifrar(ctx, struct {
+		dominio.Contacto
+		RUC string
+	}{viajeros.Contacto, viajeros.RUC})
+	if err != nil {
+		return ViajerosProtegidos{}, err
+	}
+	protegidos.Contacto = contacto
 	return protegidos, nil
 }
 

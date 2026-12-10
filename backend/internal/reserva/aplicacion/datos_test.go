@@ -50,7 +50,7 @@ func TestGuardarViajeros(t *testing.T) {
 			t.Fatalf("Guardar() = %v con %d pasajeros, quiere nil con 1", err, len(compras.guardado.Pasajeros))
 		}
 		p := compras.guardado.Pasajeros[0]
-		if string(p.Huella) != "huella:PAS AB123456" || !bytes.HasPrefix(p.Datos, []byte("cifrado:")) {
+		if string(p.Huella) != "huella:PAS AB123456" || !bytes.HasPrefix(p.Datos, []byte("cifrado:")) || !bytes.HasPrefix(compras.guardado.Contacto, []byte("cifrado:")) {
 			t.Errorf("pasajero guardado = huella %q, datos %q", p.Huella, p.Datos)
 		}
 	})
