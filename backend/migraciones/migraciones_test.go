@@ -479,3 +479,57 @@ func TestSeries(t *testing.T) {
 		quiereCodigo(t, ejecutar(t, pool, "UPDATE series SET ultimo = 100000000 WHERE serie = 'B001'"), codigoRestriccion)
 	})
 }
+
+func TestComprobantes(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	salida := insertarSalida(t, pool)
+	var venta string
+	err := pool.QueryRow(t.Context(), `WITH pago AS (
+			INSERT INTO pagos (compra_id, titular, salida_id, origen, destino, monto_centimos, estado, detalle)
+			VALUES (gen_random_uuid(), 'sub-1', $1, 1, 2, 4500, 'aprobado', '{}') RETURNING id)
+		INSERT INTO ventas (codigo, pago_id, salida_id, origen, destino, titular, total_centimos, contacto)
+		SELECT 'ABC234', id, $1, 1, 2, 'sub-1', 4500, '\x0a'::bytea FROM pago RETURNING id`, salida).Scan(&venta)
+	if err != nil {
+		t.Fatalf("guardar la venta: %v", err)
+	}
+	const emitir = "INSERT INTO comprobantes (venta_id, tipo, serie, numero) VALUES ($1, $2, $3, $4)"
+	ejecutarSinError(t, pool, emitir, venta, "boleta", "B001", 1)
+
+	t.Run("una venta tiene un solo comprobante", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, emitir, venta, "factura", "F001", 1), codigoRepetido)
+	})
+
+	t.Run("una serie no repite un número", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, emitir, venta, "nota_credito", "B001", 1), codigoRepetido)
+	})
+
+	t.Run("la serie existe", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, emitir, venta, "nota_credito", "B999", 1), codigoSinReferencia)
+	})
+
+	t.Run("una venta tiene una sola nota de crédito", func(t *testing.T) {
+		ejecutarSinError(t, pool, emitir, venta, "nota_credito", "B001", 2)
+		quiereCodigo(t, ejecutar(t, pool, emitir, venta, "nota_credito", "B001", 3), codigoRepetido)
+	})
+
+	t.Run("el tipo es uno conocido", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, emitir, venta, "ticket", "B001", 4), codigoRestriccion)
+	})
+
+	t.Run("nace en emisión", func(t *testing.T) {
+		var estado string
+		if err := pool.QueryRow(t.Context(), "SELECT estado FROM comprobantes WHERE numero = 1").Scan(&estado); err != nil || estado != "en_emision" {
+			t.Errorf("estado = %q, %v; quiere en_emision", estado, err)
+		}
+	})
+
+	t.Run("emitido guarda dónde quedaron sus archivos", func(t *testing.T) {
+		const marcar = "UPDATE comprobantes SET estado = 'emitido', emitido_en = now(), pdf = $1, xml = $2, constancia = $3 WHERE numero = 1"
+		quiereCodigo(t, ejecutar(t, pool, marcar, "", "", ""), codigoRestriccion)
+		ejecutarSinError(t, pool, marcar, "ventas/v/B001-1.pdf", "ventas/v/B001-1.xml", "ventas/v/R-B001-1.xml")
+	})
+
+	t.Run("la API no borra un comprobante", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, "DELETE FROM comprobantes"), codigoSinPrivilegios)
+	})
+}
