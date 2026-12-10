@@ -6,6 +6,8 @@ import { createMemoryHistory } from 'vue-router'
 import App from '../../App.vue'
 import type { Acceso } from '../../acceso/aplicacion/acceso'
 import { llaveAcceso } from '../../acceso/presentacion/llaveAcceso'
+import type { Reserva } from '../../reserva/aplicacion/reserva'
+import { llaveReserva } from '../../reserva/presentacion/llaveReserva'
 import { crearRuteador } from '../../router'
 import type { Busqueda } from '../aplicacion/busqueda'
 import type { DetalleViaje, ServicioDelViaje } from '../dominio/servicio'
@@ -56,13 +58,23 @@ function busquedaCon(cambios: Partial<Busqueda> = {}): Busqueda {
 }
 
 const acceso = { sesionVigente: vi.fn<Acceso['sesionVigente']>(async () => null) } as unknown as Acceso
+const reserva = {
+  mapa: vi.fn<Reserva['mapa']>(async () => []),
+  compraEnCurso: vi.fn<Reserva['compraEnCurso']>(async () => null),
+  apartar: vi.fn<Reserva['apartar']>(),
+  soltar: vi.fn<Reserva['soltar']>(),
+  escuchar: vi.fn<Reserva['escuchar']>(async () => () => {}),
+}
 const busquedaDeIda = 'origen=Trujillo&destino=Chiclayo&fecha=2026-12-11'
 
 async function montar(ruta: string, busqueda: Busqueda) {
   const ruteador = crearRuteador({ acceso, historial: createMemoryHistory() })
   await ruteador.push(ruta)
   const app = mount(App, {
-    global: { plugins: [ruteador], provide: { [llaveAcceso as symbol]: acceso, [llaveBusqueda as symbol]: busqueda } },
+    global: {
+      plugins: [ruteador, createPinia()],
+      provide: { [llaveAcceso as symbol]: acceso, [llaveBusqueda as symbol]: busqueda, [llaveReserva as symbol]: reserva },
+    },
     attachTo: document.body,
   })
   await flushPromises()
@@ -110,6 +122,20 @@ describe('VistaAsientos', () => {
 
     expect(app.get('[role="alert"]').text()).toContain('Cama 140° ya no tiene asientos libres')
     expect(app.find('[data-test="total"]').exists()).toBe(false)
+  })
+
+  it('en ida y vuelta muestra el mapa de cada tramo', async () => {
+    reserva.mapa.mockClear()
+
+    await montar(
+      `/viajes/9/asientos?${deIdaYVuelta}&ida=7-2-3&ida_servicio=Cama%20160%C2%B0&tramo=vuelta&sube=1&baja=2&elegido=Cama%20160%C2%B0`,
+      busquedaCon(),
+    )
+
+    expect(reserva.mapa.mock.calls.map(([viaje]) => viaje)).toEqual([
+      { salidaId: 7, origen: 2, destino: 3 },
+      { salidaId: 9, origen: 1, destino: 2 },
+    ])
   })
 
   it('deja volver al viaje para elegir otro servicio', async () => {

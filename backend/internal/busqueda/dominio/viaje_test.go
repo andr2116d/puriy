@@ -59,3 +59,14 @@ func TestViajePrecioDesde(t *testing.T) {
 		t.Errorf("PrecioDesde() = %d, quiere el más barato de sus servicios, 3400", obtenido)
 	}
 }
+
+func TestSeVende(t *testing.T) {
+	sube := enLima(t, "2027-01-10 20:00")
+
+	if !dominio.SeVende(sube, enLima(t, "2027-01-10 19:29")) {
+		t.Error("SeVende() a 31 minutos = false, quiere true")
+	}
+	if dominio.SeVende(sube, enLima(t, "2027-01-10 19:30")) {
+		t.Error("SeVende() a 30 minutos = true, quiere false")
+	}
+}

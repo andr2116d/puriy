@@ -4,6 +4,8 @@ import { useRoute } from 'vue-router'
 
 import EncabezadoSitio from '../../acceso/presentacion/EncabezadoSitio.vue'
 import MensajeError from '../../acceso/presentacion/MensajeError.vue'
+import type { TramoDeSalida } from '../../reserva/dominio/mapa'
+import SeleccionAsientos from '../../reserva/presentacion/SeleccionAsientos.vue'
 import { BusquedaRechazadaError } from '../dominio/errores'
 import { textoDePisos, totalDeLaCompra, type DetalleViaje, type ServicioDelViaje } from '../dominio/servicio'
 import { formatearHora, formatearSoles } from '../dominio/viaje'
@@ -11,7 +13,6 @@ import { useBusqueda } from './llaveBusqueda'
 import { consultaSinElegido, elegidoDeConsulta, idaDeConsulta, tramoDeConsulta } from './rutaBusqueda'
 import { mensajeDeLectura, sinTramo } from './useDetalleDelViaje'
 
-// Página mínima: muestra lo elegido con el precio vigente hasta que llegue el mapa de asientos (HU06).
 interface TramoPedido {
   titulo: string
   salidaId: number
@@ -24,6 +25,7 @@ interface TramoLeido {
   titulo: string
   detalle: DetalleViaje
   servicio: ServicioDelViaje
+  viaje: TramoDeSalida
 }
 
 const ruta = useRoute()
@@ -39,6 +41,8 @@ const pedidos = computed<TramoPedido[] | null>(() => {
 })
 
 const leidos = ref<TramoLeido[]>([])
+// En ida y vuelta se ve un mapa a la vez; los dos siguen contando su tiempo.
+const mapaActivo = ref(0)
 const cargando = ref(true)
 const error = ref('')
 
@@ -51,13 +55,15 @@ async function leerTramo(pedido: TramoPedido): Promise<TramoLeido> {
   if (!servicio || servicio.agotado) {
     throw new BusquedaRechazadaError(`${pedido.tipoAsiento} ya no tiene asientos libres en tu tramo. Vuelve y elige otro servicio.`)
   }
-  return { titulo: pedido.titulo, detalle, servicio }
+  const viaje = { salidaId: pedido.salidaId, origen: pedido.sube, destino: pedido.baja }
+  return { titulo: pedido.titulo, detalle, servicio, viaje }
 }
 
 async function cargar() {
   cargando.value = true
   error.value = ''
   leidos.value = []
+  mapaActivo.value = 0
   try {
     if (!pedidos.value) throw new BusquedaRechazadaError(sinTramo)
     leidos.value = await Promise.all(pedidos.value.map(leerTramo))
@@ -73,7 +79,7 @@ watch(() => ruta.fullPath, cargar, { immediate: true })
 
 <template>
   <EncabezadoSitio />
-  <main class="mx-auto w-[min(760px,calc(100%-2rem))] pt-8 pb-20 sm:pt-12">
+  <main class="mx-auto w-[min(1080px,calc(100%-2rem))] pt-8 pb-40 sm:pt-12 lg:pb-20">
     <RouterLink
       :to="volver"
       data-test="volver"
@@ -139,13 +145,38 @@ watch(() => ruta.fullPath, cargar, { immediate: true })
         data-test="total"
         class="mt-6 flex items-baseline justify-between border-t border-dashed border-noche/20 pt-5 text-lg"
       >
-        Total
+        Precio por pasajero
         <strong class="text-3xl font-medium tracking-tighter tabular-nums">{{ formatearSoles(total) }}</strong>
       </p>
 
-      <p class="mt-10 rounded-2xl border border-dashed border-noche/20 px-6 py-10 text-center text-noche/70">
-        Aquí verás el mapa del bus para elegir tu asiento.
-      </p>
+      <div
+        v-if="leidos.length > 1"
+        class="mt-10 inline-grid auto-cols-fr grid-flow-col gap-1 rounded-full bg-noche/5 p-1"
+        role="group"
+        aria-label="Mapa que se muestra"
+      >
+        <button
+          v-for="(tramo, indice) in leidos"
+          :key="tramo.titulo"
+          type="button"
+          :aria-pressed="indice === mapaActivo"
+          class="min-h-11 rounded-full px-6 text-sm font-medium transition duration-300"
+          :class="indice === mapaActivo ? 'bg-noche text-arena shadow-lg shadow-noche/20' : 'text-noche/70 hover:text-noche'"
+          @click="mapaActivo = indice"
+        >
+          Asientos de {{ tramo.titulo.toLowerCase() }}
+        </button>
+      </div>
+
+      <div class="mt-8">
+        <SeleccionAsientos
+          v-for="(tramo, indice) in leidos"
+          v-show="indice === mapaActivo"
+          :key="`${tramo.viaje.salidaId}-${tramo.viaje.origen}-${tramo.viaje.destino}`"
+          :viaje="tramo.viaje"
+          :tipo-asiento="tramo.servicio.tipoAsiento"
+        />
+      </div>
     </template>
   </main>
 </template>

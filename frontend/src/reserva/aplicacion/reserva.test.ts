@@ -1,0 +1,89 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import { ReservaRechazadaError } from '../dominio/errores'
+import { crearReserva } from './reserva'
+import type { AlmacenCompra, ApiReserva, AvisosDeAsientos } from './puertos'
+
+const viaje = { salidaId: 7, origen: 1, destino: 2 }
+
+function preparar(cambios: Partial<ApiReserva> = {}) {
+  const api: ApiReserva = {
+    mapa: vi.fn<ApiReserva['mapa']>(async () => []),
+    apartar: vi.fn<ApiReserva['apartar']>(async () => ({ id: 'c-1', segundosRestantes: 600, asientos: [12] })),
+    soltar: vi.fn<ApiReserva['soltar']>(async () => {}),
+    compra: vi.fn<ApiReserva['compra']>(async () => ({ id: 'c-1', segundosRestantes: 300, asientos: [12] })),
+    ...cambios,
+  }
+  const compras = new Map<string, string>()
+  const almacen: AlmacenCompra = {
+    sesion: () => 'navegador',
+    leer: (clave) => compras.get(clave) ?? null,
+    guardar: (clave, id) => void compras.set(clave, id),
+    borrar: (clave) => void compras.delete(clave),
+  }
+  const reserva = crearReserva({ api, almacen, sesiones: { sesionVigente: async () => null } })
+  return { api, compras, reserva }
+}
+
+describe('reserva', () => {
+  it('recuerda la compra del viaje y la manda en lo que sigue', async () => {
+    const { api, reserva } = preparar()
+
+    await reserva.apartar(viaje, 12, false)
+    await reserva.mapa(viaje)
+
+    expect(api.mapa).toHaveBeenCalledWith(viaje, { sesion: 'navegador' }, 'c-1')
+  })
+
+  it('no consulta ninguna compra si todavía no hay', async () => {
+    const { api, reserva } = preparar()
+
+    expect(await reserva.compraEnCurso(viaje)).toBeNull()
+    expect(api.compra).not.toHaveBeenCalled()
+  })
+
+  it('olvida la compra que ya venció', async () => {
+    const { compras, reserva } = preparar({
+      compra: async () => Promise.reject(new ReservaRechazadaError('compra-vencida', 'Tus asientos se liberaron.')),
+    })
+    await reserva.apartar(viaje, 12, false)
+
+    expect(await reserva.compraEnCurso(viaje)).toBeNull()
+    expect(compras.size).toBe(0)
+  })
+
+  it('olvida la compra al soltar su último asiento', async () => {
+    const { compras, reserva } = preparar()
+    await reserva.apartar(viaje, 12, false)
+
+    await reserva.soltar(viaje, 12, 0)
+
+    expect(compras.size).toBe(0)
+  })
+})
+
+describe('reserva en vivo', () => {
+  const oyente = { conectar: () => {}, cambiar: () => {}, cortarse: () => {} }
+  const dependencias = (token: string | null, escuchar: AvisosDeAsientos['escuchar']) => ({
+    api: preparar().api,
+    almacen: { sesion: () => 's', leer: () => null, guardar: () => {}, borrar: () => {} },
+    sesiones: { sesionVigente: async () => (token === null ? null : { acceso: token }) },
+    avisos: { escuchar },
+  })
+
+  it('escucha la salida con el token de la sesión', async () => {
+    const escuchar = vi.fn<AvisosDeAsientos['escuchar']>(() => () => {})
+
+    await crearReserva(dependencias('t', escuchar)).escuchar(viaje, oyente)
+
+    expect(escuchar).toHaveBeenCalledWith(7, 't', oyente)
+  })
+
+  it('sin cuenta no escucha, porque el canal pide un token', async () => {
+    const escuchar = vi.fn<AvisosDeAsientos['escuchar']>(() => () => {})
+
+    await crearReserva(dependencias(null, escuchar)).escuchar(viaje, oyente)
+
+    expect(escuchar).not.toHaveBeenCalled()
+  })
+})

@@ -291,3 +291,71 @@ func quiereCodigo(t *testing.T, err error, codigo string) {
 		t.Errorf("error = %v, quiere el código %s de PostgreSQL", err, codigo)
 	}
 }
+
+func TestAsientosPreferenciales(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	bus := insertarConID(t, pool, "INSERT INTO buses (placa) VALUES ('ABC-123') RETURNING id")
+	ejecutarSinError(t, pool, "INSERT INTO pisos (bus_id, numero, tipo_asiento) VALUES ($1, 1, 'Cama 160°'), ($1, 2, 'Semicama 140°')", bus)
+	ejecutarSinError(t, pool, "INSERT INTO asientos (bus_id, numero, piso, fila, columna) VALUES ($1, 1, 1, 1, 1), ($1, 2, 1, 2, 1), ($1, 3, 2, 1, 1)", bus)
+
+	t.Run("solo la primera fila del primer piso es preferencial", func(t *testing.T) {
+		var numeros []int32
+		if err := pool.QueryRow(t.Context(), "SELECT array_agg(numero ORDER BY numero) FROM asientos WHERE preferencial").Scan(&numeros); err != nil {
+			t.Fatalf("leer los asientos preferenciales: %v", err)
+		}
+		if len(numeros) != 1 || numeros[0] != 1 {
+			t.Errorf("asientos preferenciales = %v, quiere [1]", numeros)
+		}
+	})
+}
+
+func TestCompras(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	salida := insertarSalida(t, pool)
+	const comprar = "INSERT INTO compras (salida_id, origen, destino, titular, vence_en) VALUES ($1, $2, $3, $4, now())"
+
+	t.Run("va de una parada a otra más adelante", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, comprar, salida, 2, 2, "sub-1"), codigoRestriccion)
+	})
+
+	t.Run("dice de quién es", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, comprar, salida, 1, 2, ""), codigoRestriccion)
+	})
+}
+
+func insertarSalida(t *testing.T, pool *pgxpool.Pool) int64 {
+	t.Helper()
+	ruta := insertarConID(t, pool, "INSERT INTO rutas (nombre) VALUES ('Lima - Tumbes') RETURNING id")
+	bus := insertarConID(t, pool, "INSERT INTO buses (placa) VALUES ('ABC-123') RETURNING id")
+	return insertarConID(t, pool, "INSERT INTO salidas (ruta_id, bus_id, sale_en, llega_en) VALUES ($1, $2, '2027-01-10 20:00-05', '2027-01-11 12:00-05') RETURNING id", ruta, bus)
+}
+
+func TestApartados(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	salida := insertarSalida(t, pool)
+	compra := func(titular string) string {
+		var id string
+		err := pool.QueryRow(t.Context(), "INSERT INTO compras (salida_id, origen, destino, titular, vence_en) VALUES ($1, 1, 4, $2, now()) RETURNING id", salida, titular).Scan(&id)
+		if err != nil {
+			t.Fatalf("insertar la compra: %v", err)
+		}
+		return id
+	}
+	primera, segunda := compra("sub-1"), compra("sub-2")
+	const apartar = "INSERT INTO apartados (compra_id, salida_id, asiento, origen, destino) VALUES ($1, $2, $3, $4, $5)"
+	ejecutarSinError(t, pool, apartar, primera, salida, 12, 1, 2)
+
+	t.Run("dos compras no apartan el mismo asiento en tramos que se cruzan", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, apartar, segunda, salida, 12, 1, 3), codigoExclusion)
+	})
+
+	t.Run("el mismo asiento se aparta en un tramo que no se cruza", func(t *testing.T) {
+		ejecutarSinError(t, pool, apartar, segunda, salida, 12, 2, 4)
+	})
+
+	t.Run("borrar la compra suelta sus asientos", func(t *testing.T) {
+		ejecutarSinError(t, pool, "DELETE FROM compras WHERE id = $1", primera)
+
+		ejecutarSinError(t, pool, apartar, compra("sub-3"), salida, 12, 1, 2)
+	})
+}

@@ -6,6 +6,8 @@ import { createMemoryHistory } from 'vue-router'
 import App from '../../App.vue'
 import type { Acceso } from '../../acceso/aplicacion/acceso'
 import { llaveAcceso } from '../../acceso/presentacion/llaveAcceso'
+import type { Reserva } from '../../reserva/aplicacion/reserva'
+import { llaveReserva } from '../../reserva/presentacion/llaveReserva'
 import { crearRuteador } from '../../router'
 import type { Busqueda } from '../aplicacion/busqueda'
 import { BusquedaRechazadaError } from '../dominio/errores'
@@ -82,11 +84,23 @@ const acceso = { sesionVigente: vi.fn<Acceso['sesionVigente']>(async () => null)
 const busquedaDeIda = 'origen=Trujillo&destino=Chiclayo&fecha=2026-12-11'
 const deIda = `/viajes/7?${busquedaDeIda}&tramo=ida&sube=2&baja=3`
 
+// Estas pruebas llegan hasta la pantalla de asientos, que pide el mapa al abrirse.
+const reserva: Reserva = {
+  mapa: async () => [],
+  compraEnCurso: async () => null,
+  apartar: async () => ({ id: 'c-1', segundosRestantes: 600, asientos: [] }),
+  soltar: async () => {},
+  escuchar: async () => () => {},
+}
+
 async function montar(ruta: string, busqueda: Busqueda) {
   const ruteador = crearRuteador({ acceso, historial: createMemoryHistory() })
   await ruteador.push(ruta)
   const app = mount(App, {
-    global: { plugins: [ruteador], provide: { [llaveAcceso as symbol]: acceso, [llaveBusqueda as symbol]: busqueda } },
+    global: {
+      plugins: [ruteador, createPinia()],
+      provide: { [llaveAcceso as symbol]: acceso, [llaveBusqueda as symbol]: busqueda, [llaveReserva as symbol]: reserva },
+    },
     attachTo: document.body,
   })
   await flushPromises()

@@ -157,7 +157,9 @@ resource "aws_lambda_function" "this" {
     Name = local.nombre
   }
 
-  depends_on = [aws_iam_role_policy.logs, aws_iam_role_policy.red]
+  # Los permisos propios van antes, porque quien lea la salida de la función puede conectarla de
+  # inmediato a una cola, y AWS revisa que el rol ya pueda leerla.
+  depends_on = [aws_iam_role_policy.logs, aws_iam_role_policy.red, aws_iam_role_policy.permisos]
 }
 
 resource "aws_lambda_permission" "invocador" {

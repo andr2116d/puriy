@@ -17,6 +17,7 @@ locals {
         data.aws_iam_policy_document.lectura_api.json,
         data.aws_iam_policy_document.lectura_frontend.json,
         data.aws_iam_policy_document.lectura_funciones.json,
+        data.aws_iam_policy_document.lectura_conexiones.json,
         data.aws_iam_policy_document.lectura_mensajeria.json,
       ]
     }

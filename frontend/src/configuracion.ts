@@ -7,6 +7,8 @@ export interface Configuracion {
     clientePasajeros: string
     clientePersonal: string
   }
+  // Sin tiempo real, la web vuelve a consultar el mapa cada pocos segundos.
+  tiempoReal?: { host: string; url: string }
 }
 
 function textoLleno(valor: unknown): valor is string {
@@ -25,7 +27,19 @@ function validar(datos: unknown): Configuracion {
   if (endpoint !== undefined && !textoLleno(endpoint)) {
     throw new Error('configuración de cognito con un endpoint inválido')
   }
-  return { cognito: { region, clientePasajeros, clientePersonal, ...(endpoint ? { endpoint } : {}) } }
+  const tiempoReal = validarTiempoReal(datos)
+  return {
+    cognito: { region, clientePasajeros, clientePersonal, ...(endpoint ? { endpoint } : {}) },
+    ...(tiempoReal ? { tiempoReal } : {}),
+  }
+}
+
+function validarTiempoReal(datos: unknown): Configuracion['tiempoReal'] {
+  const tiempoReal = typeof datos === 'object' && datos !== null && 'tiempoReal' in datos ? datos.tiempoReal : undefined
+  if (tiempoReal === undefined) return undefined
+  const { host, url } = (tiempoReal ?? {}) as Record<string, unknown>
+  if (!textoLleno(host) || !textoLleno(url)) throw new Error('configuración del tiempo real incompleta')
+  return { host, url }
 }
 
 export async function cargarConfiguracion(): Promise<Configuracion> {

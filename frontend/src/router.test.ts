@@ -27,6 +27,13 @@ describe('crearRuteador', () => {
     expect((await navegar('/ruta/que/no/existe', null)).name).toBe('no-encontrada')
   })
 
+  it.each([
+    ['/viajes/7/asientos', 'asientos'],
+    ['/viajes/siete/asientos', 'no-encontrada'],
+  ])('en %s muestra %s, también sin cuenta', async (direccion, nombre) => {
+    expect((await navegar(direccion, null)).name).toBe(nombre)
+  })
+
   it('manda a iniciar sesión con la dirección completa a quien entra sin sesión a un panel', async () => {
     const ruta = await navegar('/mis-viajes?pestana=proximos', null)
 
