@@ -9,7 +9,7 @@ import { llaveAcceso } from '../../acceso/presentacion/llaveAcceso'
 import { crearRuteador } from '../../router'
 import type { Busqueda } from '../aplicacion/busqueda'
 import { BusquedaInvalidaError, BusquedaRechazadaError } from '../dominio/errores'
-import type { Viaje } from '../dominio/viaje'
+import type { Oferta, Viaje } from '../dominio/viaje'
 import { llaveBusqueda } from './llaveBusqueda'
 
 function viaje(salidaId: number, origen: string, destino: string): Viaje {
@@ -25,9 +25,15 @@ function viaje(salidaId: number, origen: string, destino: string): Viaje {
   }
 }
 
+function directos(...viajes: Viaje[]): Oferta {
+  return { viajes, conexiones: [] }
+}
+
+const sinViajes: Oferta = { viajes: [], conexiones: [] }
+
 function busquedaCon(cambios: Partial<Busqueda> = {}): Busqueda {
   return {
-    buscar: vi.fn<Busqueda['buscar']>(async () => ({ ida: [viaje(1, 'Trujillo', 'Chiclayo')] })),
+    buscar: vi.fn<Busqueda['buscar']>(async () => ({ ida: directos(viaje(1, 'Trujillo', 'Chiclayo')) })),
     ciudades: vi.fn<Busqueda['ciudades']>(async () => ['Chiclayo', 'Lima', 'Trujillo']),
     hoy: () => '2026-12-09',
     ...cambios,
@@ -65,8 +71,8 @@ describe('VistaViajes', () => {
   it('con regreso muestra la ida y la vuelta', async () => {
     const busqueda = busquedaCon({
       buscar: vi.fn<Busqueda['buscar']>(async () => ({
-        ida: [viaje(1, 'Lima', 'Trujillo')],
-        vuelta: [viaje(2, 'Trujillo', 'Lima'), viaje(3, 'Trujillo', 'Lima')],
+        ida: directos(viaje(1, 'Lima', 'Trujillo')),
+        vuelta: directos(viaje(2, 'Trujillo', 'Lima'), viaje(3, 'Trujillo', 'Lima')),
       })),
     })
 
@@ -78,7 +84,7 @@ describe('VistaViajes', () => {
   })
 
   it('avisa cuando no hay viajes para esa fecha', async () => {
-    const busqueda = busquedaCon({ buscar: vi.fn<Busqueda['buscar']>(async () => ({ ida: [] })) })
+    const busqueda = busquedaCon({ buscar: vi.fn<Busqueda['buscar']>(async () => ({ ida: sinViajes })) })
 
     const { app } = await montar('/viajes?origen=Trujillo&destino=Chiclayo&fecha=2026-12-11', busqueda)
 
@@ -86,12 +92,28 @@ describe('VistaViajes', () => {
   })
 
   it('sin viajes deja buscar el día siguiente', async () => {
-    const busqueda = busquedaCon({ buscar: vi.fn<Busqueda['buscar']>(async () => ({ ida: [] })) })
+    const busqueda = busquedaCon({ buscar: vi.fn<Busqueda['buscar']>(async () => ({ ida: sinViajes })) })
     const { app, ruteador } = await montar('/viajes?origen=Trujillo&destino=Chiclayo&fecha=2026-12-11', busqueda)
 
     await app.get('[data-test="dia-siguiente"]').trigger('click')
 
     await vi.waitFor(() => expect(ruteador.currentRoute.value.query.fecha).toBe('2026-12-12'))
+  })
+
+  it('sin bus directo muestra las conexiones con un cambio', async () => {
+    const conexion = {
+      primero: viaje(1, 'Huaraz', 'Lima'),
+      segundo: viaje(2, 'Lima', 'Ica'),
+      esperaMinutos: 90,
+      duracionMinutos: 870,
+      precioDesdeCentimos: 6800,
+    }
+    const busqueda = busquedaCon({ buscar: vi.fn<Busqueda['buscar']>(async () => ({ ida: { viajes: [], conexiones: [conexion] } })) })
+
+    const { app } = await montar('/viajes?origen=Huaraz&destino=Ica&fecha=2026-12-11', busqueda)
+
+    expect(app.text()).toContain('No hay bus directo')
+    expect(app.text()).toContain('Cambio en Lima')
   })
 
   it('muestra el mensaje con que la API rechazó la búsqueda', async () => {
@@ -123,7 +145,7 @@ describe('VistaViajes', () => {
     const buscar = vi
       .fn<Busqueda['buscar']>()
       .mockRejectedValueOnce(new Error('HTTP 503'))
-      .mockResolvedValueOnce({ ida: [viaje(1, 'Trujillo', 'Chiclayo')] })
+      .mockResolvedValueOnce({ ida: directos(viaje(1, 'Trujillo', 'Chiclayo')) })
     const { app } = await montar('/viajes?origen=Trujillo&destino=Chiclayo&fecha=2026-12-11', busquedaCon({ buscar }))
 
     await app.get('[data-test="reintentar"]').trigger('click')

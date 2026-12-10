@@ -8,6 +8,7 @@ import { sumarDias, type PedidoBusqueda } from '../dominio/busqueda'
 import BuscadorViajes from './BuscadorViajes.vue'
 import ResultadosViajes from './ResultadosViajes.vue'
 import ResultadosViajesCargando from './ResultadosViajesCargando.vue'
+import ResultadosViajesConexion from './ResultadosViajesConexion.vue'
 import { useBusqueda } from './llaveBusqueda'
 import { consultaDePedido, pedidoDeConsulta } from './rutaBusqueda'
 import { useCiudades } from './useCiudades'
@@ -36,9 +37,9 @@ function fechaLegible(fecha: string): string {
 const tramos = computed(() => {
   if (!resultado.value) return []
   const { origen, destino, fecha, regreso } = pedido.value
-  const ida = { clave: 'ida', titulo: 'Ida', origen, destino, fecha, viajes: resultado.value.ida }
+  const ida = { clave: 'ida', titulo: 'Ida', origen, destino, fecha, oferta: resultado.value.ida }
   if (!resultado.value.vuelta || regreso === undefined) return [ida]
-  return [ida, { clave: 'vuelta', titulo: 'Vuelta', origen: destino, destino: origen, fecha: regreso, viajes: resultado.value.vuelta }]
+  return [ida, { clave: 'vuelta', titulo: 'Vuelta', origen: destino, destino: origen, fecha: regreso, oferta: resultado.value.vuelta }]
 })
 
 function nuevaBusqueda(nuevo: PedidoBusqueda) {
@@ -130,9 +131,24 @@ function diaSiguiente(clave: string) {
             <span class="text-sm font-normal text-noche/60">{{ tramo.origen }} a {{ tramo.destino }}, {{ fechaLegible(tramo.fecha) }}</span>
           </h2>
           <ResultadosViajes
-            v-if="tramo.viajes.length > 0"
-            :viajes="tramo.viajes"
+            v-if="tramo.oferta.viajes.length > 0"
+            :viajes="tramo.oferta.viajes"
           />
+          <div v-else-if="tramo.oferta.conexiones.length > 0">
+            <p class="mb-4 text-sm text-noche/70">
+              No hay bus directo de {{ tramo.origen }} a {{ tramo.destino }} este día. Puedes llegar con un cambio:
+            </p>
+            <ol class="grid gap-4">
+              <li
+                v-for="(conexion, indice) in tramo.oferta.conexiones"
+                :key="`${conexion.primero.salidaId}-${conexion.segundo.salidaId}`"
+                class="entrada-escalonada"
+                :style="{ '--sibling-index': indice + 1 }"
+              >
+                <ResultadosViajesConexion :conexion="conexion" />
+              </li>
+            </ol>
+          </div>
           <div
             v-else
             class="rounded-2xl border border-dashed border-noche/20 px-6 py-14 text-center"

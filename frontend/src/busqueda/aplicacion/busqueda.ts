@@ -1,11 +1,11 @@
 import { hoyEnLima, revisarBusqueda, type PedidoBusqueda } from '../dominio/busqueda'
 import { BusquedaInvalidaError } from '../dominio/errores'
-import type { Viaje } from '../dominio/viaje'
+import type { Oferta } from '../dominio/viaje'
 import type { ApiBusqueda } from './puertos'
 
 export interface Resultado {
-  ida: Viaje[]
-  vuelta?: Viaje[]
+  ida: Oferta
+  vuelta?: Oferta
 }
 
 interface Dependencias {

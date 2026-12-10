@@ -23,24 +23,41 @@ const viajeDeLaApi = {
   asientosLibres: 13,
 }
 
+const viajeConvertido = {
+  ...viajeDeLaApi,
+  sube: { ...viajeDeLaApi.sube, hora: new Date('2026-12-11T10:00:00Z') },
+  baja: { ...viajeDeLaApi.baja, hora: new Date('2026-12-11T14:00:00Z') },
+}
+
 describe('apiBusqueda.viajes', () => {
   it('pide los viajes sin token y convierte las horas', async () => {
-    const fetchSimulado = responderCon(200, [viajeDeLaApi])
+    const fetchSimulado = responderCon(200, { viajes: [viajeDeLaApi], conexiones: [] })
 
-    const viajes = await crearApiBusqueda().viajes('Trujillo', 'Chiclayo', '2026-12-11')
+    const oferta = await crearApiBusqueda().viajes('Trujillo', 'Chiclayo', '2026-12-11')
 
     expect(fetchSimulado).toHaveBeenCalledWith('/api/viajes?origen=Trujillo&destino=Chiclayo&fecha=2026-12-11')
-    expect(viajes).toEqual([
-      {
-        ...viajeDeLaApi,
-        sube: { ...viajeDeLaApi.sube, hora: new Date('2026-12-11T10:00:00Z') },
-        baja: { ...viajeDeLaApi.baja, hora: new Date('2026-12-11T14:00:00Z') },
-      },
+    expect(oferta).toEqual({ viajes: [viajeConvertido], conexiones: [] })
+  })
+
+  it('trae las conexiones con sus dos viajes', async () => {
+    const conexion = { primero: viajeDeLaApi, segundo: viajeDeLaApi, esperaMinutos: 90, duracionMinutos: 570, precioDesdeCentimos: 6800 }
+    responderCon(200, { viajes: [], conexiones: [conexion] })
+
+    const oferta = await crearApiBusqueda().viajes('Trujillo', 'Piura', '2026-12-11')
+
+    expect(oferta.conexiones).toEqual([
+      { primero: viajeConvertido, segundo: viajeConvertido, esperaMinutos: 90, duracionMinutos: 570, precioDesdeCentimos: 6800 },
     ])
   })
 
+  it('rechaza una conexión incompleta', async () => {
+    responderCon(200, { viajes: [], conexiones: [{ primero: viajeDeLaApi, segundo: viajeDeLaApi }] })
+
+    await expect(crearApiBusqueda().viajes('Trujillo', 'Piura', '2026-12-11')).rejects.toThrow('conexión incompleta')
+  })
+
   it('codifica las ciudades con tildes y espacios', async () => {
-    const fetchSimulado = responderCon(200, [])
+    const fetchSimulado = responderCon(200, { viajes: [], conexiones: [] })
 
     await crearApiBusqueda().viajes('Tingo María', 'Huánuco', '2026-12-11')
 
@@ -48,7 +65,7 @@ describe('apiBusqueda.viajes', () => {
   })
 
   it('rechaza un viaje incompleto', async () => {
-    responderCon(200, [{ ...viajeDeLaApi, servicios: undefined }])
+    responderCon(200, { viajes: [{ ...viajeDeLaApi, servicios: undefined }], conexiones: [] })
 
     await expect(crearApiBusqueda().viajes('Trujillo', 'Chiclayo', '2026-12-11')).rejects.toThrow('viaje incompleto')
   })

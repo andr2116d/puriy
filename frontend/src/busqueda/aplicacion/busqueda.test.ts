@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { BusquedaInvalidaError } from '../dominio/errores'
-import type { Viaje } from '../dominio/viaje'
+import type { Oferta, Viaje } from '../dominio/viaje'
 import { crearBusqueda } from './busqueda'
 import type { ApiBusqueda } from './puertos'
 
@@ -18,6 +18,10 @@ function viaje(salidaId: number): Viaje {
   }
 }
 
+function oferta(salidaId: number): Oferta {
+  return { viajes: [viaje(salidaId)], conexiones: [] }
+}
+
 function apiEnMemoria(): ApiBusqueda & { pedidos: string[] } {
   const pedidos: string[] = []
   return {
@@ -25,7 +29,7 @@ function apiEnMemoria(): ApiBusqueda & { pedidos: string[] } {
     ciudades: async () => ['Lima', 'Trujillo'],
     viajes: async (origen, destino, fecha) => {
       pedidos.push(`${origen}-${destino}-${fecha}`)
-      return [viaje(pedidos.length)]
+      return oferta(pedidos.length)
     },
   }
 }
@@ -39,7 +43,7 @@ describe('busqueda.buscar', () => {
     const resultado = await crearBusqueda({ api, ahora }).buscar({ origen: 'Lima', destino: 'Trujillo', fecha: '2026-12-11' })
 
     expect(api.pedidos).toEqual(['Lima-Trujillo-2026-12-11'])
-    expect(resultado).toEqual({ ida: [viaje(1)] })
+    expect(resultado).toEqual({ ida: oferta(1) })
   })
 
   it('con regreso busca también la vuelta en sentido contrario', async () => {
@@ -53,7 +57,7 @@ describe('busqueda.buscar', () => {
     })
 
     expect(api.pedidos).toEqual(['Lima-Trujillo-2026-12-11', 'Trujillo-Lima-2026-12-14'])
-    expect(resultado).toEqual({ ida: [viaje(1)], vuelta: [viaje(2)] })
+    expect(resultado).toEqual({ ida: oferta(1), vuelta: oferta(2) })
   })
 
   it('pide la ida y la vuelta a la vez, sin esperar una para pedir la otra', async () => {

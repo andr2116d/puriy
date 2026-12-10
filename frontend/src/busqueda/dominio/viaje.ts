@@ -20,6 +20,21 @@ export interface Viaje {
   asientosLibres: number
 }
 
+// Conexion es un viaje con un cambio de bus en una ciudad intermedia.
+export interface Conexion {
+  primero: Viaje
+  segundo: Viaje
+  esperaMinutos: number
+  duracionMinutos: number
+  precioDesdeCentimos: number
+}
+
+// Oferta trae los viajes directos o, si no hay ninguno, las conexiones con un cambio.
+export interface Oferta {
+  viajes: Viaje[]
+  conexiones: Conexion[]
+}
+
 export type Orden = 'hora' | 'precio' | 'duracion'
 export type Franja = 'dia' | 'noche'
 export interface Filtros {

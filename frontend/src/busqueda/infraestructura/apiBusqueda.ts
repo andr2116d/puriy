@@ -1,7 +1,7 @@
 import { campo, fecha, numero, texto } from '../../acceso/infraestructura/pedirConToken'
 import type { ApiBusqueda } from '../aplicacion/puertos'
 import { BusquedaRechazadaError } from '../dominio/errores'
-import type { Parada, Servicio, Viaje } from '../dominio/viaje'
+import type { Conexion, Parada, Servicio, Viaje } from '../dominio/viaje'
 
 async function pedir(ruta: string): Promise<unknown> {
   const respuesta = await fetch(ruta)
@@ -57,6 +57,22 @@ function aViaje(cuerpo: unknown): Viaje {
   }
 }
 
+function aConexion(cuerpo: unknown): Conexion {
+  const esperaMinutos = numero(cuerpo, 'esperaMinutos')
+  const duracionMinutos = numero(cuerpo, 'duracionMinutos')
+  const precioDesdeCentimos = numero(cuerpo, 'precioDesdeCentimos')
+  if (esperaMinutos === undefined || duracionMinutos === undefined || precioDesdeCentimos === undefined) {
+    throw new Error('la API devolvió una conexión incompleta')
+  }
+  return {
+    primero: aViaje(campo(cuerpo, 'primero')),
+    segundo: aViaje(campo(cuerpo, 'segundo')),
+    esperaMinutos,
+    duracionMinutos,
+    precioDesdeCentimos,
+  }
+}
+
 export function crearApiBusqueda(): ApiBusqueda {
   return {
     async ciudades() {
@@ -69,8 +85,10 @@ export function crearApiBusqueda(): ApiBusqueda {
 
     async viajes(origen, destino, fecha) {
       const cuerpo = await pedir(`/api/viajes?${new URLSearchParams({ origen, destino, fecha })}`)
-      if (!Array.isArray(cuerpo)) throw new Error('la API no devolvió la lista de viajes')
-      return cuerpo.map(aViaje)
+      const viajes = campo(cuerpo, 'viajes')
+      const conexiones = campo(cuerpo, 'conexiones')
+      if (!Array.isArray(viajes) || !Array.isArray(conexiones)) throw new Error('la API no devolvió la lista de viajes')
+      return { viajes: viajes.map(aViaje), conexiones: conexiones.map(aConexion) }
     },
   }
 }
