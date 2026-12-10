@@ -88,3 +88,17 @@ func TestFichaDeUnViajeQueNoExiste(t *testing.T) {
 		})
 	}
 }
+
+func TestFichaConLosPisosDelBus(t *testing.T) {
+	pisos := []dominio.PisoDelBus{{Numero: 1, TipoAsiento: "Cama 160°", Asientos: 12}, {Numero: 2, TipoAsiento: "Cama 140°", Asientos: 40}}
+	base := &fichasEnMemoria{paradas: limaTrujilloChiclayo(t), pisos: pisos}
+
+	ficha, err := aplicacion.NuevaFicha(base).Ficha(t.Context(), 7, 2, 3)
+	if err != nil {
+		t.Fatalf("Ficha() = %v", err)
+	}
+
+	if diff := cmp.Diff(pisos, ficha.Pisos); diff != "" {
+		t.Errorf("Pisos (-quiere +tiene):\n%s", diff)
+	}
+}

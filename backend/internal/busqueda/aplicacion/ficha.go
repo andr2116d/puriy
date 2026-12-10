@@ -40,8 +40,13 @@ func (f *Ficha) Ficha(ctx context.Context, salidaID int64, sube, baja int) (domi
 	if err != nil {
 		return dominio.FichaDelViaje{}, fmt.Errorf("leer la terminal de embarque de la salida %d: %w", salidaID, err)
 	}
+	pisos, err := f.fichas.PisosDelBus(ctx, salidaID)
+	if err != nil {
+		return dominio.FichaDelViaje{}, fmt.Errorf("leer los pisos del bus de la salida %d: %w", salidaID, err)
+	}
 	return dominio.FichaDelViaje{
 		SalidaID:    salidaID,
+		Pisos:       pisos,
 		Recorrido:   recorrido,
 		Embarque:    embarque,
 		Presentarse: dominio.HoraDePresentarse(paradaDondeSube(recorrido)),
