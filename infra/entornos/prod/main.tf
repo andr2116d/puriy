@@ -108,6 +108,9 @@ module "api" {
     COGNITO_CLIENTE_PASAJEROS = module.identidad.cliente_ids["pasajeros"]
     COGNITO_CLIENTE_PERSONAL  = module.identidad.cliente_ids["personal"]
     BUCKET_MEDIOS             = module.medios.bucket_id
+    ORIGEN_FOTOS              = module.medios.origen_fotos
+    LLAVE_DATOS_PERSONALES    = module.datos_personales.llave_cifrado_alias
+    LLAVE_HUELLA_DOCUMENTOS   = module.datos_personales.llave_huella_alias
   }
 
   cache = {
@@ -119,7 +122,9 @@ module "api" {
   }
 
   temas_eventos = {
-    salidas = { tema_arn = module.salidas.tema_arn, llave_arn = module.salidas.llave_arn }
+    salidas  = { tema_arn = module.salidas.tema_arn, llave_arn = module.salidas.llave_arn }
+    asientos = { tema_arn = module.asientos.tema_arn, llave_arn = module.asientos.llave_arn }
+    ventas   = { tema_arn = module.ventas.tema_arn, llave_arn = module.ventas.llave_arn }
   }
 }
 
@@ -144,6 +149,10 @@ module "frontend" {
       region            = var.region
       cliente_pasajeros = module.identidad.cliente_ids["pasajeros"]
       cliente_personal  = module.identidad.cliente_ids["personal"]
+    }
+    tiempo_real = {
+      host    = module.tiempo_real.dominio_http
+      dominio = module.tiempo_real.dominio_tiempo_real
     }
   }
 }
@@ -210,4 +219,75 @@ module "observacion" {
       cola_errores_arn     = module.redimensionar_foto.cola_errores_arn
     }
   }
+}
+
+# El trabajador publica aquí cada asiento que se aparta o se libera, y la Lambda lo lleva al canal
+# de su salida.
+module "asientos" {
+  source = "../../modulos/mensajeria"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  tema     = "asientos"
+  colas    = { publicar-asientos = {} }
+}
+
+module "tiempo_real" {
+  source = "../../modulos/tiempo-real"
+
+  proyecto                  = local.proyecto
+  entorno                   = local.entorno
+  region                    = var.region
+  user_pool_id              = module.identidad.user_pool_ids["pasajeros"]
+  cola_arn                  = module.asientos.colas["publicar-asientos"].arn
+  funcion_publicar_asientos = module.publicar_asientos.lambda_function_arn
+}
+
+module "publicar_asientos" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "publicar-asientos"
+  descripcion            = "Publica en el canal de cada salida los asientos que se ocupan o se liberan."
+  tiempo_limite_segundos = 15
+  retencion_logs_dias    = 365
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/publicar-asientos/${var.etiqueta_backend}.zip"
+  }
+  permisos_json = format("%s", module.tiempo_real.permisos_publicar_json)
+
+  variables_entorno = {
+    TIEMPO_REAL_URL = "https://${module.tiempo_real.dominio_http}/event"
+  }
+}
+
+# Los datos de los pasajeros se cifran antes de llegar a la base, y solo la API puede leerlos.
+module "datos_personales" {
+  source = "../../modulos/datos-personales"
+
+  proyecto    = local.proyecto
+  entorno     = local.entorno
+  rol_api_arn = "arn:aws:iam::${var.cuenta_id}:role/${module.api.rol_tarea_name}"
+}
+
+# La llave de la pasarela de pagos. La salida hacia Culqi ya la dan el firewall de DNS del módulo red
+# y la regla de la API.
+module "pagos" {
+  source = "../../modulos/pagos"
+
+  proyecto     = local.proyecto
+  entorno      = local.entorno
+  rol_api_name = module.api.rol_tarea_name
+}
+
+# El trabajador publica aquí VentaConfirmada. Las colas llegan con quienes generan el boleto y el
+# comprobante; mientras tanto el tema ya existe, así el evento no queda trabado.
+module "ventas" {
+  source = "../../modulos/mensajeria"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  tema     = "ventas"
 }

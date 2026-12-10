@@ -40,7 +40,7 @@ func pedir(t *testing.T, buscador *buscadorFalso, ruta string) *httptest.Respons
 func pedirA(t *testing.T, buscador *buscadorFalso, eleccion *eleccionFalsa, ruta string) *httptest.ResponseRecorder {
 	t.Helper()
 	ruteador := http.NewServeMux()
-	httpapi.Registrar(ruteador, buscador, eleccion)
+	httpapi.Registrar(ruteador, httpapi.Servicios{Buscador: buscador, Eleccion: eleccion})
 	respuesta := httptest.NewRecorder()
 	ruteador.ServeHTTP(respuesta, httptest.NewRequest(http.MethodGet, ruta, nil))
 	return respuesta

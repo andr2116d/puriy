@@ -138,6 +138,13 @@ El valor de un secreto no pasa por Terraform: lo pone una persona en la consola 
 
 Si una historia necesita un servicio que no está en la tabla, su permiso se agrega en `infra/global`, que se aplica a mano antes de mergear el PR.
 
+## Fotos de los buses
+
+Las fotos nunca pasan por la API. Al subir una original a `originales/`, una Lambda guarda versiones de 400 y 800 px en `fotos/`, y CloudFront sirve solo esas, guardadas por días. La API arma el enlace de cada versión con `ORIGEN_FOTOS`, y la web deja que el navegador pida la del tamaño de la pantalla con `srcset`.
+
+- En AWS, `ORIGEN_FOTOS` es la salida `origen_fotos` del módulo `medios`, la misma que la web permite en su política de contenido.
+- En local, `compose.yaml` apunta `ORIGEN_FOTOS` al S3 de LocalStack, que sirve las fotos sin firma.
+
 ## Respaldos
 
 AWS Backup copia la base de prod todos los días y la guarda 35 días, y la de los domingos 185 días. Cada copia va también a us-east-1, para recuperar la base si São Paulo cae. Dev hace lo mismo con copias diarias por 7 días, así cada noche prueba también la copia a us-east-1, y qa no tiene, porque se rehace.

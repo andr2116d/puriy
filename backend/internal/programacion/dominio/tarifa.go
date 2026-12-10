@@ -17,6 +17,12 @@ type Tramo struct {
 	Destino int
 }
 
+// SeCruza dice si los dos tramos comparten algún trecho del viaje. Bajar en una parada donde otro sube
+// no es cruzarse, así un asiento se vende dos veces en la misma salida.
+func (t Tramo) SeCruza(otro Tramo) bool {
+	return t.Origen < otro.Destino && otro.Origen < t.Destino
+}
+
 type Tarifa struct {
 	Tramo          Tramo
 	TipoAsiento    string

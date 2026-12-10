@@ -52,3 +52,19 @@ describe('cargarConfiguracion', () => {
     await expect(cargarConfiguracion()).rejects.toThrow('configuración')
   })
 })
+
+describe('cargarConfiguracion con tiempo real', () => {
+  const tiempoReal = { host: 'api.appsync-api.ejemplo.test', url: 'wss://api.appsync-realtime-api.ejemplo.test/event/realtime' }
+
+  it('lee las direcciones del tiempo real', async () => {
+    responderCon(200, { ...enAWS, tiempoReal })
+
+    expect((await cargarConfiguracion()).tiempoReal).toEqual(tiempoReal)
+  })
+
+  it('rechaza un tiempo real incompleto', async () => {
+    responderCon(200, { ...enAWS, tiempoReal: { host: tiempoReal.host } })
+
+    await expect(cargarConfiguracion()).rejects.toThrow('tiempo real')
+  })
+})

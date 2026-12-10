@@ -41,6 +41,14 @@ data "aws_iam_policy_document" "lectura_cache" {
     actions   = ["elasticache:DescribeCacheEngineVersions", "elasticache:DescribeEngineDefaultParameters"]
     resources = ["*"]
   }
+
+  # Las contraseñas que Terraform inventa para sus secretos, como la de la caché, se piden en cada
+  # plan; AWS no deja limitar el pedido por recurso porque todavía no guarda nada.
+  statement {
+    sid       = "InventarContrasenas"
+    actions   = ["secretsmanager:GetRandomPassword"]
+    resources = ["*"]
+  }
 }
 
 data "aws_iam_policy_document" "escritura_cache" {

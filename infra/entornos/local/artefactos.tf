@@ -38,3 +38,9 @@ resource "aws_s3_object" "redimensionar_foto" {
   key    = "lambdas/redimensionar-foto/${filemd5("${var.carpeta_funciones}/redimensionar-foto.zip")}.zip"
   source = "${var.carpeta_funciones}/redimensionar-foto.zip"
 }
+
+resource "aws_s3_object" "publicar_asientos" {
+  bucket = aws_s3_bucket.artefactos.id
+  key    = "lambdas/publicar-asientos/${filemd5("${var.carpeta_funciones}/publicar-asientos.zip")}.zip"
+  source = "${var.carpeta_funciones}/publicar-asientos.zip"
+}

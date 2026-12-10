@@ -29,6 +29,9 @@ export function crearBusqueda({ api, ahora }: Dependencias) {
     // El precio se pide de nuevo al elegir, así el pasajero ve el vigente antes de seguir.
     servicios: (salidaId: number, sube: number, baja: number) => api.servicios(salidaId, sube, baja),
 
+    // La ficha describe el viaje: recorrido, terminal, pisos y fotos del bus.
+    ficha: (salidaId: number, sube: number, baja: number) => api.ficha(salidaId, sube, baja),
+
     hoy: () => hoyEnLima(ahora()),
   }
 }
