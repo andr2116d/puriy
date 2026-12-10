@@ -21,6 +21,8 @@ resource "aws_elasticache_subnet_group" "this" {
 # respaldos.
 resource "aws_elasticache_replication_group" "this" {
   #checkov:skip=CKV_AWS_134:la caché guarda búsquedas de 15 segundos que se rehacen desde la base; un respaldo no sirve para nada
+  #checkov:skip=CKV_AWS_31:la contraseña va en auth_token_wo, que Checkov no reconoce; es mejor que auth_token porque no queda en el estado de Terraform
+  #checkov:skip=CKV2_AWS_50:Multi-AZ se decide por entorno con una variable: prod lo activa con dos nodos, y dev y qa no porque duplica el costo
 
   replication_group_id = "${local.nombre}-cache"
   description          = "Búsquedas recientes de ${local.nombre}."
