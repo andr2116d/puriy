@@ -36,3 +36,13 @@ export const postergacion = {
     'Si la empresa cancela o cambia la salida, postergar es sin costo y puedes pedir la devolución completa.',
   ],
 } as const
+
+// Resumen de la anulación (HU20) para leer antes de pagar.
+export const anulacion = {
+  titulo: 'Anular',
+  puntos: [
+    'Solo un supervisor de Puriy puede anular un pasaje.',
+    'Un pasaje que ya embarcó no se puede anular.',
+    'La devolución sigue la política de Puriy.',
+  ],
+} as const

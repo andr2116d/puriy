@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { asientosPreferenciales, equipaje, postergacion } from './condiciones'
+import { anulacion, asientosPreferenciales, equipaje, postergacion } from './condiciones'
 
 describe('equipaje', () => {
   it('incluye 20 kg en bodega y 5 kg de mano', () => {
@@ -58,6 +58,20 @@ describe('postergacion', () => {
   })
 
   it('no inventa porcentajes', () => {
+    expect(texto).not.toMatch(/%/)
+  })
+})
+
+describe('anulacion', () => {
+  const texto = anulacion.puntos.join(' ')
+
+  it('resume quién anula y qué pasajes no se pueden anular', () => {
+    expect(texto).toMatch(/supervisor/)
+    expect(texto).toMatch(/ya embarcó/)
+  })
+
+  it('remite la devolución a la política de Puriy sin inventar porcentajes', () => {
+    expect(texto).toMatch(/política de Puriy/)
     expect(texto).not.toMatch(/%/)
   })
 })
