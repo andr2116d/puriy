@@ -391,3 +391,26 @@ func TestPasajeros(t *testing.T) {
 		ejecutarSinError(t, pool, viajar, segunda, salida, 2, 1, 4)
 	})
 }
+
+func TestContactos(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	salida := insertarSalida(t, pool)
+	var compra string
+	if err := pool.QueryRow(t.Context(), "INSERT INTO compras (salida_id, origen, destino, titular, vence_en) VALUES ($1, 1, 4, 'sub-1', now()) RETURNING id", salida).Scan(&compra); err != nil {
+		t.Fatalf("insertar la compra: %v", err)
+	}
+	const guardar = "INSERT INTO contactos (compra_id, datos) VALUES ($1, '\\x0a'::bytea)"
+	ejecutarSinError(t, pool, guardar, compra)
+
+	t.Run("una compra tiene un solo contacto", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, guardar, compra), codigoRepetido)
+	})
+
+	t.Run("se borra con su compra", func(t *testing.T) {
+		ejecutarSinError(t, pool, "DELETE FROM compras WHERE id = $1", compra)
+		var quedan int
+		if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM contactos").Scan(&quedan); err != nil || quedan != 0 {
+			t.Errorf("contactos = (%d, %v), quiere 0", quedan, err)
+		}
+	})
+}
