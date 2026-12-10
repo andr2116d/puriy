@@ -275,4 +275,9 @@ func TestPasajerosRechazados(t *testing.T) {
 			}
 		})
 	}
+	for _, secreto := range []string{"45678912", "ana@correo.test", "987654321", "Quispe"} {
+		if strings.Contains(registro.String(), secreto) {
+			t.Errorf("los logs muestran %q: %s", secreto, registro.String())
+		}
+	}
 }
