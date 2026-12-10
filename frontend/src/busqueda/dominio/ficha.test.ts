@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { etapasDelRecorrido, textoParaPresentarse, type ParadaDelRecorrido } from './ficha'
+import { enlaceAlMapa, etapasDelRecorrido, textoParaPresentarse, type ParadaDelRecorrido } from './ficha'
 
 describe('textoParaPresentarse', () => {
   it('dice a qué hora presentarse en la terminal, en hora de Lima', () => {
@@ -44,5 +44,21 @@ describe('etapasDelRecorrido', () => {
     const etapas = etapasDelRecorrido([parada('Lima', { sube: true }), parada('Trujillo', { baja: true })])
 
     expect(etapas.map(({ etapa }) => etapa)).toEqual(['sube', 'baja'])
+  })
+})
+
+describe('enlaceAlMapa', () => {
+  const terminal = { nombre: 'Terminal Trujillo', ciudad: 'Trujillo', direccion: 'Av. España 2650', referencia: '' }
+
+  it('busca la dirección de la terminal con su ciudad en el mapa', () => {
+    const enlace = new URL(enlaceAlMapa(terminal) ?? '')
+
+    expect(enlace.origin + enlace.pathname).toBe('https://www.google.com/maps/search/')
+    expect(enlace.searchParams.get('api')).toBe('1')
+    expect(enlace.searchParams.get('query')).toBe('Av. España 2650, Trujillo')
+  })
+
+  it('sin dirección no hay a dónde llevar al pasajero', () => {
+    expect(enlaceAlMapa({ ...terminal, direccion: '  ' })).toBeNull()
   })
 })

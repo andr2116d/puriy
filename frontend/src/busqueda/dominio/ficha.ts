@@ -63,3 +63,10 @@ export function etapasDelRecorrido(recorrido: ParadaDelRecorrido[]): ParadaConEt
     return { ...parada, etapa, marca: marcas[etapa] ?? '' }
   })
 }
+
+// Sin coordenadas, el mapa busca la dirección con su ciudad. Abre la aplicación de mapas en el celular.
+export function enlaceAlMapa({ direccion, ciudad }: TerminalDeEmbarque): string | null {
+  if (direccion.trim() === '') return null
+  const consulta = new URLSearchParams({ api: '1', query: `${direccion.trim()}, ${ciudad}` })
+  return `https://www.google.com/maps/search/?${consulta}`
+}
