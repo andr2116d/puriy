@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import EncabezadoSitio from '../../acceso/presentacion/EncabezadoSitio.vue'
 import MensajeError from '../../acceso/presentacion/MensajeError.vue'
 import { sumarDias, type PedidoBusqueda } from '../dominio/busqueda'
+import { formatearHora, formatearSoles, type Viaje } from '../dominio/viaje'
 import BuscadorViajes from './BuscadorViajes.vue'
 import ResultadosViajes from './ResultadosViajes.vue'
 import ResultadosViajesCargando from './ResultadosViajesCargando.vue'
@@ -14,7 +15,10 @@ import {
   claveDePedido,
   consultaConFiltros,
   consultaDePedido,
+  consultaDelViaje,
+  consultaSinIda,
   filtrosDeConsulta,
+  idaDeConsulta,
   pedidoDeConsulta,
   type ClaveTramo,
   type FiltrosVista,
@@ -54,6 +58,28 @@ const tramos = computed(() => {
 const filtros = computed(() => ({ ida: filtrosDeConsulta(ruta.query, 'ida'), vuelta: filtrosDeConsulta(ruta.query, 'vuelta') }))
 
 // replace y no push: ordenar o filtrar no es un paso más al que volver con el botón atrás.
+// En ida y vuelta se elige primero la ida; mientras tanto la vuelta solo se mira.
+const ida = computed(() => (pedido.value.regreso === undefined ? null : idaDeConsulta(ruta.query)))
+const idaElegida = computed(() => {
+  if (!ida.value) return null
+  const viaje = resultado.value?.ida.viajes.find((v) => v.salidaId === ida.value?.salidaId)
+  const precio = viaje?.servicios.find((s) => s.tipoAsiento === ida.value?.tipoAsiento)?.precioCentimos
+  return { tipoAsiento: ida.value.tipoAsiento, viaje, precio }
+})
+
+function cambiarIda() {
+  return ruteador.push({ query: consultaSinIda(ruta.query) })
+}
+
+function enlaceDelViaje(tramo: ClaveTramo) {
+  if (tramo === 'vuelta' && !ida.value) return undefined
+  return (viaje: Viaje) => ({
+    name: 'viaje',
+    params: { salida: viaje.salidaId },
+    query: consultaDelViaje(ruta.query, tramo, { sube: viaje.sube.orden, baja: viaje.baja.orden }),
+  })
+}
+
 function filtrar(tramo: ClaveTramo, nuevos: FiltrosVista) {
   return ruteador.replace({ query: consultaConFiltros(ruta.query, tramo, nuevos) })
 }
@@ -146,10 +172,49 @@ function diaSiguiente(clave: ClaveTramo) {
             {{ tramo.titulo }}
             <span class="text-sm font-normal text-noche/60">{{ tramo.origen }} a {{ tramo.destino }}, {{ fechaLegible(tramo.fecha) }}</span>
           </h2>
+          <p
+            v-if="tramo.clave === 'vuelta' && !ida && tramo.oferta.viajes.length > 0"
+            class="mb-4 text-sm text-noche/70"
+          >
+            Primero elige tu ida; después eliges aquí tu vuelta.
+          </p>
+          <div
+            v-if="tramo.clave === 'ida' && idaElegida"
+            data-test="ida-elegida"
+            class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-ruta/25 bg-white px-5 py-4 sm:px-6"
+          >
+            <p class="flex items-center gap-3">
+              <svg
+                viewBox="0 0 24 24"
+                class="size-5 shrink-0 text-ruta"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              ><path d="M20 6 9 17l-5-5" /></svg>
+              <span>
+                <span class="block text-sm text-noche/65">Ida elegida</span>
+                <strong class="font-medium">
+                  <template v-if="idaElegida.viaje">{{ formatearHora(idaElegida.viaje.sube.hora) }} · </template>{{ idaElegida.tipoAsiento }}<template v-if="idaElegida.precio !== undefined"> · {{ formatearSoles(idaElegida.precio) }}</template>
+                </strong>
+              </span>
+            </p>
+            <button
+              type="button"
+              data-test="cambiar-ida"
+              class="min-h-11 font-medium text-quemado underline underline-offset-4"
+              @click="cambiarIda"
+            >
+              Cambiar la ida
+            </button>
+          </div>
           <ResultadosViajes
-            v-if="tramo.oferta.viajes.length > 0"
+            v-else-if="tramo.oferta.viajes.length > 0"
             :viajes="tramo.oferta.viajes"
             :filtros="filtros[tramo.clave]"
+            :enlace-de="enlaceDelViaje(tramo.clave)"
             @update:filtros="filtrar(tramo.clave, $event)"
           />
           <div v-else-if="tramo.oferta.conexiones.length > 0">

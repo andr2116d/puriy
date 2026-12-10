@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 
 import { filtrarViajes, ordenarViajes, tiposDeAsiento, type Franja, type Viaje } from '../dominio/viaje'
 import ResultadosViajesTarjeta from './ResultadosViajesTarjeta.vue'
 import type { FiltrosVista } from './rutaBusqueda'
 
-const { viajes } = defineProps<{ viajes: Viaje[] }>()
+const { viajes, enlaceDe = undefined } = defineProps<{ viajes: Viaje[]; enlaceDe?: (viaje: Viaje) => RouteLocationRaw }>()
 
 // Quien muestra los resultados decide dónde guardar el orden y los filtros; si no los enlaza, viven aquí.
 // Van juntos para que quitar varios filtros sea un solo cambio.
@@ -134,7 +135,10 @@ function quitarFiltros() {
           class="entrada-escalonada"
           :style="{ '--sibling-index': indice + 1 }"
         >
-          <ResultadosViajesTarjeta :viaje="viaje" />
+          <ResultadosViajesTarjeta
+            :viaje="viaje"
+            :enlace="enlaceDe?.(viaje)"
+          />
         </li>
       </TransitionGroup>
 

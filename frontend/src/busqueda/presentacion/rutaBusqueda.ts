@@ -60,3 +60,59 @@ export function consultaConFiltros(consulta: LocationQuery, tramo: ClaveTramo, f
   }
   return nueva
 }
+
+export interface TramoElegido {
+  tramo: ClaveTramo
+  sube: number
+  baja: number
+}
+
+const delViaje = ['tramo', 'sube', 'baja', 'elegido']
+
+function entero(valor: LocationQuery[string] | undefined): number | null {
+  return typeof valor === 'string' && /^\d+$/.test(valor) ? Number(valor) : null
+}
+
+// La página del viaje lleva la búsqueda y los filtros para que "Volver" deje todo como estaba.
+export function consultaDelViaje(consulta: LocationQuery, tramo: ClaveTramo, { sube, baja }: { sube: number; baja: number }) {
+  return { ...consulta, tramo, sube: String(sube), baja: String(baja) }
+}
+
+export function tramoDeConsulta(consulta: LocationQuery): TramoElegido | null {
+  const tramo = consulta.tramo === 'ida' || consulta.tramo === 'vuelta' ? consulta.tramo : null
+  const sube = entero(consulta.sube)
+  const baja = entero(consulta.baja)
+  if (tramo === null || sube === null || baja === null || sube >= baja) return null
+  return { tramo, sube, baja }
+}
+
+export function consultaDeResultados(consulta: LocationQuery): LocationQueryRaw {
+  return Object.fromEntries(Object.entries(consulta).filter(([llave]) => !delViaje.includes(llave)))
+}
+
+export interface IdaElegida {
+  salidaId: number
+  sube: number
+  baja: number
+  tipoAsiento: string
+}
+
+export function idaDeConsulta(consulta: LocationQuery): IdaElegida | null {
+  const partes = /^(\d+)-(\d+)-(\d+)$/.exec(texto(consulta.ida))
+  const tipoAsiento = texto(consulta.ida_servicio)
+  if (!partes || !tipoAsiento) return null
+  const [salidaId, sube, baja] = partes.slice(1).map(Number) as [number, number, number]
+  return sube < baja ? { salidaId, sube, baja, tipoAsiento } : null
+}
+
+export function consultaSinIda(consulta: LocationQuery): LocationQueryRaw {
+  return Object.fromEntries(Object.entries(consulta).filter(([llave]) => llave !== 'ida' && llave !== 'ida_servicio'))
+}
+
+export function elegidoDeConsulta(consulta: LocationQuery): string {
+  return texto(consulta.elegido)
+}
+
+export function consultaSinElegido(consulta: LocationQuery): LocationQueryRaw {
+  return Object.fromEntries(Object.entries(consulta).filter(([llave]) => llave !== 'elegido'))
+}
