@@ -132,5 +132,11 @@ resource "aws_ecs_service" "this" {
     Name = "${local.nombre}-api"
   }
 
+  # La cantidad de tareas la maneja el autoescalado; si Terraform la volviera a fijar, un despliegue
+  # en pleno feriado bajaría las tareas que el autoescalado sumó.
+  lifecycle {
+    ignore_changes = [desired_count]
+  }
+
   depends_on = [aws_lb_listener.this, aws_iam_role_policy.ejecucion, aws_iam_role_policy.tarea, aws_ecs_cluster_capacity_providers.this]
 }

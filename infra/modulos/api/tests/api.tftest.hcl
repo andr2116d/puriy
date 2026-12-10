@@ -419,7 +419,7 @@ run "prod_corre_mas_tareas_y_mas_grandes" {
   }
 
   assert {
-    condition     = aws_ecs_task_definition.this.cpu == "4096" && aws_ecs_task_definition.this.memory == "30720" && aws_ecs_service.this.desired_count == 2
+    condition     = aws_ecs_task_definition.this.cpu == "4096" && aws_ecs_task_definition.this.memory == "30720" && aws_appautoscaling_target.this.min_capacity == 2
     error_message = "Prod debe aceptar el tamaño más grande de Fargate y una tarea por zona."
   }
 }
@@ -706,4 +706,61 @@ run "rechaza_un_tema_que_no_es_fifo" {
   }
 
   expect_failures = [var.temas_eventos]
+}
+
+run "sin_maximo_corre_siempre_la_misma_cantidad_de_tareas" {
+  command = apply
+
+  assert {
+    condition     = aws_appautoscaling_target.this.min_capacity == 1 && aws_appautoscaling_target.this.max_capacity == 1
+    error_message = "Sin un máximo, el servicio debe quedarse en la cantidad de tareas del entorno."
+  }
+
+  assert {
+    condition     = length(aws_appautoscaling_policy.cpu) == 0
+    error_message = "Sin un máximo no hay a dónde escalar, así que no debe haber política."
+  }
+}
+
+run "escala_de_2_a_8_tareas_segun_la_cpu" {
+  command = apply
+
+  variables {
+    tareas         = 2
+    tareas_maximas = 8
+  }
+
+  assert {
+    condition     = aws_appautoscaling_target.this.min_capacity == 2 && aws_appautoscaling_target.this.max_capacity == 8
+    error_message = "El servicio debe correr entre 2 y 8 tareas."
+  }
+
+  assert {
+    condition = (
+      aws_appautoscaling_target.this.service_namespace == "ecs"
+      && aws_appautoscaling_target.this.scalable_dimension == "ecs:service:DesiredCount"
+      && aws_appautoscaling_target.this.resource_id == "service/${aws_ecs_cluster.this.name}/${aws_ecs_service.this.name}"
+    )
+    error_message = "El autoescalado debe cambiar la cantidad de tareas del servicio de la API."
+  }
+
+  assert {
+    condition = (
+      one(aws_appautoscaling_policy.cpu).policy_type == "TargetTrackingScaling"
+      && one(one(aws_appautoscaling_policy.cpu).target_tracking_scaling_policy_configuration).target_value == 60
+      && one(one(one(aws_appautoscaling_policy.cpu).target_tracking_scaling_policy_configuration).predefined_metric_specification).predefined_metric_type == "ECSServiceAverageCPUUtilization"
+    )
+    error_message = "Debe sumar tareas cuando la CPU promedio pasa del 60 %."
+  }
+}
+
+run "rechaza_un_maximo_menor_que_las_tareas" {
+  command = plan
+
+  variables {
+    tareas         = 2
+    tareas_maximas = 1
+  }
+
+  expect_failures = [var.tareas_maximas]
 }

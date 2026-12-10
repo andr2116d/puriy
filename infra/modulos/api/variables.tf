@@ -140,6 +140,17 @@ variable "tareas" {
   }
 }
 
+variable "tareas_maximas" {
+  type        = number
+  description = "Hasta cuántas tareas puede sumar el autoescalado cuando sube la CPU, como en un feriado. Sin valor, el servicio corre siempre la cantidad de tareas."
+  default     = null
+
+  validation {
+    condition     = var.tareas_maximas == null || (try(var.tareas_maximas >= var.tareas, false) && try(floor(var.tareas_maximas) == var.tareas_maximas, false))
+    error_message = "El máximo de tareas debe ser un número entero y no puede ser menor que las tareas del entorno."
+  }
+}
+
 variable "retencion_logs_dias" {
   type        = number
   description = "Días que se guardan los logs de la API."
