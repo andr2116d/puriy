@@ -139,6 +139,23 @@ describe('VistaAsientos', () => {
     ])
   })
 
+  it('continúa con los datos solo cuando hay un asiento elegido', async () => {
+    const ruta = `/viajes/7/asientos?${busquedaDeIda}&tramo=ida&sube=2&baja=3&elegido=Cama%20160%C2%B0`
+    const sin = await montar(ruta, busquedaCon())
+    expect(sin.app.find('[data-test="continuar"]').exists()).toBe(false)
+    sin.app.unmount()
+    reserva.mapa.mockResolvedValueOnce([
+      { numero: 3, piso: 1, fila: 1, columna: 1, tipoAsiento: 'Cama 160°', preferencial: false, precioCentimos: 4500, estado: 'tuyo' },
+    ])
+
+    const con = await montar(ruta, busquedaCon())
+    await con.app.get('[data-test="continuar"]').trigger('click')
+
+    // La página siguiente se carga al navegar.
+    await vi.waitFor(() => expect(con.ruteador.currentRoute.value.name).toBe('pasajeros'))
+    expect(con.ruteador.currentRoute.value.query.elegido).toBe('Cama 160°')
+  })
+
   it('deja volver al viaje para elegir otro servicio', async () => {
     const { app } = await montar(`/viajes/7/asientos?${busquedaDeIda}&tramo=ida&sube=2&baja=3&elegido=Cama%20160%C2%B0`, busquedaCon())
 

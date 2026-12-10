@@ -44,6 +44,10 @@ const leidos = ref<TramoLeido[]>([])
 // En ida y vuelta se ve un mapa a la vez; los dos siguen contando su tiempo.
 const mapaActivo = ref(0)
 const cargando = ref(true)
+// Cuántos asientos tiene elegidos cada tramo; para continuar, todos necesitan al menos uno.
+const elegidos = ref<number[]>([])
+const puedeContinuar = computed(() => leidos.value.length > 0 && leidos.value.every((_, i) => (elegidos.value[i] ?? 0) > 0))
+const pasajeros = computed(() => ({ name: 'pasajeros', params: { salida: ruta.params.salida }, query: ruta.query }))
 const error = ref('')
 
 const total = computed(() => totalDeLaCompra(leidos.value.map((tramo) => tramo.servicio.precioCentimos)))
@@ -63,6 +67,7 @@ async function cargar() {
   cargando.value = true
   error.value = ''
   leidos.value = []
+  elegidos.value = []
   mapaActivo.value = 0
   try {
     if (!pedidos.value) throw new BusquedaRechazadaError(sinTramo)
@@ -175,7 +180,21 @@ watch(() => ruta.fullPath, cargar, { immediate: true })
           :key="`${tramo.viaje.salidaId}-${tramo.viaje.origen}-${tramo.viaje.destino}`"
           :viaje="tramo.viaje"
           :tipo-asiento="tramo.servicio.tipoAsiento"
+          @elegidos="elegidos[indice] = $event"
         />
+      </div>
+
+      <div
+        v-if="puedeContinuar"
+        class="mt-8 flex justify-end"
+      >
+        <RouterLink
+          :to="pasajeros"
+          data-test="continuar"
+          class="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-amanecer px-8 font-semibold text-noche transition hover:bg-ambar active:scale-[0.98] sm:w-auto"
+        >
+          Continuar con los datos
+        </RouterLink>
       </div>
     </template>
   </main>
