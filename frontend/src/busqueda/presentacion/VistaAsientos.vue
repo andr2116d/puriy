@@ -145,7 +145,7 @@ watch(() => ruta.fullPath, cargar, { immediate: true })
         data-test="total"
         class="mt-6 flex items-baseline justify-between border-t border-dashed border-noche/20 pt-5 text-lg"
       >
-        Total
+        Precio por pasajero
         <strong class="text-3xl font-medium tracking-tighter tabular-nums">{{ formatearSoles(total) }}</strong>
       </p>
 
