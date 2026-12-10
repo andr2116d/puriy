@@ -764,3 +764,60 @@ run "rechaza_un_maximo_menor_que_las_tareas" {
 
   expect_failures = [var.tareas_maximas]
 }
+
+run "sin_cache_la_api_no_sale_hacia_valkey" {
+  command = apply
+
+  assert {
+    condition     = length(aws_vpc_security_group_egress_rule.cache) == 0 && !anytrue([for variable in one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "api"]).environment : variable.name == "CACHE_DIRECCION"])
+    error_message = "Sin caché, la API debe buscar directo en la base y no abrir salida hacia Valkey."
+  }
+}
+
+run "con_cache_la_api_llega_a_valkey_con_su_contrasena" {
+  command = apply
+
+  variables {
+    cache = {
+      direccion          = "master.puriy-project-dev-cache.abc.sae1.cache.amazonaws.com"
+      puerto             = 6379
+      secreto_arn        = "arn:aws:secretsmanager:sa-east-1:123456789012:secret:puriy-project-dev-cache-AbCdEf"
+      llave_arn          = "arn:aws:kms:sa-east-1:123456789012:key/22222222-2222-2222-2222-222222222222"
+      grupo_seguridad_id = "sg-0cache00000000000"
+    }
+  }
+
+  assert {
+    condition     = contains(one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "api"]).environment, { name = "CACHE_DIRECCION", value = "master.puriy-project-dev-cache.abc.sae1.cache.amazonaws.com:6379" })
+    error_message = "La API debe recibir la dirección y el puerto de Valkey."
+  }
+
+  assert {
+    condition = one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "api"]).secrets == [
+      { name = "CACHE_CONTRASENA", valueFrom = "arn:aws:secretsmanager:sa-east-1:123456789012:secret:puriy-project-dev-cache-AbCdEf" },
+    ]
+    error_message = "La API debe recibir solo la contraseña de Valkey, leída de su secreto al arrancar."
+  }
+
+  assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.permisos_ejecucion.statement :
+      declaracion.actions == toset(["secretsmanager:GetSecretValue"]) && declaracion.resources == toset(["arn:aws:secretsmanager:sa-east-1:123456789012:secret:puriy-project-dev-cache-AbCdEf"])
+    ])
+    error_message = "El rol de ejecución debe poder leer el secreto de la caché para dárselo a la API."
+  }
+
+  assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.permisos_ejecucion.statement :
+      declaracion.actions == toset(["kms:Decrypt"]) && declaracion.resources == toset(["arn:aws:kms:sa-east-1:123456789012:key/22222222-2222-2222-2222-222222222222"])
+      && anytrue([for condicion in declaracion.condition : condicion.variable == "kms:ViaService" && condicion.values == tolist(["secretsmanager.sa-east-1.amazonaws.com"])])
+    ])
+    error_message = "La llave de la caché solo se debe poder usar a través de Secrets Manager."
+  }
+
+  assert {
+    condition     = aws_vpc_security_group_egress_rule.cache[0].referenced_security_group_id == "sg-0cache00000000000" && aws_vpc_security_group_egress_rule.cache[0].from_port == 6379 && aws_vpc_security_group_egress_rule.cache[0].to_port == 6379
+    error_message = "Las tareas deben poder llegar a la caché solo por el puerto de Valkey."
+  }
+}

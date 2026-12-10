@@ -188,6 +188,18 @@ variable "base_datos" {
   nullable    = false
 }
 
+variable "cache" {
+  type = object({
+    direccion          = string
+    puerto             = number
+    secreto_arn        = string
+    llave_arn          = string
+    grupo_seguridad_id = string
+  })
+  description = "Valkey donde la API guarda las búsquedas unos segundos: dónde está, su grupo de seguridad, y el secreto y la llave de su contraseña. Sin caché, la API busca directo en la base."
+  default     = null
+}
+
 variable "temas_eventos" {
   type = map(object({
     tema_arn  = string

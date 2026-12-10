@@ -41,6 +41,18 @@ module "base_datos" {
   proteccion_borrado_habilitada = true
 }
 
+module "cache" {
+  source = "../../modulos/cache"
+
+  proyecto              = local.proyecto
+  entorno               = local.entorno
+  vpc_id                = module.red.vpc_id
+  subred_ids            = module.red.subred_datos_ids
+  grupos_permitidos_ids = { api = module.api.grupo_seguridad_tareas_id }
+  tipo_nodo             = "cache.t4g.small"
+  nodos                 = 2
+}
+
 module "identidad" {
   source = "../../modulos/identidad"
 
@@ -96,6 +108,14 @@ module "api" {
     COGNITO_CLIENTE_PASAJEROS = module.identidad.cliente_ids["pasajeros"]
     COGNITO_CLIENTE_PERSONAL  = module.identidad.cliente_ids["personal"]
     BUCKET_MEDIOS             = module.medios.bucket_id
+  }
+
+  cache = {
+    direccion          = module.cache.direccion
+    puerto             = module.cache.puerto
+    secreto_arn        = module.cache.secreto_arn
+    llave_arn          = module.cache.llave_arn
+    grupo_seguridad_id = module.cache.grupo_seguridad_id
   }
 
   temas_eventos = {
