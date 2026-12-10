@@ -70,3 +70,17 @@ export function enlaceAlMapa({ direccion, ciudad }: TerminalDeEmbarque): string 
   const consulta = new URLSearchParams({ api: '1', query: `${direccion.trim()}, ${ciudad}` })
   return `https://www.google.com/maps/search/?${consulta}`
 }
+
+export interface FuentesDeFoto {
+  srcset: string
+  src: string
+}
+
+// Solo hay versiones de 400 y 800 px: la original nunca se publica. src es la más grande, para el
+// navegador que no entiende srcset.
+export function fuentesDeFoto({ versiones }: FotoDelBus): FuentesDeFoto | null {
+  const ordenadas = [...versiones].sort((a, b) => a.ancho - b.ancho)
+  const mayor = ordenadas.at(-1)
+  if (!mayor) return null
+  return { srcset: ordenadas.map(({ ancho, url }) => `${url} ${ancho}w`).join(', '), src: mayor.url }
+}

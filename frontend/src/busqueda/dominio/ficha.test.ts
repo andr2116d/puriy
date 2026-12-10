@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { enlaceAlMapa, etapasDelRecorrido, textoParaPresentarse, type ParadaDelRecorrido } from './ficha'
+import { enlaceAlMapa, etapasDelRecorrido, fuentesDeFoto, textoParaPresentarse, type ParadaDelRecorrido } from './ficha'
 
 describe('textoParaPresentarse', () => {
   it('dice a qué hora presentarse en la terminal, en hora de Lima', () => {
@@ -60,5 +60,27 @@ describe('enlaceAlMapa', () => {
 
   it('sin dirección no hay a dónde llevar al pasajero', () => {
     expect(enlaceAlMapa({ ...terminal, direccion: '  ' })).toBeNull()
+  })
+})
+
+describe('fuentesDeFoto', () => {
+  const origen = 'https://d123.cloudfront.net/fotos'
+
+  it('ofrece cada versión con su ancho para que el navegador pida la del tamaño de la pantalla', () => {
+    const fuentes = fuentesDeFoto({
+      versiones: [
+        { ancho: 800, url: `${origen}/800/buses/1/a.jpg` },
+        { ancho: 400, url: `${origen}/400/buses/1/a.jpg` },
+      ],
+    })
+
+    expect(fuentes).toEqual({
+      srcset: `${origen}/400/buses/1/a.jpg 400w, ${origen}/800/buses/1/a.jpg 800w`,
+      src: `${origen}/800/buses/1/a.jpg`,
+    })
+  })
+
+  it('una foto sin versiones no se puede mostrar', () => {
+    expect(fuentesDeFoto({ versiones: [] })).toBeNull()
   })
 })
