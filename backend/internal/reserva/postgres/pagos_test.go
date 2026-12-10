@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"errors"
+	"regexp"
 	"sync"
 	"testing"
 	"time"
@@ -94,4 +95,60 @@ func TestIniciarPago(t *testing.T) {
 			t.Errorf("apartados del asiento 1 = %d, quiere 1", n)
 		}
 	})
+}
+
+func TestConfirmarVenta(t *testing.T) {
+	pool, repositorio, salida := conSalida(t)
+	iniciar := func(compra dominio.Compra) dominio.Pago {
+		t.Helper()
+		pago, _, err := repositorio.Iniciar(t.Context(), compra.ID, compra.Titular, ahora)
+		if err != nil {
+			t.Fatalf("Iniciar() = %v", err)
+		}
+		return pago
+	}
+	compra := conPasajero(t, repositorio, salida, "ana", 1, "dni-1", ahora)
+
+	vendido, err := repositorio.Confirmar(t.Context(), iniciar(compra), "chr_1", ahora)
+	if err != nil {
+		t.Fatalf("Confirmar() = %v", err)
+	}
+
+	t.Run("vende, guarda la venta y el evento, y borra los apartados", func(t *testing.T) {
+		if vendido.Estado != dominio.Aprobado || !regexp.MustCompile(`^[A-Z0-9]{6}$`).MatchString(vendido.Codigo) {
+			t.Errorf("Confirmar() = %q %q", vendido.Estado, vendido.Codigo)
+		}
+		for sql, quiere := range map[string]int{
+			"SELECT count(*) FROM asientos_vendidos WHERE venta_id IS NOT NULL AND precio_centimos = 4500 AND huella IS NOT NULL": 1,
+			"SELECT count(*) FROM ventas":    1,
+			"SELECT count(*) FROM apartados": 0,
+			"SELECT count(*) FROM eventos WHERE tipo = 'VentaConfirmada' AND datos->>'codigo' IS NOT NULL": 1,
+			"SELECT count(*) FROM eventos WHERE tipo = 'AsientoVendido'":                                   1,
+		} {
+			if n := contar(t, pool, sql); n != quiere {
+				t.Errorf("%s = %d, quiere %d", sql, n, quiere)
+			}
+		}
+	})
+
+	t.Run("quien compró vuelve a ver su código", func(t *testing.T) {
+		pago, nuevo, err := repositorio.Iniciar(t.Context(), compra.ID, "ana", ahora)
+		if err != nil || nuevo || pago.Codigo != vendido.Codigo {
+			t.Errorf("Iniciar() otra vez = (%q, %v, %v), quiere el mismo código", pago.Codigo, nuevo, err)
+		}
+	})
+
+	t.Run("el documento ya vendido no viaja otra vez en ese tramo", func(t *testing.T) {
+		otra, err := apartar(t, repositorio, aplicacion.Pedido{SalidaID: salida, Tramo: limaTrujillo, Titular: "eva", Asiento: 2}, ahora)
+		if err != nil {
+			t.Fatalf("Apartar() = %v", err)
+		}
+		err = repositorio.GuardarViajeros(t.Context(), otra, aplicacion.ViajerosProtegidos{
+			Pasajeros: []aplicacion.PasajeroProtegido{{Asiento: 2, Huella: []byte("dni-1"), Datos: []byte("x")}}, Contacto: []byte("x"),
+		}, ahora)
+		if !errors.Is(err, dominio.ErrDocumentoRepetido) {
+			t.Errorf("GuardarViajeros() = %v, quiere %v", err, dominio.ErrDocumentoRepetido)
+		}
+	})
+
 }

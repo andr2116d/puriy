@@ -8,9 +8,21 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
+	eventos "github.com/andr2116d/puriy/backend/internal/eventos/dominio"
+	eventospostgres "github.com/andr2116d/puriy/backend/internal/eventos/postgres"
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
 )
+
+const (
+	temaVentas     = "ventas"
+	codigoRepetido = "23505"
+	// Un código repetido es muy raro; con estos intentos no se pierde una venta por eso.
+	intentosDeCodigo = 5
+)
+
+var vendido = tipoDeCambio{evento: "AsientoVendido", estado: "vendido"}
 
 // detalle es la copia de lo que se cobra.
 type detalle struct {
@@ -159,4 +171,92 @@ func (r *Repositorio) Iniciar(ctx context.Context, compraID, titular string, aho
 		return dominio.Pago{}, false, fmt.Errorf("iniciar el pago: %w", err)
 	}
 	return pago, nuevo, nil
+}
+
+func (r *Repositorio) Confirmar(ctx context.Context, pago dominio.Pago, cargoID string, ahora time.Time) (dominio.Pago, error) {
+	var err error
+	for range intentosDeCodigo {
+		codigo := dominio.NuevoCodigo()
+		err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+			return vender(ctx, tx, pago, cargoID, codigo, ahora)
+		})
+		var errPG *pgconn.PgError
+		if errors.As(err, &errPG) && errPG.Code == codigoRepetido && errPG.ConstraintName == "ventas_codigo_key" {
+			continue
+		}
+		if err != nil {
+			break
+		}
+		pago.Estado, pago.Codigo = dominio.Aprobado, codigo
+		return pago, nil
+	}
+	return dominio.Pago{}, fmt.Errorf("confirmar la venta: %w", err)
+}
+
+// vender hace toda la venta en una transacción: nunca queda un pago sin asientos ni asientos sin pago.
+func vender(ctx context.Context, tx pgx.Tx, pago dominio.Pago, cargoID, codigo string, ahora time.Time) error {
+	for _, a := range pago.Asientos {
+		if err := bloquear(ctx, tx, fmt.Sprintf("asiento:%d:%d", pago.SalidaID, a.Numero)); err != nil {
+			return err
+		}
+		var perdido bool
+		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM asientos_vendidos
+				WHERE salida_id = $1 AND (asiento = $2 OR huella = $3) AND origen < $5 AND destino > $4)
+			OR EXISTS (SELECT 1 FROM apartados a JOIN compras c ON c.id = a.compra_id
+				WHERE a.salida_id = $1 AND a.asiento = $2 AND a.origen < $5 AND a.destino > $4 AND c.vence_en > $6 AND c.id::text <> $7)`,
+			pago.SalidaID, a.Numero, a.Huella, pago.Tramo.Origen, pago.Tramo.Destino, ahora, pago.CompraID).Scan(&perdido)
+		if err != nil {
+			return err
+		}
+		if perdido {
+			return dominio.ErrAsientoPerdido
+		}
+	}
+	var ventaID string
+	err := tx.QueryRow(ctx, `INSERT INTO ventas (codigo, pago_id, salida_id, origen, destino, titular, total_centimos, contacto, creado_en)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+		codigo, pago.ID, pago.SalidaID, pago.Tramo.Origen, pago.Tramo.Destino, pago.Titular, pago.MontoCentimos, pago.Contacto, ahora).Scan(&ventaID)
+	if err != nil {
+		return err
+	}
+	numeros := make([]int, len(pago.Asientos))
+	for i, a := range pago.Asientos {
+		numeros[i] = a.Numero
+		_, err := tx.Exec(ctx, `INSERT INTO asientos_vendidos (salida_id, asiento, origen, destino, venta_id, precio_centimos, huella, datos)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			pago.SalidaID, a.Numero, pago.Tramo.Origen, pago.Tramo.Destino, ventaID, a.PrecioCentimos, a.Huella, a.Datos)
+		if err != nil {
+			return err
+		}
+		if err := avisar(ctx, tx, vendido, cambio{SalidaID: pago.SalidaID, Asiento: a.Numero, Origen: pago.Tramo.Origen, Destino: pago.Tramo.Destino}); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM compras WHERE id::text = $1", pago.CompraID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "UPDATE pagos SET estado = $2, cargo_id = $3 WHERE id = $1", pago.ID, dominio.Aprobado, cargoID); err != nil {
+		return err
+	}
+	return avisarVenta(ctx, tx, ventaID, codigo, pago, numeros)
+}
+
+// avisarVenta guarda VentaConfirmada. No lleva datos de personas: quien los necesite los lee de la
+// base con su permiso.
+func avisarVenta(ctx context.Context, tx pgx.Tx, ventaID, codigo string, pago dominio.Pago, asientos []int) error {
+	datos, err := json.Marshal(struct {
+		VentaID       string `json:"ventaId"`
+		Codigo        string `json:"codigo"`
+		SalidaID      int64  `json:"salidaId"`
+		Asientos      []int  `json:"asientos"`
+		MontoCentimos int64  `json:"montoCentimos"`
+	}{ventaID, codigo, pago.SalidaID, asientos, pago.MontoCentimos})
+	if err != nil {
+		return err
+	}
+	evento, err := eventos.Nuevo(temaVentas, "VentaConfirmada", ventaID, datos)
+	if err != nil {
+		return err
+	}
+	return eventospostgres.Guardar(ctx, tx, evento)
 }
