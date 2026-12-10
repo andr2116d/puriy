@@ -1536,3 +1536,27 @@ run "prod_guarda_sus_respaldos_en_dos_regiones_y_dev_prueba_lo_mismo" {
     error_message = "Dev prueba lo mismo que prod, con la copia a us-east-1, pero solo con copias diarias."
   }
 }
+
+run "cada_despliegue_solo_conecta_colas_con_sus_propias_funciones" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_funciones[entorno].statement :
+        contains(declaracion.actions, "lambda:CreateEventSourceMapping") && anytrue([
+          for condicion in declaracion.condition :
+          condicion.variable == "lambda:FunctionArn" && condicion.values == tolist(["arn:aws:lambda:sa-east-1:123456789012:function:puriy-project-${entorno}-*"])
+        ])
+      ])
+    ])
+    error_message = "Cada despliegue solo debe conectar una cola con funciones de su propio entorno."
+  }
+
+  assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.lectura_conexiones.statement : contains(declaracion.actions, "lambda:GetEventSourceMapping")
+    ])
+    error_message = "El plan debe poder leer las conexiones entre colas y funciones."
+  }
+}
