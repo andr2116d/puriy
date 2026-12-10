@@ -210,6 +210,9 @@ func rechazos() []rechazo {
 		{dominio.ErrSoloPreferencial, http.StatusBadRequest, "solo-preferencial", "Es un asiento preferencial: indica que el pasajero lo necesita."},
 		{dominio.ErrViajeNoDisponible, http.StatusNotFound, "viaje-no-disponible", "Este viaje ya no está a la venta."},
 		{dominio.ErrAsientoNoExiste, http.StatusNotFound, "asiento-no-existe", "Ese asiento no está a la venta en este viaje."},
+		{dominio.ErrPagoEnCurso, http.StatusConflict, "pago-en-curso", "Tu pago se está procesando. Espera unos segundos."},
+		{dominio.ErrFaltanDatos, http.StatusConflict, "faltan-datos", "Completa los datos de los pasajeros antes de pagar."},
+		{dominio.ErrPagoDevuelto, http.StatusConflict, "pago-devuelto", "El asiento ya no estaba disponible. Te devolvimos el dinero."},
 		{dominio.ErrDocumentoRepetido, http.StatusConflict, "documento-repetido", "Esta persona ya tiene un asiento en este viaje."},
 	}
 }
@@ -219,6 +222,11 @@ func pedidoInvalido(w http.ResponseWriter, r *http.Request) {
 }
 
 func responderError(w http.ResponseWriter, r *http.Request, err error) {
+	var rechazado dominio.PagoRechazado
+	if errors.As(err, &rechazado) {
+		responder(w, r, http.StatusPaymentRequired, map[string]string{"error": rechazado.Motivo, "codigo": "pago-rechazado"})
+		return
+	}
 	var invalido dominio.DatoInvalido
 	if errors.As(err, &invalido) && !errors.Is(err, dominio.ErrDocumentoRepetido) {
 		responderDatoInvalido(w, r, invalido)
