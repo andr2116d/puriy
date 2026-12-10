@@ -60,7 +60,7 @@ func (verificador) Verificar(context.Context, string) (identidad.Identidad, erro
 
 func llamar(apartados *apartadosEnMemoria, metodo, ruta, cuerpo string, cabeceras map[string]string) *httptest.ResponseRecorder {
 	ruteador := http.NewServeMux()
-	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificador{}), httpapi.Servicios{Apartados: apartados}, func() time.Time { return ahora })
+	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificador{}), httpapi.Servicios{Apartados: apartados, Datos: datos}, func() time.Time { return ahora })
 	r := httptest.NewRequest(metodo, ruta, strings.NewReader(cuerpo))
 	for nombre, valor := range cabeceras {
 		r.Header.Set(nombre, valor)
@@ -78,6 +78,19 @@ func cuerpoDe(t *testing.T, respuesta *httptest.ResponseRecorder) any {
 	}
 	return cuerpo
 }
+
+type datosEnMemoria struct {
+	err      error
+	viajeros dominio.Viajeros
+}
+
+func (d *datosEnMemoria) Guardar(_ context.Context, _, _ string, viajeros dominio.Viajeros) error {
+	d.viajeros = viajeros
+	return d.err
+}
+
+// datos es lo que reciben los pedidos de pasajeros en las pruebas.
+var datos httpapi.Datos = &datosEnMemoria{}
 
 const pedidoValido = `{"origen":1,"destino":2,"asiento":12}`
 
@@ -199,4 +212,25 @@ func TestMapaCompraYSoltar(t *testing.T) {
 			t.Errorf("DELETE asiento = %d de %q, quiere 204 del navegador", respuesta.Code, apartados.suelta)
 		}
 	})
+}
+
+const viajeros = `{"pasajeros":[{"asiento":3,"tipoDocumento":"DNI","numeroDocumento":"45678912","nombres":"Ana","apellidos":"Quispe","fechaNacimiento":"1990-03-02"}],"contacto":{"correo":"ana@correo.test","celular":"987654321"},"ruc":""}`
+
+func TestPasajeros(t *testing.T) {
+	guardados := &datosEnMemoria{}
+	datos = guardados
+	t.Cleanup(func() { datos = &datosEnMemoria{} })
+
+	respuesta := llamar(&apartadosEnMemoria{}, http.MethodPut, "/api/compras/c-1/pasajeros", viajeros, invitada)
+
+	if respuesta.Code != http.StatusNoContent {
+		t.Fatalf("PUT pasajeros = %d %s, quiere 204", respuesta.Code, respuesta.Body)
+	}
+	quiere := dominio.Viajeros{
+		Pasajeros: []dominio.Pasajero{{Asiento: 3, TipoDocumento: "DNI", NumeroDocumento: "45678912", Nombres: "Ana", Apellidos: "Quispe", Nacimiento: time.Date(1990, 3, 2, 0, 0, 0, 0, time.UTC)}},
+		Contacto:  dominio.Contacto{Correo: "ana@correo.test", Celular: "987654321"},
+	}
+	if diff := cmp.Diff(quiere, guardados.viajeros); diff != "" {
+		t.Errorf("viajeros (-quiere +obtenido):\n%s", diff)
+	}
 }
