@@ -307,3 +307,15 @@ describe('VistaViaje con la ficha del bus y del viaje', () => {
     expect(busqueda.ficha).not.toHaveBeenCalled()
   })
 })
+
+describe('VistaViaje mientras carga la ficha', () => {
+  it('reserva el espacio de la ficha sin que un lector de pantalla lea el relleno', async () => {
+    const { app } = await montar(deIda, busquedaCon({ ficha: vi.fn<Busqueda['ficha']>(() => new Promise(() => {})) }))
+
+    const cargando = app.get('[data-test="ficha-cargando"]')
+    expect(cargando.attributes('aria-busy')).toBe('true')
+    expect(cargando.attributes('aria-hidden')).toBe('true')
+    expect(cargando.attributes('inert')).toBeDefined()
+    expect(app.text()).toContain('Cargando el recorrido y las fotos del bus…')
+  })
+})

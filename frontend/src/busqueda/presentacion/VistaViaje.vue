@@ -9,6 +9,7 @@ import { diasDespues, formatearDuracion, formatearHora, formatearSoles, textoDia
 import ResultadosViajesCargando from './ResultadosViajesCargando.vue'
 import ViajeComodidades from './ViajeComodidades.vue'
 import ViajeEquipaje from './ViajeEquipaje.vue'
+import ViajeFichaCargando from './ViajeFichaCargando.vue'
 import ViajeFotos from './ViajeFotos.vue'
 import ViajePisos from './ViajePisos.vue'
 import ViajePolitica from './ViajePolitica.vue'
@@ -110,6 +111,12 @@ async function elegir(servicio: ServicioDelViaje) {
       role="status"
     >
       {{ cargando ? 'Cargando el viaje…' : '' }}
+    </p>
+    <p
+      class="sr-only"
+      role="status"
+    >
+      {{ !cargando && ficha.cargando.value ? 'Cargando el recorrido y las fotos del bus…' : '' }}
     </p>
 
     <div
@@ -277,12 +284,6 @@ async function elegir(servicio: ServicioDelViaje) {
         >
           Tu viaje
         </h2>
-        <p
-          class="sr-only"
-          role="status"
-        >
-          {{ ficha.cargando.value ? 'Cargando el recorrido y las fotos del bus…' : '' }}
-        </p>
         <div
           v-if="ficha.error.value"
           data-test="ficha-error"
@@ -298,6 +299,7 @@ async function elegir(servicio: ServicioDelViaje) {
             Volver a intentar
           </button>
         </div>
+        <ViajeFichaCargando v-else-if="ficha.cargando.value" />
         <div
           v-else-if="ficha.ficha.value"
           class="entrada grid gap-8"
