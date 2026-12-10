@@ -61,6 +61,12 @@ describe('apiReserva', () => {
     expect(pedir.mock.calls[0]?.[1]).toMatchObject({ method: 'DELETE' })
   })
 
+  it('dice qué campo rechazó la API', async () => {
+    responder(400, { error: 'El RUC tiene 11 dígitos.', codigo: 'datos-invalidos', campo: 'ruc' })
+
+    await expect(crearApiReserva().compra('c-1', quien)).rejects.toMatchObject({ campo: 'ruc' })
+  })
+
   it('trata una falla del servidor como algo que se puede reintentar', async () => {
     responder(500, { error: 'Internal Server Error' })
 

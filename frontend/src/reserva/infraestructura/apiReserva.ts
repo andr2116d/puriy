@@ -14,7 +14,9 @@ async function pedir(ruta: string, comprador: Comprador, metodo = 'GET', enviado
   const cuerpo: unknown = await respuesta.json().catch(() => null)
   if (respuesta.ok) return cuerpo
   const codigo = texto(cuerpo, 'codigo')
-  if (codigo !== undefined) throw new ReservaRechazadaError(codigo, texto(cuerpo, 'error') ?? 'No se pudo apartar el asiento.')
+  if (codigo !== undefined) {
+    throw new ReservaRechazadaError(codigo, texto(cuerpo, 'error') ?? 'No se pudo completar el pedido.', texto(cuerpo, 'campo'))
+  }
   throw new Error(`la API respondió ${respuesta.status} en ${ruta}`)
 }
 
