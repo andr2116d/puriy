@@ -108,6 +108,7 @@ module "api" {
     COGNITO_CLIENTE_PASAJEROS = module.identidad.cliente_ids["pasajeros"]
     COGNITO_CLIENTE_PERSONAL  = module.identidad.cliente_ids["personal"]
     BUCKET_MEDIOS             = module.medios.bucket_id
+    ORIGEN_FOTOS              = module.medios.origen_fotos
   }
 
   cache = {
