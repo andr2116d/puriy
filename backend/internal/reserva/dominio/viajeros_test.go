@@ -33,6 +33,11 @@ func TestViajerosRevisar(t *testing.T) {
 		{nombre: "un asiento que no es de la compra", cambiar: func(v *dominio.Viajeros) { v.Pasajeros[1].Asiento = 9 }, campo: "pasajeros", regla: dominio.ErrFaltanPasajeros},
 		{nombre: "DNI de 7 dígitos", cambiar: func(v *dominio.Viajeros) { v.Pasajeros[0].NumeroDocumento = "4567891" }, campo: "pasajeros.0.numeroDocumento", regla: dominio.ErrDocumentoInvalido},
 		{nombre: "tipo de documento desconocido", cambiar: func(v *dominio.Viajeros) { v.Pasajeros[0].TipoDocumento = "X" }, campo: "pasajeros.0.numeroDocumento", regla: dominio.ErrDocumentoInvalido},
+		{nombre: "sin nombres", cambiar: func(v *dominio.Viajeros) { v.Pasajeros[1].Nombres = "  " }, campo: "pasajeros.1.nombres", regla: dominio.ErrNombreInvalido},
+		{nombre: "apellidos muy largos", cambiar: func(v *dominio.Viajeros) {
+			v.Pasajeros[1].Apellidos = "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijk"
+		}, campo: "pasajeros.1.apellidos", regla: dominio.ErrNombreInvalido},
+		{nombre: "nacimiento en el futuro", cambiar: func(v *dominio.Viajeros) { v.Pasajeros[0].Nacimiento = ahora.AddDate(0, 0, 1) }, campo: "pasajeros.0.fechaNacimiento", regla: dominio.ErrNacimientoInvalido},
 		{nombre: "la misma persona dos veces", cambiar: func(v *dominio.Viajeros) { v.Pasajeros[1].NumeroDocumento = "45678912" }, campo: "pasajeros.1.numeroDocumento", regla: dominio.ErrDocumentoRepetido},
 	}
 	for _, p := range pruebas {

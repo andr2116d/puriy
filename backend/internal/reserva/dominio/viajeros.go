@@ -5,13 +5,19 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
 
+const maximoNombre = 50
+
 var (
-	ErrFaltanPasajeros   = errors.New("cada asiento necesita su pasajero")
-	ErrDocumentoInvalido = errors.New("documento inválido")
-	ErrDocumentoRepetido = errors.New("la persona ya tiene un asiento en el viaje")
+	ErrFaltanPasajeros    = errors.New("cada asiento necesita su pasajero")
+	ErrDocumentoInvalido  = errors.New("documento inválido")
+	ErrDocumentoRepetido  = errors.New("la persona ya tiene un asiento en el viaje")
+	ErrNombreInvalido     = errors.New("nombre inválido")
+	ErrNacimientoInvalido = errors.New("fecha de nacimiento inválida")
 )
 
 // formatosDeDocumento son los mismos que se piden al crear una cuenta.
@@ -81,8 +87,18 @@ func (v Viajeros) Revisar(asientos []int, ahora time.Time) error {
 			return campo("numeroDocumento", ErrDocumentoInvalido)
 		case vistos[documento]:
 			return campo("numeroDocumento", ErrDocumentoRepetido)
+		case !nombreValido(p.Nombres):
+			return campo("nombres", ErrNombreInvalido)
+		case !nombreValido(p.Apellidos):
+			return campo("apellidos", ErrNombreInvalido)
+		case p.Nacimiento.Year() < 1900 || p.Nacimiento.After(ahora):
+			return campo("fechaNacimiento", ErrNacimientoInvalido)
 		}
 		vistos[documento] = true
 	}
 	return nil
+}
+
+func nombreValido(nombre string) bool {
+	return strings.TrimSpace(nombre) != "" && utf8.RuneCountInString(nombre) <= maximoNombre
 }
