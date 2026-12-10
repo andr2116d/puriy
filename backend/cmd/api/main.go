@@ -28,6 +28,8 @@ import (
 	programacionaplicacion "github.com/andr2116d/puriy/backend/internal/programacion/aplicacion"
 	programacionhttp "github.com/andr2116d/puriy/backend/internal/programacion/httpapi"
 	programacionpostgres "github.com/andr2116d/puriy/backend/internal/programacion/postgres"
+	reservaaplicacion "github.com/andr2116d/puriy/backend/internal/reserva/aplicacion"
+	reservapostgres "github.com/andr2116d/puriy/backend/internal/reserva/postgres"
 )
 
 const (
@@ -69,12 +71,13 @@ func run(ctx context.Context, variable func(string) string) error {
 	viajes, cerrarCache := viajesDeLaBusqueda(ctx, pool, config.cache)
 	defer cerrarCache()
 	buscador := busquedaaplicacion.NuevoBuscador(viajes, time.Now)
+	apartados := reservaaplicacion.NuevosApartados(reservapostgres.NuevoRepositorio(pool), time.Now)
 
 	puerto := config.puerto
 	verificador := cognito.NuevoVerificador(config.emisores, &http.Client{Timeout: esperaLlavesDeAWS}, time.Now)
 	servidor := &http.Server{
 		Addr:              ":" + puerto,
-		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, buscador),
+		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, buscador, apartados),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
