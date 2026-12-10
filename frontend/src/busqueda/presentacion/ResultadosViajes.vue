@@ -118,7 +118,7 @@ function quitarFiltros() {
           v-for="(viaje, indice) in mostrados"
           :key="viaje.salidaId"
           :data-salida="viaje.salidaId"
-          class="entrada"
+          class="entrada-escalonada"
           :style="{ '--sibling-index': indice + 1 }"
         >
           <ResultadosViajesTarjeta :viaje="viaje" />
@@ -164,24 +164,6 @@ function quitarFiltros() {
   accent-color: var(--color-noche);
 }
 
-.entrada {
-  animation: subir 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
-  animation-delay: calc(min(var(--sibling-index), 8) * 50ms);
-}
-
-@supports (animation-delay: calc(sibling-index() * 0.1s)) {
-  .entrada {
-    animation-delay: calc(min(sibling-index(), 8) * 50ms);
-  }
-}
-
-@keyframes subir {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-}
-
 .viaje-move {
   transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -197,10 +179,6 @@ function quitarFiltros() {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .entrada {
-    animation: none;
-  }
-
   .viaje-move,
   .viaje-leave-active {
     transition: none;

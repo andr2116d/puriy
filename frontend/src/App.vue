@@ -49,6 +49,27 @@
       transform: translateY(-8px);
     }
   }
+  @keyframes subir {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+}
+
+/* Cada elemento de una lista entra un poco después del anterior. Donde sibling-index() no existe,
+   el componente pone --sibling-index en cada elemento. */
+@utility entrada-escalonada {
+  animation: subir 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(min(var(--sibling-index, 1), 8) * 50ms);
+
+  @supports (animation-delay: calc(sibling-index() * 0.1s)) {
+    animation-delay: calc(min(sibling-index(), 8) * 50ms);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 @layer base {
