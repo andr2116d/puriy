@@ -108,6 +108,56 @@ func TestEmitir(t *testing.T) {
 	})
 }
 
+func TestAnular(t *testing.T) {
+	t.Run("emite la nota de crédito en la serie del comprobante que anula", func(t *testing.T) {
+		repo, proveedor, almacen := preparar(t, "")
+		emisor := aplicacion.NuevoEmisor(repo, descifradorFalso{}, proveedor, almacen, func() time.Time { return ahora })
+		if err := emisor.Emitir(t.Context(), ventaID); err != nil {
+			t.Fatalf("Emitir() = %v", err)
+		}
+
+		if err := emisor.Anular(t.Context(), ventaID, "Anulación de la operación"); err != nil {
+			t.Fatalf("Anular() = %v", err)
+		}
+
+		nota := proveedor.enviados[1]
+		quiere := &dominio.Referencia{Tipo: dominio.Boleta, Serie: "B001", Numero: 1}
+		if nota.Tipo != dominio.NotaCredito || nota.Codigo() != "B001-2" || nota.Motivo != "Anulación de la operación" || !cmp.Equal(quiere, nota.Anula) {
+			t.Errorf("nota = %s %s por %q anulando %+v; quiere nota_credito B001-2 que anule B001-1", nota.Tipo, nota.Codigo(), nota.Motivo, nota.Anula)
+		}
+		if nota.TotalCentimos() != 8300 {
+			t.Errorf("la nota devuelve %d céntimos, quiere 8300", nota.TotalCentimos())
+		}
+	})
+
+	t.Run("dos anulaciones de la misma venta dan una sola nota", func(t *testing.T) {
+		repo, proveedor, almacen := preparar(t, "")
+		emisor := aplicacion.NuevoEmisor(repo, descifradorFalso{}, proveedor, almacen, func() time.Time { return ahora })
+		if err := emisor.Emitir(t.Context(), ventaID); err != nil {
+			t.Fatalf("Emitir() = %v", err)
+		}
+
+		for range 2 {
+			if err := emisor.Anular(t.Context(), ventaID, "Anulación de la operación"); err != nil {
+				t.Fatalf("Anular() = %v", err)
+			}
+		}
+
+		if len(proveedor.enviados) != 2 {
+			t.Errorf("enviados %d, quiere el comprobante y una nota", len(proveedor.enviados))
+		}
+	})
+
+	t.Run("espera a que el comprobante esté emitido", func(t *testing.T) {
+		repo, proveedor, almacen := preparar(t, "")
+		emisor := aplicacion.NuevoEmisor(repo, descifradorFalso{}, proveedor, almacen, func() time.Time { return ahora })
+
+		if err := emisor.Anular(t.Context(), ventaID, "Anulación de la operación"); !errors.Is(err, aplicacion.ErrSinComprobante) {
+			t.Errorf("Anular() = %v, quiere ErrSinComprobante para que la cola lo repita", err)
+		}
+	})
+}
+
 func preparar(t *testing.T, ruc string) (*repositorioFalso, *proveedorFalso, *almacenFalso) {
 	t.Helper()
 	cifrar := func(valor any) []byte {

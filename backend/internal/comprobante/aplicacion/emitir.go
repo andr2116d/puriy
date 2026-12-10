@@ -14,8 +14,9 @@ import (
 
 var (
 	ErrVentaNoExiste = errors.New("la venta no existe")
-	// ErrSinComprobante avisa que la venta todavía no tiene su comprobante.
-	ErrSinComprobante = errors.New("la venta todavía no tiene su comprobante")
+	// ErrSinComprobante avisa que la venta todavía no tiene su comprobante emitido; la anulación
+	// vuelve a la cola hasta que lo tenga.
+	ErrSinComprobante = errors.New("la venta todavía no tiene su comprobante emitido")
 )
 
 // Venta es lo que el comprobante necesita de una venta, con los datos de las personas cifrados.
@@ -86,6 +87,32 @@ func (e *Emisor) Emitir(ctx context.Context, ventaID string) error {
 	}
 	comprobante.Cliente, comprobante.Items = cliente, items
 	return e.enviar(ctx, comprobante)
+}
+
+// Anular emite la nota de crédito que anula el comprobante de la venta, en su misma serie y por su
+// mismo total.
+func (e *Emisor) Anular(ctx context.Context, ventaID, motivo string) error {
+	original, err := e.repositorio.Comprobante(ctx, ventaID)
+	if err != nil {
+		return err
+	}
+	if original.Estado != dominio.Emitido {
+		return ErrSinComprobante
+	}
+	_, cliente, items, err := e.leer(ctx, ventaID)
+	if err != nil {
+		return err
+	}
+	nota, err := e.repositorio.Reservar(ctx, ventaID, dominio.NotaCredito, original.Serie, e.ahora())
+	if err != nil {
+		return fmt.Errorf("reservar el número de la nota de crédito: %w", err)
+	}
+	if nota.Estado == dominio.Emitido {
+		return nil
+	}
+	nota.Cliente, nota.Items, nota.Motivo = cliente, items, motivo
+	nota.Anula = &dominio.Referencia{Tipo: original.Tipo, Serie: original.Serie, Numero: original.Numero}
+	return e.enviar(ctx, nota)
 }
 
 // leer descifra lo justo para saber a quién va el comprobante y arma una línea por asiento.
