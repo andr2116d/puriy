@@ -10,7 +10,15 @@ import ResultadosViajes from './ResultadosViajes.vue'
 import ResultadosViajesCargando from './ResultadosViajesCargando.vue'
 import ResultadosViajesConexion from './ResultadosViajesConexion.vue'
 import { useBusqueda } from './llaveBusqueda'
-import { consultaDePedido, pedidoDeConsulta } from './rutaBusqueda'
+import {
+  claveDePedido,
+  consultaConFiltros,
+  consultaDePedido,
+  filtrosDeConsulta,
+  pedidoDeConsulta,
+  type ClaveTramo,
+  type FiltrosVista,
+} from './rutaBusqueda'
 import { useCiudades } from './useCiudades'
 import { useViajesBuscados } from './useViajesBuscados'
 
@@ -37,16 +45,24 @@ function fechaLegible(fecha: string): string {
 const tramos = computed(() => {
   if (!resultado.value) return []
   const { origen, destino, fecha, regreso } = pedido.value
-  const ida = { clave: 'ida', titulo: 'Ida', origen, destino, fecha, oferta: resultado.value.ida }
+  const ida = { clave: 'ida' as ClaveTramo, titulo: 'Ida', origen, destino, fecha, oferta: resultado.value.ida }
   if (!resultado.value.vuelta || regreso === undefined) return [ida]
-  return [ida, { clave: 'vuelta', titulo: 'Vuelta', origen: destino, destino: origen, fecha: regreso, oferta: resultado.value.vuelta }]
+  const vuelta = { clave: 'vuelta' as ClaveTramo, titulo: 'Vuelta', origen: destino, destino: origen, fecha: regreso }
+  return [ida, { ...vuelta, oferta: resultado.value.vuelta }]
 })
+
+const filtros = computed(() => ({ ida: filtrosDeConsulta(ruta.query, 'ida'), vuelta: filtrosDeConsulta(ruta.query, 'vuelta') }))
+
+// replace y no push: ordenar o filtrar no es un paso más al que volver con el botón atrás.
+function filtrar(tramo: ClaveTramo, nuevos: FiltrosVista) {
+  return ruteador.replace({ query: consultaConFiltros(ruta.query, tramo, nuevos) })
+}
 
 function nuevaBusqueda(nuevo: PedidoBusqueda) {
   return ruteador.push({ name: 'viajes', query: consultaDePedido(nuevo) })
 }
 
-function diaSiguiente(clave: string) {
+function diaSiguiente(clave: ClaveTramo) {
   const actual = pedido.value
   if (clave === 'vuelta' && actual.regreso !== undefined) {
     return nuevaBusqueda({ ...actual, regreso: sumarDias(actual.regreso, 1) })
@@ -80,7 +96,7 @@ function diaSiguiente(clave: string) {
 
     <div class="mt-8">
       <BuscadorViajes
-        :key="ruta.fullPath"
+        :key="claveDePedido(pedido)"
         compacto
         :ciudades="ciudades"
         :hoy="hoy"
@@ -133,6 +149,8 @@ function diaSiguiente(clave: string) {
           <ResultadosViajes
             v-if="tramo.oferta.viajes.length > 0"
             :viajes="tramo.oferta.viajes"
+            :filtros="filtros[tramo.clave]"
+            @update:filtros="filtrar(tramo.clave, $event)"
           />
           <div v-else-if="tramo.oferta.conexiones.length > 0">
             <p class="mb-4 text-sm text-noche/70">

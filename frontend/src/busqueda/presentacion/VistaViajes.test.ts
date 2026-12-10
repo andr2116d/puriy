@@ -59,6 +59,34 @@ beforeEach(() => {
 })
 
 describe('VistaViajes', () => {
+  it('aplica el orden y los filtros que trae la dirección', async () => {
+    const busqueda = busquedaCon({
+      buscar: vi.fn<Busqueda['buscar']>(async () => ({
+        ida: directos(viaje(1, 'Trujillo', 'Chiclayo'), { ...viaje(2, 'Trujillo', 'Chiclayo'), servicios: [{ tipoAsiento: 'Cama 160°', precioCentimos: 4300 }] }),
+      })),
+    })
+
+    const { app } = await montar('/viajes?origen=Trujillo&destino=Chiclayo&fecha=2026-12-11&servicio=Cama%20160%C2%B0', busqueda)
+
+    expect(app.findAll('[data-salida]').map((tarjeta) => tarjeta.attributes('data-salida'))).toEqual(['2'])
+  })
+
+  it('al filtrar guarda el filtro en la dirección sin volver a buscar', async () => {
+    const busqueda = busquedaCon({
+      buscar: vi.fn<Busqueda['buscar']>(async () => ({
+        ida: directos(viaje(1, 'Trujillo', 'Chiclayo'), { ...viaje(2, 'Trujillo', 'Chiclayo'), servicios: [{ tipoAsiento: 'Cama 160°', precioCentimos: 4300 }] }),
+      })),
+    })
+    const { app, ruteador } = await montar('/viajes?origen=Trujillo&destino=Chiclayo&fecha=2026-12-11', busqueda)
+
+    await app.get('[data-test="orden"]').setValue('precio')
+
+    await vi.waitFor(() => expect(ruteador.currentRoute.value.query.orden).toBe('precio'))
+    await flushPromises()
+    expect(busqueda.buscar).toHaveBeenCalledTimes(1)
+  })
+
+
   it('busca con lo que dice la dirección y muestra los viajes', async () => {
     const busqueda = busquedaCon()
 
@@ -82,6 +110,17 @@ describe('VistaViajes', () => {
     expect(busqueda.buscar).toHaveBeenCalledWith({ origen: 'Lima', destino: 'Trujillo', fecha: '2026-12-11', regreso: '2026-12-14' })
     expect(app.text()).toContain('Vuelta')
     expect(app.findAll('[data-salida]')).toHaveLength(3)
+  })
+
+  it('quitar los filtros los borra todos de la dirección', async () => {
+    const { app, ruteador } = await montar(
+      '/viajes?origen=Trujillo&destino=Chiclayo&fecha=2026-12-11&servicio=Cama%20160%C2%B0&franja=dia',
+      busquedaCon(),
+    )
+
+    await app.get('[data-test="quitar-filtros"]').trigger('click')
+
+    await vi.waitFor(() => expect(ruteador.currentRoute.value.query).toEqual({ origen: 'Trujillo', destino: 'Chiclayo', fecha: '2026-12-11' }))
   })
 
   it('avisa cuando no hay viajes para esa fecha', async () => {

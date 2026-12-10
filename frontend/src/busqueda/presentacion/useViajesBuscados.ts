@@ -6,6 +6,7 @@ import type { PedidoBusqueda } from '../dominio/busqueda'
 import { BusquedaInvalidaError, BusquedaRechazadaError } from '../dominio/errores'
 import { useBusqueda } from './llaveBusqueda'
 import { mensajeDeRechazo } from './mensajes'
+import { claveDePedido } from './rutaBusqueda'
 
 export function useViajesBuscados(pedido: Ref<PedidoBusqueda>) {
   const busqueda = useBusqueda()
@@ -38,7 +39,8 @@ export function useViajesBuscados(pedido: Ref<PedidoBusqueda>) {
     }
   }
 
-  watch(pedido, buscar, { immediate: true, deep: true })
+  // Cambiar el orden o los filtros cambia la dirección, pero no la búsqueda: no se vuelve a pedir.
+  watch(() => claveDePedido(pedido.value), buscar, { immediate: true })
 
   return { resultado, cargando, error, sePuedeReintentar, buscar }
 }

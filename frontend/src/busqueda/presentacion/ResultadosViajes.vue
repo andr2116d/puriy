@@ -1,14 +1,28 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
-import { filtrarViajes, ordenarViajes, tiposDeAsiento, type Franja, type Orden, type Viaje } from '../dominio/viaje'
+import { filtrarViajes, ordenarViajes, tiposDeAsiento, type Franja, type Viaje } from '../dominio/viaje'
 import ResultadosViajesTarjeta from './ResultadosViajesTarjeta.vue'
+import type { FiltrosVista } from './rutaBusqueda'
 
 const { viajes } = defineProps<{ viajes: Viaje[] }>()
 
-const orden = ref<Orden>('hora')
-const tipoAsiento = ref('')
-const franja = ref<Franja | ''>('')
+// Quien muestra los resultados decide dónde guardar el orden y los filtros; si no los enlaza, viven aquí.
+// Van juntos para que quitar varios filtros sea un solo cambio.
+const filtros = defineModel<FiltrosVista>('filtros', { default: () => ({ orden: 'hora', tipoAsiento: '', franja: '' }) })
+
+function campoDeFiltros<K extends keyof FiltrosVista>(campo: K) {
+  return computed({
+    get: () => filtros.value[campo],
+    set: (valor: FiltrosVista[K]) => {
+      filtros.value = { ...filtros.value, [campo]: valor }
+    },
+  })
+}
+
+const orden = campoDeFiltros('orden')
+const tipoAsiento = campoDeFiltros('tipoAsiento')
+const franja = campoDeFiltros('franja')
 
 const tipos = computed(() => tiposDeAsiento(viajes))
 const mostrados = computed(() =>
@@ -27,8 +41,7 @@ const franjas: { valor: Franja | ''; texto: string }[] = [
 ]
 
 function quitarFiltros() {
-  tipoAsiento.value = ''
-  franja.value = ''
+  filtros.value = { ...filtros.value, tipoAsiento: '', franja: '' }
 }
 </script>
 
