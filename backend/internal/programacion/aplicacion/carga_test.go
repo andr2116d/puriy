@@ -101,8 +101,9 @@ func TestCargarDatosIniciales(t *testing.T) {
 		}
 
 		for nombre, terminal := range base.terminales {
-			if !strings.Contains(terminal.Direccion, terminal.Ciudad) || !strings.Contains(terminal.Referencia, "ejemplo") {
-				t.Errorf("%s: dirección %q y referencia %q; quiere la ciudad en la dirección y que diga que es de ejemplo", nombre, terminal.Direccion, terminal.Referencia)
+			// La ciudad ya está en su columna: repetirla en la dirección la muestra dos veces.
+			if terminal.Direccion == "" || strings.Contains(terminal.Direccion, terminal.Ciudad) || !strings.Contains(terminal.Referencia, "ejemplo") {
+				t.Errorf("%s: dirección %q y referencia %q; quiere una calle sin la ciudad y que diga que es de ejemplo", nombre, terminal.Direccion, terminal.Referencia)
 			}
 		}
 		if base.terminales["Terminal Lima"].Direccion == base.terminales["Terminal Lima Norte"].Direccion {

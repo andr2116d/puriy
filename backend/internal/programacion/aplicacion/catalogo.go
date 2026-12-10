@@ -60,7 +60,7 @@ func terminalDelCatalogo(nombre, ciudad string, numero int) dominio.Terminal {
 	return dominio.Terminal{
 		Nombre:     nombre,
 		Ciudad:     ciudad,
-		Direccion:  fmt.Sprintf("Av. de los Viajeros %d, %s", 100+numero*10, ciudad),
+		Direccion:  fmt.Sprintf("Av. de los Viajeros %d", 100+numero*10),
 		Referencia: "Dirección de ejemplo: a una cuadra de la plaza principal",
 	}
 }
