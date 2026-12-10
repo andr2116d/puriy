@@ -22,3 +22,56 @@ resource "aws_sqs_queue" "errores" {
     Name = "${local.nombre}-embarque-errores"
   }
 }
+
+data "aws_caller_identity" "this" {}
+
+# Solo EventBridge Scheduler puede asumir el rol, y solo en nombre de esta cuenta, para que otra cuenta no
+# pueda usarlo apuntando a este rol.
+data "aws_iam_policy_document" "confianza" {
+  statement {
+    sid     = "SoloSchedulerAsumeElRol"
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["scheduler.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [data.aws_caller_identity.this.account_id]
+    }
+  }
+}
+
+resource "aws_iam_role" "horarios" {
+  name               = "${local.nombre}-embarque-horarios"
+  description        = "Rol con el que EventBridge Scheduler invoca la función que cierra el embarque de cada salida."
+  assume_role_policy = data.aws_iam_policy_document.confianza.json
+
+  tags = {
+    Name = "${local.nombre}-embarque-horarios"
+  }
+}
+
+# Los dos únicos permisos: invocar la función del manifiesto y dejar los fallos en la cola de errores.
+data "aws_iam_policy_document" "permisos" {
+  statement {
+    sid       = "InvocarLaFuncionDelManifiesto"
+    actions   = ["lambda:InvokeFunction"]
+    resources = [var.funcion_arn]
+  }
+
+  statement {
+    sid       = "DejarLosFallosEnLaCola"
+    actions   = ["sqs:SendMessage"]
+    resources = [aws_sqs_queue.errores.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "horarios" {
+  name   = "invocar-y-registrar-fallos"
+  role   = aws_iam_role.horarios.id
+  policy = data.aws_iam_policy_document.permisos.json
+}

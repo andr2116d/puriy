@@ -14,3 +14,14 @@ variable "entorno" {
     error_message = "El entorno debe ser local, dev, qa o prod."
   }
 }
+
+variable "funcion_arn" {
+  type        = string
+  description = "ARN de la Lambda generar-manifiesto, a la que el horario de cada salida invoca para cerrar el embarque."
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^arn:aws:lambda:[a-z0-9-]+:[0-9]{12}:function:.+$", var.funcion_arn))
+    error_message = "La función debe ser el ARN de una Lambda."
+  }
+}

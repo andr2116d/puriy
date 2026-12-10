@@ -19,11 +19,18 @@ mock_provider "aws" {
       arn = "arn:aws:sqs:sa-east-1:123456789012:puriy-project-dev-embarque-errores"
     }
   }
+
+  mock_resource "aws_iam_role" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:role/puriy-project-dev-embarque-horarios"
+    }
+  }
 }
 
 variables {
-  proyecto = "puriy-project"
-  entorno  = "dev"
+  proyecto    = "puriy-project"
+  entorno     = "dev"
+  funcion_arn = "arn:aws:lambda:sa-east-1:123456789012:function:puriy-project-dev-generar-manifiesto"
 }
 
 run "los_horarios_de_cada_salida_viven_en_un_grupo_del_entorno" {
@@ -64,5 +71,34 @@ run "la_cola_de_errores_sale_del_modulo" {
   assert {
     condition     = output.cola_errores_arn == "arn:aws:sqs:sa-east-1:123456789012:puriy-project-dev-embarque-errores"
     error_message = "El módulo debe entregar la cola, porque la API se la pasa a cada horario como destino de los fallos."
+  }
+}
+
+run "el_rol_de_los_horarios_invoca_la_funcion_y_registra_los_fallos" {
+  command = apply
+
+  assert {
+    condition     = aws_iam_role.horarios.name == "puriy-project-dev-embarque-horarios"
+    error_message = "El rol debe llamarse como el entorno, porque el pipeline solo puede crear y pasar los roles puriy-project-<entorno>-*."
+  }
+
+  assert {
+    condition     = contains(flatten([for s in data.aws_iam_policy_document.permisos.statement : tolist(s.resources)]), var.funcion_arn)
+    error_message = "El rol debe poder invocar la función generar-manifiesto."
+  }
+
+  assert {
+    condition     = contains(flatten([for s in data.aws_iam_policy_document.permisos.statement : tolist(s.resources)]), aws_sqs_queue.errores.arn)
+    error_message = "El rol debe poder dejar los fallos en la cola de errores."
+  }
+
+  assert {
+    condition     = alltrue([for s in data.aws_iam_policy_document.permisos.statement : !contains(tolist(s.resources), "*")])
+    error_message = "Ningún permiso del rol debe aplicar a todos los recursos."
+  }
+
+  assert {
+    condition     = output.rol_horarios_arn == "arn:aws:iam::123456789012:role/puriy-project-dev-embarque-horarios"
+    error_message = "El módulo debe entregar el rol, porque la API se lo pasa a cada horario que crea."
   }
 }
