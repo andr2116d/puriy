@@ -13,6 +13,7 @@ resource "aws_security_group" "this" {
   }
 }
 
+#trivy:ignore:AWS-0104 la salida es solo HTTPS, por el NAT, y el filtro de DNS de la red solo resuelve AWS
 resource "aws_vpc_security_group_egress_rule" "https" {
   count = var.red == null ? 0 : 1
 
