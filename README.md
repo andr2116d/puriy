@@ -18,7 +18,7 @@ npm install
 npm run dev
 ```
 
-El token de LocalStack va en `.env`. `npm run dev` levanta PostgreSQL, aplica las migraciones, inicia LocalStack con la infraestructura local y construye la API, igual que en AWS. El frontend queda en http://localhost:5173 y la API responde en http://localhost:8080/api/salud.
+El token de LocalStack va en `.env`. `npm run dev` levanta PostgreSQL y Valkey, aplica las migraciones, inicia LocalStack con la infraestructura local y construye la API, igual que en AWS. El frontend queda en http://localhost:5173 y la API responde en http://localhost:8080/api/salud.
 
 `npm run parar` detiene todo.
 
