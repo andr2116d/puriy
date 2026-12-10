@@ -53,6 +53,17 @@ describe('reserva', () => {
     expect(compras.size).toBe(0)
   })
 
+  it('guarda los pasajeros en la compra del viaje', async () => {
+    const { api, reserva } = preparar()
+    const viajeros = { pasajeros: [], contacto: { correo: '', celular: '' }, factura: false, ruc: '' }
+    await expect(reserva.guardarViajeros(viaje, viajeros)).rejects.toMatchObject({ codigo: 'compra-vencida' })
+
+    await reserva.apartar(viaje, 12, false)
+    await reserva.guardarViajeros(viaje, viajeros)
+
+    expect(api.guardarViajeros).toHaveBeenCalledWith('c-1', { sesion: 'navegador' }, viajeros)
+  })
+
   it('olvida la compra al soltar su último asiento', async () => {
     const { compras, reserva } = preparar()
     await reserva.apartar(viaje, 12, false)

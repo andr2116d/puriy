@@ -90,6 +90,7 @@ const reserva: Reserva = {
   compraEnCurso: async () => null,
   apartar: async () => ({ id: 'c-1', segundosRestantes: 600, asientos: [] }),
   soltar: async () => {},
+  guardarViajeros: async () => {},
   escuchar: async () => () => {},
 }
 
