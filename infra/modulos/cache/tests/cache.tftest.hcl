@@ -17,7 +17,7 @@ mock_provider "aws" {
   # Una contraseña con la forma que acepta ElastiCache, en lugar del texto al azar del simulador.
   mock_ephemeral "aws_secretsmanager_random_password" {
     defaults = {
-      random_password = "contrasenadeprueba0123456789abcd"
+      random_password = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     }
   }
 

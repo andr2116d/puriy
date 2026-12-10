@@ -16,7 +16,7 @@ mock_provider "aws" {
   # ElastiCache exige una contraseña de 16 a 128 caracteres, y el simulador inventa una más corta.
   mock_ephemeral "aws_secretsmanager_random_password" {
     defaults = {
-      random_password = "contrasenadeprueba0123456789abcd"
+      random_password = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     }
   }
 }
