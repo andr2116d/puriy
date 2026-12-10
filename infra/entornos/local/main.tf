@@ -135,3 +135,22 @@ module "datos_personales" {
   entorno     = local.entorno
   rol_api_arn = "arn:aws:iam::000000000000:root"
 }
+
+# La llave de la pasarela de pagos. La salida hacia Culqi ya la dan el firewall de DNS del módulo red
+# y la regla de la API.
+module "pagos" {
+  source = "../../modulos/pagos"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+}
+
+# El trabajador publica aquí VentaConfirmada. Las colas llegan con quienes generan el boleto y el
+# comprobante; mientras tanto el tema ya existe, así el evento no queda trabado.
+module "ventas" {
+  source = "../../modulos/mensajeria"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  tema     = "ventas"
+}
