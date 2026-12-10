@@ -57,6 +57,7 @@ func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servi
 		"DELETE /api/compras/{compra}/asientos/{asiento}": m.soltar,
 		"PUT /api/compras/{compra}/pasajeros":             m.guardarViajeros,
 		"GET /api/compras/{compra}/pago":                  m.resumenDePago,
+		"POST /api/compras/{compra}/pago":                 m.pagar,
 	} {
 		ruteador.Handle(ruta, admitir(funcion))
 	}

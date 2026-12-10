@@ -1,14 +1,19 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"io"
 	"net/http"
+	"strings"
 
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
 )
 
 type Pagos interface {
 	Resumen(ctx context.Context, compraID, titular string) (dominio.Pago, error)
+	Pagar(ctx context.Context, compraID, titular, token string) (dominio.Pago, error)
 }
 
 type asientoCobrado struct {
@@ -44,4 +49,38 @@ func (m manejador) resumenDePago(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	responder(w, r, http.StatusOK, aPago(resumen))
+}
+
+// pagar solo acepta el token que entrega la pasarela. Un pedido con datos de tarjeta se rechaza
+// antes de leerlo y no se escribe en ningún lado.
+func (m manejador) pagar(w http.ResponseWriter, r *http.Request) {
+	titular, ok := titularDe(r)
+	texto, errLectura := io.ReadAll(http.MaxBytesReader(w, r.Body, maximoCuerpo))
+	if !ok || errLectura != nil {
+		pedidoInvalido(w, r)
+		return
+	}
+	if dominio.PareceTarjeta(string(texto)) {
+		responder(w, r, http.StatusBadRequest, map[string]string{"error": "Los datos de la tarjeta no se envían a Puriy.", "codigo": "tarjeta"})
+		return
+	}
+	var cuerpo struct {
+		Token string `json:"token"`
+	}
+	lector := json.NewDecoder(bytes.NewReader(texto))
+	lector.DisallowUnknownFields()
+	if err := lector.Decode(&cuerpo); err != nil || !strings.HasPrefix(cuerpo.Token, "tkn_") {
+		pedidoInvalido(w, r)
+		return
+	}
+	hecho, err := m.pagos.Pagar(r.Context(), r.PathValue("compra"), titular, cuerpo.Token)
+	if err != nil {
+		responderError(w, r, err)
+		return
+	}
+	estado := http.StatusCreated
+	if hecho.Estado == dominio.EnRevision {
+		estado = http.StatusAccepted
+	}
+	responder(w, r, estado, aPago(hecho))
 }

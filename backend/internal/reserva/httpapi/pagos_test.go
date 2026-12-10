@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 
@@ -33,6 +34,7 @@ func TestPago(t *testing.T) {
 	t.Cleanup(func() { pagos = &pagosEnMemoria{} })
 	asientos := []dominio.AsientoCobrado{{Numero: 12, PrecioCentimos: 4500, Huella: []byte("h"), Datos: []byte("secreto")}}
 	vista := []any{map[string]any{"numero": float64(12), "precioCentimos": float64(4500)}}
+	pagar := `{"token":"tkn_prueba_aprobada"}`
 	pruebas := []struct {
 		nombre string
 		metodo string
@@ -45,6 +47,14 @@ func TestPago(t *testing.T) {
 		{nombre: "resumen con el precio de cada asiento", metodo: http.MethodGet, estado: 200,
 			pago:   dominio.Pago{Estado: dominio.PorPagar, MontoCentimos: 4500, Asientos: asientos},
 			quiere: map[string]any{"estado": "pendiente", "totalCentimos": float64(4500), "asientos": vista}},
+		{nombre: "aprobado con su código", metodo: http.MethodPost, cuerpo: pagar, estado: 201,
+			pago:   dominio.Pago{Estado: dominio.Aprobado, Codigo: "K7Q2MP", MontoCentimos: 4500, Asientos: asientos},
+			quiere: map[string]any{"estado": "aprobado", "codigo": "K7Q2MP", "totalCentimos": float64(4500), "asientos": vista}},
+		{nombre: "en revisión", metodo: http.MethodPost, cuerpo: pagar, estado: 202,
+			pago:   dominio.Pago{Estado: dominio.EnRevision, MontoCentimos: 4500, Asientos: asientos},
+			quiere: map[string]any{"estado": "en_revision", "totalCentimos": float64(4500), "asientos": vista}},
+		{nombre: "falla la base", metodo: http.MethodPost, cuerpo: pagar, estado: 500, err: errors.New("sin base"),
+			quiere: map[string]any{"error": "Internal Server Error"}},
 	}
 	for _, p := range pruebas {
 		t.Run(p.nombre, func(t *testing.T) {
@@ -59,5 +69,26 @@ func TestPago(t *testing.T) {
 				t.Errorf("cuerpo (-quiere +obtenido):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestPagoSinDatosDeTarjeta(t *testing.T) {
+	t.Cleanup(func() { pagos = &pagosEnMemoria{} })
+	pruebas := []string{
+		`{"token":"4111111111111111"}`,
+		`{"token":"tkn_prueba_aprobada","numero":"4111 1111 1111 1111"}`,
+		`{"token":"tkn_prueba_aprobada","cvv":"123"}`,
+		`{"token":"abc"}`,
+		`no es JSON`,
+	}
+	for _, cuerpo := range pruebas {
+		cobros := &pagosEnMemoria{}
+		pagos = cobros
+
+		respuesta := llamar(&apartadosEnMemoria{}, http.MethodPost, "/api/compras/c-1/pago", cuerpo, invitada)
+
+		if respuesta.Code != http.StatusBadRequest || cobros.token != "" {
+			t.Errorf("POST pago %s = %d con token %q, quiere 400 sin cobrar", cuerpo, respuesta.Code, cobros.token)
+		}
 	}
 }
