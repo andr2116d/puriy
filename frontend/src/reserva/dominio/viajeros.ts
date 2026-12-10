@@ -40,6 +40,12 @@ export const personaVacia = (): Persona => ({
   fechaNacimiento: '',
 })
 
+export function esMenor(fechaNacimiento: string, hoy: string): boolean {
+  if (!fechaNacimiento) return false
+  const cumple18 = `${Number(fechaNacimiento.slice(0, 4)) + 18}${fechaNacimiento.slice(4)}`
+  return cumple18 > hoy
+}
+
 // Devuelve el mensaje de cada campo que no cumple, con la misma ruta que usa la API.
 export function revisarViajeros({ pasajeros, contacto, factura, ruc }: Viajeros, hoy: string): Record<string, string> {
   const errores: Record<string, string> = {}

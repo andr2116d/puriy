@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { personaVacia, revisarViajeros, type Viajeros } from './viajeros'
+import { esMenor, personaVacia, revisarViajeros, type Viajeros } from './viajeros'
 
 const hoy = '2027-01-10'
 const valido = (): Viajeros => ({
@@ -35,5 +35,14 @@ describe('datos de los viajeros', () => {
     viajeros.pasajeros.push({ ...viajeros.pasajeros[0]! })
 
     expect(revisarViajeros(viajeros, hoy)).toEqual({ 'pasajeros.1.numeroDocumento': 'Esta persona ya tiene un asiento en este viaje.' })
+  })
+
+  it.each([
+    ['2012-01-10', true],
+    ['2009-01-11', true],
+    ['2009-01-10', false],
+    ['', false],
+  ])('quien nació el %s es menor: %s', (nacimiento, menor) => {
+    expect(esMenor(nacimiento, hoy)).toBe(menor)
   })
 })
