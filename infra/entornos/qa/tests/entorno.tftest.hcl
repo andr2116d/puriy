@@ -40,3 +40,17 @@ run "la_operacion_se_vigila_desde_el_entorno" {
     error_message = "El entorno debe conectar el módulo observacion con su propio nombre de entorno."
   }
 }
+
+run "el_cierre_del_embarque_se_programa_desde_el_entorno" {
+  command = plan
+
+  assert {
+    condition     = module.embarque.grupo_horarios_name == "puriy-project-qa-embarque"
+    error_message = "El entorno debe conectar el módulo embarque con su propio nombre de entorno."
+  }
+
+  assert {
+    condition     = module.generar_manifiesto.lambda_function_name == "puriy-project-qa-generar-manifiesto"
+    error_message = "El entorno debe declarar la función generar-manifiesto con su propio nombre de entorno."
+  }
+}

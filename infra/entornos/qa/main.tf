@@ -328,3 +328,28 @@ module "comprobantes" {
   }
   retencion_logs_dias = 30
 }
+
+# Cierra el embarque de cada salida 10 minutos después de que sale el bus. La función recibe el aviso del
+# horario; los horarios de cada salida los crea la API, y este módulo le deja el grupo y el rol.
+module "generar_manifiesto" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "generar-manifiesto"
+  descripcion            = "Cierra el embarque de una salida cuando EventBridge Scheduler lo programa."
+  tiempo_limite_segundos = 60
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/generar-manifiesto/${var.etiqueta_backend}.zip"
+  }
+}
+
+module "embarque" {
+  source = "../../modulos/embarque"
+
+  proyecto    = local.proyecto
+  entorno     = local.entorno
+  funcion_arn = module.generar_manifiesto.lambda_function_arn
+}
