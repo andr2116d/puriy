@@ -145,12 +145,43 @@ module "pagos" {
   entorno  = local.entorno
 }
 
-# El trabajador publica aquí VentaConfirmada. Las colas llegan con quienes generan el boleto y el
-# comprobante; mientras tanto el tema ya existe, así el evento no queda trabado.
+# El trabajador publica aquí VentaConfirmada y la cola de comprobantes dispara su Lambda.
 module "ventas" {
   source = "../../modulos/mensajeria"
 
   proyecto = local.proyecto
   entorno  = local.entorno
   tema     = "ventas"
+  colas = {
+    emitir-comprobante = { tipos_evento = ["VentaConfirmada", "VentaAnulada"], visibilidad_segundos = 360 }
+  }
+}
+
+# En local la Lambda corre en un contenedor de LocalStack en la red de compose: entra al PostgreSQL
+# de compose con la contraseña de prueba y sin TLS, y el proveedor es el simulado.
+module "comprobantes" {
+  source = "../../modulos/comprobantes"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  codigo = {
+    bucket = aws_s3_object.emitir_comprobante.bucket
+    clave  = aws_s3_object.emitir_comprobante.key
+  }
+  cola = module.ventas.colas["emitir-comprobante"]
+  base_datos = {
+    host        = "postgres"
+    resource_id = "local"
+    contrasena  = "puriy_api"
+  }
+  llave_datos = {
+    alias = module.datos_personales.llave_cifrado_alias
+    arn   = module.datos_personales.llave_cifrado_arn
+  }
+  proveedor_caido     = var.proveedor_caido
+  retencion_logs_dias = 30
+  variables_extra = {
+    # LocalStack solo reconoce el bucket en el nombre del servidor si empieza con s3.
+    AWS_ENDPOINT_URL_S3 = "http://s3.localhost.localstack.cloud:4566"
+  }
 }

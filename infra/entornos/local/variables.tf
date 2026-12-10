@@ -11,3 +11,10 @@ variable "carpeta_funciones" {
   default     = "/funciones"
   nullable    = false
 }
+
+variable "proveedor_caido" {
+  type        = bool
+  description = "Si el proveedor simulado de comprobantes responde 503, para ver en local los reintentos, la cola de errores y la alarma."
+  default     = false
+  nullable    = false
+}
