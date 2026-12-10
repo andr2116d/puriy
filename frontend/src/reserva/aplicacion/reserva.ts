@@ -1,0 +1,63 @@
+import { ReservaRechazadaError } from '../dominio/errores'
+import type { Asiento, Compra, TramoDeSalida } from '../dominio/mapa'
+import type { AlmacenCompra, ApiReserva, Comprador, SesionesDeCompra } from './puertos'
+
+export interface DependenciasReserva {
+  api: ApiReserva
+  almacen: AlmacenCompra
+  sesiones: SesionesDeCompra
+}
+
+const claveDe = ({ salidaId, origen, destino }: TramoDeSalida) => `${salidaId}:${origen}-${destino}`
+
+export function crearReserva({ api, almacen, sesiones }: DependenciasReserva) {
+  async function comprador(): Promise<Comprador> {
+    const token = (await sesiones.sesionVigente())?.acceso
+    return token === undefined ? { sesion: almacen.sesion() } : { sesion: almacen.sesion(), token }
+  }
+
+  // Una compra vencida o borrada ya no sirve: se olvida para que la siguiente empiece de cero.
+  async function olvidandoLaVencida<T>(viaje: TramoDeSalida, operacion: () => Promise<T>): Promise<T> {
+    try {
+      return await operacion()
+    } catch (error) {
+      if (error instanceof ReservaRechazadaError && error.codigo === 'compra-vencida') almacen.borrar(claveDe(viaje))
+      throw error
+    }
+  }
+
+  return {
+    async mapa(viaje: TramoDeSalida): Promise<Asiento[]> {
+      return api.mapa(viaje, await comprador(), almacen.leer(claveDe(viaje)) ?? undefined)
+    },
+
+    async compraEnCurso(viaje: TramoDeSalida): Promise<Compra | null> {
+      const id = almacen.leer(claveDe(viaje))
+      if (id === null) return null
+      try {
+        return await olvidandoLaVencida(viaje, async () => api.compra(id, await comprador()))
+      } catch (error) {
+        if (error instanceof ReservaRechazadaError) return null
+        throw error
+      }
+    },
+
+    async apartar(viaje: TramoDeSalida, asiento: number, necesitaPreferencial: boolean): Promise<Compra> {
+      const id = almacen.leer(claveDe(viaje))
+      const pedido = { asiento, necesitaPreferencial, ...(id === null ? {} : { compra: id }) }
+      const compra = await olvidandoLaVencida(viaje, async () => api.apartar(viaje, await comprador(), pedido))
+      almacen.guardar(claveDe(viaje), compra.id)
+      return compra
+    },
+
+    // quedan es cuántos asientos conserva la compra; sin ninguno, la API ya la borró.
+    async soltar(viaje: TramoDeSalida, asiento: number, quedan: number): Promise<void> {
+      const id = almacen.leer(claveDe(viaje))
+      if (id === null) return
+      await api.soltar(id, asiento, await comprador())
+      if (quedan === 0) almacen.borrar(claveDe(viaje))
+    },
+  }
+}
+
+export type Reserva = ReturnType<typeof crearReserva>
