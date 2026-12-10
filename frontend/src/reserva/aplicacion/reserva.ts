@@ -1,5 +1,6 @@
 import { ReservaRechazadaError } from '../dominio/errores'
 import type { Asiento, Compra, TramoDeSalida } from '../dominio/mapa'
+import type { Pago } from '../dominio/pago'
 import type { AlmacenCompra, ApiReserva, AvisosDeAsientos, Comprador, Oyente, SesionesDeCompra, ViajerosDeCompra } from './puertos'
 
 export interface DependenciasReserva {
@@ -10,6 +11,9 @@ export interface DependenciasReserva {
 }
 
 const claveDe = ({ salidaId, origen, destino }: TramoDeSalida) => `${salidaId}:${origen}-${destino}`
+// La compra ya pagada se recuerda aparte, para volver a ver su código sin estorbar a la siguiente.
+const claveDePagada = (viaje: TramoDeSalida) => `pagada:${claveDe(viaje)}`
+const liberados = () => new ReservaRechazadaError('compra-vencida', 'Tus asientos se liberaron. Elígelos de nuevo.')
 
 export function crearReserva({ api, almacen, sesiones, avisos }: DependenciasReserva) {
   async function comprador(): Promise<Comprador> {
@@ -60,8 +64,25 @@ export function crearReserva({ api, almacen, sesiones, avisos }: DependenciasRes
 
     async guardarViajeros(viaje: TramoDeSalida, viajeros: ViajerosDeCompra): Promise<void> {
       const id = almacen.leer(claveDe(viaje))
-      if (id === null) throw new ReservaRechazadaError('compra-vencida', 'Tus asientos se liberaron. Elígelos de nuevo.')
+      if (id === null) throw liberados()
       await olvidandoLaVencida(viaje, async () => api.guardarViajeros(id, await comprador(), viajeros))
+    },
+
+    async resumenPago(viaje: TramoDeSalida): Promise<Pago> {
+      const id = almacen.leer(claveDe(viaje)) ?? almacen.leer(claveDePagada(viaje))
+      if (id === null) throw liberados()
+      return api.resumenPago(id, await comprador())
+    },
+
+    async pagar(viaje: TramoDeSalida, token: string): Promise<Pago> {
+      const id = almacen.leer(claveDe(viaje))
+      if (id === null) throw liberados()
+      const pago = await olvidandoLaVencida(viaje, async () => api.pagar(id, token, await comprador()))
+      if (pago.estado === 'aprobado') {
+        almacen.guardar(claveDePagada(viaje), id)
+        almacen.borrar(claveDe(viaje))
+      }
+      return pago
     },
 
     // quedan es cuántos asientos conserva la compra; sin ninguno, la API ya la borró.

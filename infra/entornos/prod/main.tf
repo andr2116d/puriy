@@ -124,6 +124,7 @@ module "api" {
   temas_eventos = {
     salidas  = { tema_arn = module.salidas.tema_arn, llave_arn = module.salidas.llave_arn }
     asientos = { tema_arn = module.asientos.tema_arn, llave_arn = module.asientos.llave_arn }
+    ventas   = { tema_arn = module.ventas.tema_arn, llave_arn = module.ventas.llave_arn }
   }
 }
 
@@ -249,4 +250,24 @@ module "datos_personales" {
   proyecto    = local.proyecto
   entorno     = local.entorno
   rol_api_arn = "arn:aws:iam::${var.cuenta_id}:role/${module.api.rol_tarea_name}"
+}
+
+# La llave de la pasarela de pagos. La salida hacia Culqi ya la dan el firewall de DNS del módulo red
+# y la regla de la API.
+module "pagos" {
+  source = "../../modulos/pagos"
+
+  proyecto     = local.proyecto
+  entorno      = local.entorno
+  rol_api_name = module.api.rol_tarea_name
+}
+
+# El trabajador publica aquí VentaConfirmada. Las colas llegan con quienes generan el boleto y el
+# comprobante; mientras tanto el tema ya existe, así el evento no queda trabado.
+module "ventas" {
+  source = "../../modulos/mensajeria"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  tema     = "ventas"
 }

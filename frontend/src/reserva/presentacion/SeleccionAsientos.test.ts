@@ -39,6 +39,8 @@ function busFalso(inicial: Asiento[]) {
         return { id: 'c-1', segundosRestantes: 600, asientos: [numero] }
       }),
       guardarViajeros: vi.fn<Reserva['guardarViajeros']>(),
+      resumenPago: vi.fn<Reserva['resumenPago']>(),
+      pagar: vi.fn<Reserva['pagar']>(),
       soltar: vi.fn<Reserva['soltar']>(async (_viaje, numero) => void marcar(numero, 'libre')),
       escuchar: vi.fn<Reserva['escuchar']>(async (_viaje, oyente) => {
         enVivo.oyente = oyente

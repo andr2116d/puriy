@@ -1,4 +1,5 @@
 import type { Asiento, Compra, TramoDeSalida } from '../dominio/mapa'
+import type { Pago } from '../dominio/pago'
 import type { Persona, Viajeros } from '../dominio/viajeros'
 
 // Comprador identifica a quien compra: su navegador y, si tiene sesión, su token.
@@ -22,6 +23,8 @@ export interface ApiReserva {
   soltar(compra: string, asiento: number, comprador: Comprador): Promise<void>
   compra(compra: string, comprador: Comprador): Promise<Compra>
   guardarViajeros(compra: string, comprador: Comprador, viajeros: ViajerosDeCompra): Promise<void>
+  resumenPago(compra: string, comprador: Comprador): Promise<Pago>
+  pagar(compra: string, token: string, comprador: Comprador): Promise<Pago>
 }
 
 export interface AlmacenCompra {

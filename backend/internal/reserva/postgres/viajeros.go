@@ -24,6 +24,9 @@ func (r *Repositorio) GuardarViajeros(ctx context.Context, compra dominio.Compra
 		if !actual.Vigente(ahora) {
 			return dominio.ErrCompraVencida
 		}
+		if err := sinPagoEnMarcha(ctx, tx, actual.ID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, "DELETE FROM pasajeros WHERE compra_id = $1", actual.ID); err != nil {
 			return err
 		}
@@ -51,6 +54,16 @@ func guardarPasajero(ctx context.Context, tx pgx.Tx, compra dominio.Compra, p ap
 		compra.SalidaID, p.Huella, compra.Tramo.Origen, compra.Tramo.Destino, ahora)
 	if err != nil {
 		return err
+	}
+	var vendida bool
+	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM asientos_vendidos
+		WHERE salida_id = $1 AND huella = $2 AND origen < $4 AND destino > $3)`,
+		compra.SalidaID, p.Huella, compra.Tramo.Origen, compra.Tramo.Destino).Scan(&vendida)
+	if err != nil {
+		return err
+	}
+	if vendida {
+		return dominio.ErrDocumentoRepetido
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO pasajeros (compra_id, salida_id, asiento, origen, destino, huella, datos)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)`,

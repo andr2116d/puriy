@@ -414,3 +414,41 @@ func TestContactos(t *testing.T) {
 		}
 	})
 }
+
+func TestPagosYVentas(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	salida := insertarSalida(t, pool)
+	const pagar = `INSERT INTO pagos (compra_id, titular, salida_id, origen, destino, monto_centimos, estado, detalle)
+		VALUES ($1, 'sub-1', $2, 1, 2, 4500, $3, '{}')`
+	const compra = "11111111-1111-1111-1111-111111111111"
+	ejecutarSinError(t, pool, pagar, compra, salida, "rechazado")
+	ejecutarSinError(t, pool, pagar, compra, salida, "en_curso")
+
+	t.Run("una compra no tiene dos cobros en marcha", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, pagar, compra, salida, "en_curso"), codigoRepetido)
+		quiereCodigo(t, ejecutar(t, pool, pagar, compra, salida, "aprobado"), codigoRepetido)
+	})
+
+	t.Run("el estado es uno conocido", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, pagar, "22222222-2222-2222-2222-222222222222", salida, "pagado"), codigoRestriccion)
+	})
+
+	var pago string
+	if err := pool.QueryRow(t.Context(), "SELECT id FROM pagos LIMIT 1").Scan(&pago); err != nil {
+		t.Fatalf("leer el pago: %v", err)
+	}
+	const vender = "INSERT INTO ventas (codigo, pago_id, salida_id, origen, destino, titular, total_centimos, contacto) VALUES ($1, $2, $3, 1, 2, 'sub-1', 4500, '\\x0a'::bytea)"
+
+	t.Run("el código de reserva tiene 6 caracteres", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, vender, "ABC12", pago, salida), codigoRestriccion)
+		ejecutarSinError(t, pool, vender, "ABC234", pago, salida)
+	})
+
+	t.Run("un asiento se vende una sola vez en un tramo", func(t *testing.T) {
+		const asiento = "INSERT INTO asientos_vendidos (salida_id, asiento, origen, destino, huella) VALUES ($1, $2, $3, $4, $5)"
+		ejecutarSinError(t, pool, asiento, salida, 12, 1, 3, []byte("a"))
+		quiereCodigo(t, ejecutar(t, pool, asiento, salida, 12, 2, 4, []byte("b")), codigoExclusion)
+		quiereCodigo(t, ejecutar(t, pool, asiento, salida, 13, 2, 4, []byte("a")), codigoExclusion)
+		ejecutarSinError(t, pool, asiento, salida, 12, 3, 4, []byte("a"))
+	})
+}

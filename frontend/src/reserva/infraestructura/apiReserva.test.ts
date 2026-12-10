@@ -84,3 +84,22 @@ describe('apiReserva', () => {
     await expect(crearApiReserva().compra('c-1', quien)).rejects.not.toBeInstanceOf(ReservaRechazadaError)
   })
 })
+
+describe('apiReserva pagos', () => {
+  const respuesta = { estado: 'aprobado', codigo: 'K7Q2MP', totalCentimos: 4500, asientos: [{ numero: 12, precioCentimos: 4500 }] }
+
+  it('paga enviando solo el token', async () => {
+    const pedir = responder(201, respuesta)
+
+    expect(await crearApiReserva().pagar('c-1', 'tkn_prueba_aprobada', quien)).toEqual(respuesta)
+
+    expect(pedir.mock.calls[0]?.[0]).toBe('/api/compras/c-1/pago')
+    expect(pedir.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', body: JSON.stringify({ token: 'tkn_prueba_aprobada' }) })
+  })
+
+  it('lee lo que se va a pagar, sin código todavía', async () => {
+    responder(200, { estado: 'pendiente', totalCentimos: 4500, asientos: respuesta.asientos })
+
+    expect(await crearApiReserva().resumenPago('c-1', quien)).toEqual({ estado: 'pendiente', totalCentimos: 4500, asientos: respuesta.asientos })
+  })
+})

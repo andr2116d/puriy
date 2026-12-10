@@ -5,32 +5,25 @@ import { useRoute } from 'vue-router'
 import EncabezadoSitio from '../../acceso/presentacion/EncabezadoSitio.vue'
 import MensajeError from '../../acceso/presentacion/MensajeError.vue'
 import { hoyEnLima } from '../../busqueda/dominio/busqueda'
-import { idaDeConsulta, tramoDeConsulta } from '../../busqueda/presentacion/rutaBusqueda'
 import BaseBoton from '../../ui/BaseBoton.vue'
 import ContadorApartado from './ContadorApartado.vue'
 import DatosCompra from './DatosCompra.vue'
 import FormularioPasajero from './FormularioPasajero.vue'
 import { useViajeros } from './useViajeros'
+import { viajesDeLaRuta } from './viajesDeLaRuta'
 
 const ruta = useRoute()
 
-function viajesDeLaRuta() {
-  const actual = tramoDeConsulta(ruta.query)
-  if (!actual) return []
-  const este = { salidaId: Number(ruta.params.salida), origen: actual.sube, destino: actual.baja }
-  const ida = actual.tramo === 'vuelta' ? idaDeConsulta(ruta.query) : null
-  return ida ? [{ salidaId: ida.salidaId, origen: ida.sube, destino: ida.baja }, este] : [este]
-}
-
 const hoy = hoyEnLima(new Date())
 const { borrador, tramos, cargando, liberados, enviando, guardado, errores, aviso, segundosRestantes, guardar, cargar } =
-  useViajeros(viajesDeLaRuta(), hoy)
+  useViajeros(viajesDeLaRuta(ruta), hoy)
 
 const razonConfirmada = ref(false)
 const faltaConfirmar = ref(false)
 watch(() => borrador.ruc, () => (razonConfirmada.value = false))
 
 const asientos = computed(() => ({ name: 'asientos', params: { salida: ruta.params.salida }, query: ruta.query }))
+const pago = computed(() => ({ name: 'pago', params: { salida: ruta.params.salida }, query: ruta.query }))
 const nombreDeTramo = (indice: number) => (indice === 0 ? 'Ida' : 'Vuelta')
 // El contacto y el comprobante son de toda la compra; sus errores son iguales en cada tramo.
 const erroresDeCompra = computed(() => errores.value[0] ?? {})
@@ -157,13 +150,20 @@ function enviar() {
         >
           Guardar datos
         </BaseBoton>
-        <p
+        <div
           v-if="guardado"
-          class="rounded-xl bg-[#4f7a2a]/10 px-4 py-3 text-sm text-noche"
+          class="grid gap-3 rounded-xl bg-[#4f7a2a]/10 px-4 py-4 text-sm text-noche"
           role="status"
         >
-          Tus datos quedaron guardados. El pago es el siguiente paso.
-        </p>
+          <p>Tus datos quedaron guardados.</p>
+          <RouterLink
+            :to="pago"
+            data-test="ir-al-pago"
+            class="inline-flex min-h-12 items-center justify-center rounded-lg bg-noche px-5 font-semibold text-arena transition hover:bg-ruta active:scale-[0.98]"
+          >
+            Continuar al pago
+          </RouterLink>
+        </div>
       </aside>
     </form>
   </main>

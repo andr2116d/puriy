@@ -64,6 +64,8 @@ const reserva = {
   apartar: vi.fn<Reserva['apartar']>(),
   soltar: vi.fn<Reserva['soltar']>(),
   guardarViajeros: vi.fn<Reserva['guardarViajeros']>(),
+  resumenPago: vi.fn<Reserva['resumenPago']>(),
+  pagar: vi.fn<Reserva['pagar']>(),
   escuchar: vi.fn<Reserva['escuchar']>(async () => () => {}),
 }
 const busquedaDeIda = 'origen=Trujillo&destino=Chiclayo&fecha=2026-12-11'

@@ -103,6 +103,9 @@ func (r *Repositorio) Apartar(ctx context.Context, pedido aplicacion.Pedido, asi
 func abrirCompra(ctx context.Context, tx pgx.Tx, pedido aplicacion.Pedido, ahora time.Time) (dominio.Compra, error) {
 	if pedido.CompraID != "" {
 		compra, err := leerCompra(ctx, tx, pedido.CompraID, pedido.Titular, " FOR UPDATE")
+		if err == nil {
+			err = sinPagoEnMarcha(ctx, tx, compra.ID)
+		}
 		if err == nil && (compra.SalidaID != pedido.SalidaID || compra.Tramo != pedido.Tramo) {
 			err = dominio.ErrCompraDeOtroViaje
 		}
@@ -210,6 +213,9 @@ func (r *Repositorio) Soltar(ctx context.Context, compraID, titular string, asie
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		compra, err := leerCompra(ctx, tx, compraID, titular, " FOR UPDATE")
 		if err != nil {
+			return err
+		}
+		if err := sinPagoEnMarcha(ctx, tx, compra.ID); err != nil {
 			return err
 		}
 		err = liberar(ctx, tx, "DELETE FROM apartados WHERE compra_id = $1 AND asiento = $2 RETURNING salida_id, asiento, origen, destino", compra.ID, asiento)
