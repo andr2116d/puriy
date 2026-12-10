@@ -22,6 +22,18 @@ mock_provider "aws" {
       arn = "arn:aws:s3:::puriy-project-dev-documentos-123456789012"
     }
   }
+
+  mock_resource "aws_secretsmanager_secret" {
+    defaults = {
+      arn = "arn:aws:secretsmanager:sa-east-1:123456789012:secret:puriy-project-dev-proveedor-comprobantes-AbCdEf"
+    }
+  }
+
+  mock_ephemeral "aws_secretsmanager_random_password" {
+    defaults = {
+      random_password = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  }
 }
 
 variables {
@@ -65,5 +77,27 @@ run "solo_acepta_conexiones_cifradas" {
       sentencia.effect == "Deny" && anytrue([for condicion in sentencia.condition : condicion.variable == "aws:SecureTransport" && contains(condicion.values, "false")])
     ])
     error_message = "El bucket debe rechazar los pedidos sin TLS."
+  }
+}
+
+run "la_credencial_del_proveedor_vive_en_secrets_manager_cifrada" {
+  command = apply
+
+  assert {
+    condition     = aws_secretsmanager_secret.proveedor.name == "puriy-project-dev-proveedor-comprobantes" && aws_secretsmanager_secret.proveedor.kms_key_id == aws_kms_key.this.arn
+    error_message = "La credencial del proveedor debe ir en su secreto del entorno, cifrada con la llave de los documentos."
+  }
+}
+
+run "en_local_el_secreto_se_borra_de_inmediato" {
+  command = apply
+
+  variables {
+    entorno = "local"
+  }
+
+  assert {
+    condition     = aws_secretsmanager_secret.proveedor.recovery_window_in_days == 0
+    error_message = "En local el entorno se recrea seguido y el nombre del secreto debe quedar libre."
   }
 }

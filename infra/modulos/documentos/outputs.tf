@@ -12,3 +12,8 @@ output "llave_arn" {
   description = "Llave que cifra los documentos y la credencial del proveedor."
   value       = aws_kms_key.this.arn
 }
+
+output "secreto_proveedor_arn" {
+  description = "Secreto con la credencial del proveedor, que la Lambda recibe en PROVEEDOR_SECRETO."
+  value       = aws_secretsmanager_secret.proveedor.arn
+}
