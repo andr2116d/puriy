@@ -4,14 +4,22 @@ import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
 import EncabezadoSitio from '../../acceso/presentacion/EncabezadoSitio.vue'
 import MensajeError from '../../acceso/presentacion/MensajeError.vue'
-import { cambioDePrecio, equipajeIncluido, type ServicioDelViaje } from '../dominio/servicio'
+import { cambioDePrecio, type ServicioDelViaje } from '../dominio/servicio'
 import { diasDespues, formatearDuracion, formatearHora, formatearSoles, textoDiasDespues } from '../dominio/viaje'
 import ResultadosViajesCargando from './ResultadosViajesCargando.vue'
 import ViajeComodidades from './ViajeComodidades.vue'
+import ViajeEquipaje from './ViajeEquipaje.vue'
+import ViajeFotos from './ViajeFotos.vue'
+import ViajePisos from './ViajePisos.vue'
+import ViajePolitica from './ViajePolitica.vue'
+import ViajePreferenciales from './ViajePreferenciales.vue'
+import ViajeRecorrido from './ViajeRecorrido.vue'
 import ViajeServicio from './ViajeServicio.vue'
+import ViajeTerminal from './ViajeTerminal.vue'
 import { usePreciosVistos } from './preciosVistos'
 import { consultaDeResultados, pedidoDeConsulta, tramoDeConsulta } from './rutaBusqueda'
 import { mensajeDeLectura, sinTramo, useDetalleDelViaje } from './useDetalleDelViaje'
+import { useFichaDelViaje } from './useFichaDelViaje'
 
 const ruta = useRoute()
 const ruteador = useRouter()
@@ -21,6 +29,7 @@ const salidaId = computed(() => Number(ruta.params.salida))
 const tramo = computed(() => tramoDeConsulta(ruta.query))
 const pedido = computed(() => pedidoDeConsulta(ruta.query))
 const { detalle, cargando, error, sePuedeReintentar, cargar, releer } = useDetalleDelViaje(salidaId, tramo)
+const ficha = useFichaDelViaje(salidaId, tramo)
 
 const volver = computed(() => ({ name: 'viajes', query: consultaDeResultados(ruta.query) }))
 const eligeLaIda = computed(() => tramo.value?.tramo === 'ida' && pedido.value.regreso !== undefined)
@@ -177,49 +186,21 @@ async function elegir(servicio: ServicioDelViaje) {
           </div>
         </div>
 
-        <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
-          <section aria-labelledby="titulo-comodidades">
-            <h2
-              id="titulo-comodidades"
-              class="mb-3 text-sm font-medium"
-            >
-              A bordo
-            </h2>
-            <ViajeComodidades :comodidades="detalle.comodidades" />
-            <p
-              v-if="detalle.comodidades.length === 0"
-              class="text-sm text-noche/65"
-            >
-              Este bus no tiene comodidades registradas.
-            </p>
-          </section>
-          <section
-            aria-labelledby="titulo-equipaje"
-            class="flex items-center gap-4 rounded-2xl border border-noche/10 bg-white px-5 py-4"
+        <section aria-labelledby="titulo-comodidades">
+          <h2
+            id="titulo-comodidades"
+            class="mb-3 text-sm font-medium"
           >
-            <svg
-              viewBox="0 0 24 24"
-              class="size-6 shrink-0 text-ruta"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            ><path d="M6 7h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM9 7V4h6v3M9 20v1M15 20v1" /></svg>
-            <div>
-              <h2
-                id="titulo-equipaje"
-                class="text-sm font-medium"
-              >
-                Equipaje incluido
-              </h2>
-              <p class="text-sm text-noche/70">
-                {{ equipajeIncluido.bodegaKg }} kg en bodega y {{ equipajeIncluido.manoKg }} kg de mano
-              </p>
-            </div>
-          </section>
-        </div>
+            A bordo
+          </h2>
+          <ViajeComodidades :comodidades="detalle.comodidades" />
+          <p
+            v-if="detalle.comodidades.length === 0"
+            class="text-sm text-noche/65"
+          >
+            Este bus no tiene comodidades registradas.
+          </p>
+        </section>
       </header>
 
       <section
@@ -284,6 +265,109 @@ async function elegir(servicio: ServicioDelViaje) {
             />
           </li>
         </ol>
+      </section>
+
+      <section
+        aria-labelledby="titulo-tu-viaje"
+        class="mt-14"
+      >
+        <h2
+          id="titulo-tu-viaje"
+          class="mb-5 text-2xl font-medium tracking-tight"
+        >
+          Tu viaje
+        </h2>
+        <p
+          class="sr-only"
+          role="status"
+        >
+          {{ ficha.cargando.value ? 'Cargando el recorrido y las fotos del bus…' : '' }}
+        </p>
+        <div
+          v-if="ficha.error.value"
+          data-test="ficha-error"
+          class="grid justify-items-start gap-4"
+        >
+          <MensajeError :mensaje="ficha.error.value" />
+          <button
+            type="button"
+            data-test="ficha-reintentar"
+            class="min-h-11 rounded-lg border border-noche/15 px-5 font-medium transition hover:border-noche/40"
+            @click="ficha.cargar"
+          >
+            Volver a intentar
+          </button>
+        </div>
+        <div
+          v-else-if="ficha.ficha.value"
+          class="entrada grid gap-8"
+        >
+          <div class="grid gap-4 md:grid-cols-2 md:items-start">
+            <section
+              aria-labelledby="titulo-recorrido"
+              class="rounded-2xl border border-noche/10 bg-white p-5 sm:p-6"
+            >
+              <h3
+                id="titulo-recorrido"
+                class="mb-4 font-medium"
+              >
+                Recorrido
+              </h3>
+              <ViajeRecorrido :recorrido="ficha.ficha.value.recorrido" />
+            </section>
+            <div class="grid gap-4">
+              <section aria-labelledby="titulo-embarque">
+                <h3
+                  id="titulo-embarque"
+                  class="mb-3 text-sm font-medium"
+                >
+                  Dónde subes
+                </h3>
+                <ViajeTerminal
+                  :embarque="ficha.ficha.value.embarque"
+                  :presentarse="ficha.ficha.value.presentarse"
+                />
+              </section>
+              <section aria-labelledby="titulo-pisos">
+                <h3
+                  id="titulo-pisos"
+                  class="mb-3 text-sm font-medium"
+                >
+                  El bus
+                </h3>
+                <ViajePisos :pisos="ficha.ficha.value.pisos" />
+              </section>
+            </div>
+          </div>
+          <section aria-labelledby="titulo-fotos">
+            <h3
+              id="titulo-fotos"
+              class="mb-3 text-sm font-medium"
+            >
+              Fotos del bus
+            </h3>
+            <ViajeFotos :fotos="ficha.ficha.value.fotos" />
+          </section>
+        </div>
+      </section>
+
+      <section
+        aria-labelledby="titulo-antes-de-pagar"
+        class="mt-14"
+      >
+        <h2
+          id="titulo-antes-de-pagar"
+          class="mb-5 text-2xl font-medium tracking-tight"
+        >
+          Antes de pagar
+        </h2>
+        <div class="grid gap-4">
+          <div class="grid gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:items-start">
+            <ViajeEquipaje />
+            <ViajePreferenciales />
+          </div>
+          <ViajePolitica />
+        </div>
       </section>
     </template>
   </main>

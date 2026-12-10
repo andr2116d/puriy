@@ -9,6 +9,7 @@ import { llaveAcceso } from '../../acceso/presentacion/llaveAcceso'
 import { crearRuteador } from '../../router'
 import type { Busqueda } from '../aplicacion/busqueda'
 import { BusquedaRechazadaError } from '../dominio/errores'
+import type { FichaDelViaje } from '../dominio/ficha'
 import type { DetalleViaje, ServicioDelViaje } from '../dominio/servicio'
 import type { Viaje } from '../dominio/viaje'
 import { llaveBusqueda } from './llaveBusqueda'
@@ -50,10 +51,31 @@ function busquedaCon(cambios: Partial<Busqueda> = {}): Busqueda {
     buscar: vi.fn<Busqueda['buscar']>(async () => ({ ida: { viajes: [viaje([{ tipoAsiento: 'Cama 160°', precioCentimos: 4500 }])], conexiones: [] } })),
     ciudades: vi.fn<Busqueda['ciudades']>(async () => ['Chiclayo', 'Lima', 'Trujillo']),
     servicios: vi.fn<Busqueda['servicios']>(async () => normal),
-    ficha: vi.fn<Busqueda['ficha']>(),
+    ficha: vi.fn<Busqueda['ficha']>(async () => ficha),
     hoy: () => '2026-12-09',
     ...cambios,
   }
+}
+
+const origenFotos = 'https://d123.cloudfront.net/fotos'
+
+const ficha: FichaDelViaje = {
+  salidaId: 7,
+  recorrido: ['Lima', 'Trujillo', 'Chiclayo', 'Piura'].map((ciudad, indice) => ({
+    orden: indice + 1,
+    ciudad,
+    terminal: `Terminal ${ciudad}`,
+    hora: new Date(sale.getTime() + (indice - 1) * 4 * 3_600_000),
+    sube: ciudad === 'Trujillo',
+    baja: ciudad === 'Chiclayo',
+  })),
+  embarque: { nombre: 'Terminal Trujillo', ciudad: 'Trujillo', direccion: 'Av. España 2650', referencia: 'Frente al óvalo' },
+  presentarse: new Date('2026-12-11T19:30:00-05:00'),
+  pisos: [
+    { numero: 1, tipoAsiento: 'Cama 160°', asientos: 12 },
+    { numero: 2, tipoAsiento: 'Cama 140°', asientos: 40 },
+  ],
+  fotos: [{ versiones: [{ ancho: 400, url: `${origenFotos}/400/buses/1/a.jpg` }, { ancho: 800, url: `${origenFotos}/800/buses/1/a.jpg` }] }],
 }
 
 const acceso = { sesionVigente: vi.fn<Acceso['sesionVigente']>(async () => null) } as unknown as Acceso
@@ -226,5 +248,62 @@ describe('VistaViaje', () => {
     })
     expect(app.findAll('[data-salida]').map((t) => t.attributes('data-salida'))).toEqual(['7'])
     expect((app.get('input[value="Cama 160°"]').element as HTMLInputElement).checked).toBe(true)
+  })
+})
+
+describe('VistaViaje con la ficha del bus y del viaje', () => {
+  it('pide la ficha del mismo tramo y muestra el recorrido, la terminal, los pisos y las fotos', async () => {
+    const busqueda = busquedaCon()
+
+    const { app } = await montar(deIda, busqueda)
+
+    expect(busqueda.ficha).toHaveBeenCalledWith(7, 2, 3)
+    expect(app.get('[data-etapa="sube"]').text()).toContain('Subes aquí')
+    expect(app.get('[data-etapa="baja"]').text()).toContain('Bajas aquí')
+    expect(sinEspacios(app.get('[data-test="presentarse"]').text())).toContain('Preséntate a las 19:30')
+    expect(app.get('[data-test="mapa"]').attributes('href')).toContain('Av.+Espa%C3%B1a+2650%2C+Trujillo')
+    expect(app.get('[data-test="cuantos"]').text()).toBe('Bus de 2 pisos')
+    expect(app.get('img[srcset]').attributes('srcset')).toContain('/800/buses/1/a.jpg 800w')
+  })
+
+  it('explica el equipaje, los asientos preferenciales y la política antes de elegir asientos', async () => {
+    const { app } = await montar(deIda, busquedaCon())
+
+    const texto = sinEspacios(app.text())
+    expect(texto).toContain('No puedes llevar')
+    expect(texto).toContain('El exceso se paga en la terminal')
+    expect(texto).toContain('Asientos preferenciales')
+    expect(texto).toContain('Postergar o cambiar de nombre')
+  })
+
+  it('pide la ficha y los servicios a la vez', async () => {
+    const busqueda = busquedaCon({ servicios: vi.fn<Busqueda['servicios']>(() => new Promise(() => {})) })
+
+    await montar(deIda, busqueda)
+
+    expect(busqueda.ficha).toHaveBeenCalledWith(7, 2, 3)
+  })
+
+  it('si la ficha no carga, igual se puede elegir un servicio y reintentar la ficha', async () => {
+    const fichaQueFalla = vi.fn<Busqueda['ficha']>().mockRejectedValueOnce(new Error('sin red')).mockResolvedValue(ficha)
+    const { app } = await montar(deIda, busquedaCon({ ficha: fichaQueFalla }))
+
+    expect(app.find('[data-servicio="Cama 160°"]').exists()).toBe(true)
+    expect(app.get('[data-test="ficha-error"]').text()).toContain('No pudimos cargar el recorrido')
+
+    await app.get('[data-test="ficha-reintentar"]').trigger('click')
+    await flushPromises()
+
+    expect(fichaQueFalla).toHaveBeenCalledTimes(2)
+    expect(app.find('[data-test="ficha-error"]').exists()).toBe(false)
+    expect(app.get('[data-etapa="sube"]').text()).toContain('Trujillo')
+  })
+
+  it('sin el tramo en la dirección tampoco pide la ficha', async () => {
+    const busqueda = busquedaCon()
+
+    await montar(`/viajes/7?${busquedaDeIda}&tramo=ida`, busqueda)
+
+    expect(busqueda.ficha).not.toHaveBeenCalled()
   })
 })
