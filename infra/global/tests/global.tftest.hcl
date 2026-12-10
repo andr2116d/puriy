@@ -1560,3 +1560,14 @@ run "cada_despliegue_solo_conecta_colas_con_sus_propias_funciones" {
     error_message = "El plan debe poder leer las conexiones entre colas y funciones."
   }
 }
+
+run "el_plan_puede_inventar_las_contrasenas" {
+  command = apply
+
+  assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.lectura_cache.statement : contains(declaracion.actions, "secretsmanager:GetRandomPassword")
+    ])
+    error_message = "El plan debe poder pedir las contraseñas que Terraform inventa para sus secretos."
+  }
+}
