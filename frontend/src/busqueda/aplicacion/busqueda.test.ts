@@ -33,7 +33,7 @@ function apiEnMemoria(): ApiBusqueda & { pedidos: string[] } {
     },
     ficha: async (salidaId, sube, baja) => {
       pedidos.push(`ficha ${salidaId} de ${sube} a ${baja}`)
-      throw new Error('apiEnMemoria no tiene fichas')
+      return { salidaId, recorrido: [], embarque: { nombre: 'Terminal Trujillo', ciudad: 'Trujillo', direccion: '', referencia: '' }, presentarse: new Date(0), pisos: [], fotos: [] }
     },
     servicios: async (salidaId, sube, baja) => {
       pedidos.push(`servicios ${salidaId} de ${sube} a ${baja}`)
@@ -112,5 +112,16 @@ describe('busqueda.servicios', () => {
 
     expect(api.pedidos).toEqual(['servicios 7 de 2 a 3'])
     expect(detalle.servicios.map((s) => s.tipoAsiento)).toEqual(['Semicama'])
+  })
+})
+
+describe('busqueda.ficha', () => {
+  it('pide a la API la ficha del tramo elegido', async () => {
+    const api = apiEnMemoria()
+
+    const ficha = await crearBusqueda({ api, ahora }).ficha(7, 2, 3)
+
+    expect(api.pedidos).toEqual(['ficha 7 de 2 a 3'])
+    expect(ficha.embarque.nombre).toBe('Terminal Trujillo')
   })
 })
