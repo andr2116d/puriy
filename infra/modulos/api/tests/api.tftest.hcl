@@ -821,3 +821,12 @@ run "con_cache_la_api_llega_a_valkey_con_su_contrasena" {
     error_message = "Las tareas deben poder llegar a la caché solo por el puerto de Valkey."
   }
 }
+
+run "el_grupo_de_logs_de_la_api_se_publica" {
+  command = apply
+
+  assert {
+    condition     = output.grupo_logs_name == "/puriy-project/dev/api"
+    error_message = "La API debe publicar el nombre de su grupo de logs para que observacion vigile sus errores."
+  }
+}
