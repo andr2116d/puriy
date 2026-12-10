@@ -302,9 +302,9 @@ async function elegir(servicio: ServicioDelViaje) {
         <ViajeFichaCargando v-else-if="ficha.cargando.value" />
         <div
           v-else-if="ficha.ficha.value"
-          class="entrada grid gap-8"
+          class="entrada grid gap-8 *:min-w-0"
         >
-          <div class="grid gap-4 md:grid-cols-2 md:items-start">
+          <div class="grid gap-4 *:min-w-0 md:grid-cols-2 md:items-start">
             <section
               aria-labelledby="titulo-recorrido"
               class="rounded-2xl border border-noche/10 bg-white p-5 sm:p-6"
