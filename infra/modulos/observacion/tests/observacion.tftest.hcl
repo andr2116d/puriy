@@ -14,6 +14,13 @@ mock_provider "aws" {
     }
   }
 
+  # El tablero necesita saber en qué región dibuja las métricas.
+  mock_data "aws_region" {
+    defaults = {
+      region = "sa-east-1"
+    }
+  }
+
   mock_resource "aws_kms_key" {
     defaults = {
       arn = "arn:aws:kms:sa-east-1:123456789012:key/00000000-0000-0000-0000-000000000000"
@@ -187,4 +194,107 @@ run "rechaza_un_balanceador_que_no_es_un_arn" {
   }
 
   expect_failures = [var.balanceador_arn]
+}
+
+
+run "el_tablero_lleva_el_prefijo_del_entorno" {
+  command = apply
+
+  assert {
+    condition     = aws_cloudwatch_dashboard.this.dashboard_name == "puriy-project-dev-operacion"
+    error_message = "El tablero debe llevar el prefijo del entorno, el único que el pipeline puede crear."
+  }
+
+  assert {
+    condition     = output.tablero_nombre == aws_cloudwatch_dashboard.this.dashboard_name
+    error_message = "La salida debe dar el nombre del tablero para abrirlo en la consola."
+  }
+}
+
+run "el_tablero_muestra_el_estado_de_todas_las_alarmas" {
+  command = apply
+
+  assert {
+    condition = toset(one([
+      for widget in jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets : widget.properties.alarms if widget.type == "alarm"
+      ])) == toset(concat(
+      [for alarma in values(aws_cloudwatch_metric_alarm.balanceador) : alarma.arn],
+      [for alarma in values(aws_cloudwatch_metric_alarm.servicios) : alarma.arn],
+      [for alarma in values(aws_cloudwatch_metric_alarm.funciones) : alarma.arn],
+      [for alarma in values(aws_cloudwatch_metric_alarm.colas_errores) : alarma.arn],
+    ))
+    error_message = "El tablero debe abrir con el estado de las 12 alarmas, sin que falte ninguna."
+  }
+}
+
+run "el_tablero_mira_al_balanceador_los_servicios_y_las_lambdas" {
+  command = apply
+
+  assert {
+    condition     = strcontains(aws_cloudwatch_dashboard.this.dashboard_body, "\"LoadBalancer\",\"app/puriy-project-dev-api/0123456789abcdef\"")
+    error_message = "Los gráficos del balanceador deben usar el final de su ARN, app/<nombre>/<id>."
+  }
+
+  assert {
+    condition = alltrue([
+      strcontains(aws_cloudwatch_dashboard.this.dashboard_body, "\"ClusterName\",\"puriy-project-dev\""),
+      strcontains(aws_cloudwatch_dashboard.this.dashboard_body, "\"ServiceName\",\"puriy-project-dev-api\""),
+      strcontains(aws_cloudwatch_dashboard.this.dashboard_body, "\"ServiceName\",\"puriy-project-dev-trabajador\""),
+    ])
+    error_message = "Los gráficos de ECS deben mirar la API y el trabajador en su clúster."
+  }
+
+  assert {
+    condition = alltrue([
+      strcontains(aws_cloudwatch_dashboard.this.dashboard_body, "\"FunctionName\",\"puriy-project-dev-redimensionar-foto\""),
+      strcontains(aws_cloudwatch_dashboard.this.dashboard_body, "\"QueueName\",\"puriy-project-dev-redimensionar-foto-errores\""),
+    ])
+    error_message = "Cada Lambda debe mostrar sus métricas y las de su cola de errores."
+  }
+}
+
+run "los_graficos_usan_la_region_y_caben_en_la_cuadricula" {
+  command = apply
+
+  assert {
+    condition     = alltrue([for widget in jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets : widget.properties.region == "sa-east-1" if widget.type == "metric"])
+    error_message = "Cada gráfico debe dibujar las métricas de la región donde corre el entorno."
+  }
+
+  assert {
+    condition     = alltrue([for widget in jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets : widget.x >= 0 && widget.x + widget.width <= 24])
+    error_message = "Ningún gráfico debe salirse de las 24 columnas del tablero."
+  }
+}
+
+run "cada_lambda_agrega_su_fila_de_graficos" {
+  command = apply
+
+  assert {
+    condition     = length(jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets) == 11
+    error_message = "El tablero debe tener 7 gráficos fijos más 4 por cada Lambda."
+  }
+}
+
+run "sin_funciones_el_tablero_no_tiene_graficos_de_lambda" {
+  command = apply
+
+  variables {
+    funciones = {}
+  }
+
+  assert {
+    condition     = length(jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets) == 7
+    error_message = "Sin Lambdas, el tablero solo debe tener los 7 gráficos fijos."
+  }
+
+  assert {
+    condition     = !strcontains(aws_cloudwatch_dashboard.this.dashboard_body, "AWS/Lambda") && !strcontains(aws_cloudwatch_dashboard.this.dashboard_body, "AWS/SQS")
+    error_message = "Sin Lambdas no debe haber gráficos de Lambda ni de colas."
+  }
+
+  assert {
+    condition     = length(one([for widget in jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets : widget.properties.alarms if widget.type == "alarm"])) == 9
+    error_message = "Sin Lambdas, el tablero solo debe mostrar las 9 alarmas del balanceador y los servicios."
+  }
 }
