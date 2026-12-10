@@ -342,6 +342,10 @@ func TestGuardarViajeros(t *testing.T) {
 	if err := repositorio.GuardarViajeros(t.Context(), segunda, persona(2, "dni-2"), despues); !errors.Is(err, dominio.ErrCompraVencida) {
 		t.Errorf("con los apartados vencidos = %v, quiere %v", err, dominio.ErrCompraVencida)
 	}
+	nueva := comprar("sol", limaTrujillo, 4, despues)
+	if err := repositorio.GuardarViajeros(t.Context(), nueva, persona(4, "dni-1"), despues); err != nil {
+		t.Errorf("un documento de una compra vencida = %v, quiere nil sin esperar la limpieza", err)
+	}
 	var contactos int
 	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM contactos").Scan(&contactos); err != nil || contactos == 0 {
 		t.Errorf("contactos guardados = (%d, %v)", contactos, err)

@@ -43,7 +43,16 @@ func (r *Repositorio) GuardarViajeros(ctx context.Context, compra dominio.Compra
 }
 
 func guardarPasajero(ctx context.Context, tx pgx.Tx, compra dominio.Compra, p aplicacion.PasajeroProtegido, ahora time.Time) error {
-	_, err := tx.Exec(ctx, `INSERT INTO pasajeros (compra_id, salida_id, asiento, origen, destino, huella, datos)
+	// Una compra vencida que todavía no se limpió no debe impedir que la persona vuelva a comprar.
+	err := liberar(ctx, tx, `DELETE FROM apartados a USING compras c, pasajeros p
+		WHERE c.id = a.compra_id AND p.compra_id = a.compra_id AND p.asiento = a.asiento AND c.vence_en <= $5
+		AND a.salida_id = $1 AND p.huella = $2 AND a.origen < $4 AND a.destino > $3
+		RETURNING a.salida_id, a.asiento, a.origen, a.destino`,
+		compra.SalidaID, p.Huella, compra.Tramo.Origen, compra.Tramo.Destino, ahora)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO pasajeros (compra_id, salida_id, asiento, origen, destino, huella, datos)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 		compra.ID, compra.SalidaID, p.Asiento, compra.Tramo.Origen, compra.Tramo.Destino, p.Huella, p.Datos)
 	var errPG *pgconn.PgError
