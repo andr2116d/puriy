@@ -39,6 +39,8 @@ func TestViajerosRevisar(t *testing.T) {
 		}, campo: "pasajeros.1.apellidos", regla: dominio.ErrNombreInvalido},
 		{nombre: "nacimiento en el futuro", cambiar: func(v *dominio.Viajeros) { v.Pasajeros[0].Nacimiento = ahora.AddDate(0, 0, 1) }, campo: "pasajeros.0.fechaNacimiento", regla: dominio.ErrNacimientoInvalido},
 		{nombre: "la misma persona dos veces", cambiar: func(v *dominio.Viajeros) { v.Pasajeros[1].NumeroDocumento = "45678912" }, campo: "pasajeros.1.numeroDocumento", regla: dominio.ErrDocumentoRepetido},
+		{nombre: "correo sin arroba", cambiar: func(v *dominio.Viajeros) { v.Contacto.Correo = "ana.correo.test" }, campo: "contacto.correo", regla: dominio.ErrCorreoInvalido},
+		{nombre: "celular que no empieza con 9", cambiar: func(v *dominio.Viajeros) { v.Contacto.Celular = "187654321" }, campo: "contacto.celular", regla: dominio.ErrCelularInvalido},
 	}
 	for _, p := range pruebas {
 		t.Run(p.nombre, func(t *testing.T) {

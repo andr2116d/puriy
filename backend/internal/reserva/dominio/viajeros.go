@@ -3,6 +3,7 @@ package dominio
 import (
 	"errors"
 	"fmt"
+	"net/mail"
 	"regexp"
 	"slices"
 	"strings"
@@ -18,6 +19,12 @@ var (
 	ErrDocumentoRepetido  = errors.New("la persona ya tiene un asiento en el viaje")
 	ErrNombreInvalido     = errors.New("nombre inválido")
 	ErrNacimientoInvalido = errors.New("fecha de nacimiento inválida")
+	ErrCorreoInvalido     = errors.New("correo inválido")
+	ErrCelularInvalido    = errors.New("celular inválido")
+)
+
+var (
+	formatoCelular = regexp.MustCompile(`^9[0-9]{8}$`)
 )
 
 // formatosDeDocumento son los mismos que se piden al crear una cuenta.
@@ -95,6 +102,17 @@ func (v Viajeros) Revisar(asientos []int, ahora time.Time) error {
 			return campo("fechaNacimiento", ErrNacimientoInvalido)
 		}
 		vistos[documento] = true
+	}
+	return v.revisarCompra()
+}
+
+func (v Viajeros) revisarCompra() error {
+	direccion, err := mail.ParseAddress(v.Contacto.Correo)
+	switch {
+	case err != nil || direccion.Address != v.Contacto.Correo:
+		return DatoInvalido{Campo: "contacto.correo", Regla: ErrCorreoInvalido}
+	case !formatoCelular.MatchString(v.Contacto.Celular):
+		return DatoInvalido{Campo: "contacto.celular", Regla: ErrCelularInvalido}
 	}
 	return nil
 }
