@@ -414,3 +414,22 @@ func TestContactos(t *testing.T) {
 		}
 	})
 }
+
+func TestPagosYVentas(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	salida := insertarSalida(t, pool)
+	const pagar = `INSERT INTO pagos (compra_id, titular, salida_id, origen, destino, monto_centimos, estado, detalle)
+		VALUES ($1, 'sub-1', $2, 1, 2, 4500, $3, '{}')`
+	const compra = "11111111-1111-1111-1111-111111111111"
+	ejecutarSinError(t, pool, pagar, compra, salida, "rechazado")
+	ejecutarSinError(t, pool, pagar, compra, salida, "en_curso")
+
+	t.Run("una compra no tiene dos cobros en marcha", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, pagar, compra, salida, "en_curso"), codigoRepetido)
+		quiereCodigo(t, ejecutar(t, pool, pagar, compra, salida, "aprobado"), codigoRepetido)
+	})
+
+	t.Run("el estado es uno conocido", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, pagar, "22222222-2222-2222-2222-222222222222", salida, "pagado"), codigoRestriccion)
+	})
+}
