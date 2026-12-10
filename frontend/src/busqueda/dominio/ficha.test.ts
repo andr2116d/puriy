@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { enlaceAlMapa, etapasDelRecorrido, fuentesDeFoto, textoParaPresentarse, type ParadaDelRecorrido } from './ficha'
+import {
+  direccionCompleta,
+  enlaceAlMapa,
+  etapasDelRecorrido,
+  fuentesDeFoto,
+  textoParaPresentarse,
+  type ParadaDelRecorrido,
+} from './ficha'
 
 describe('textoParaPresentarse', () => {
   it('dice a qué hora presentarse en la terminal, en hora de Lima', () => {
@@ -82,5 +89,27 @@ describe('fuentesDeFoto', () => {
 
   it('una foto sin versiones no se puede mostrar', () => {
     expect(fuentesDeFoto({ versiones: [] })).toBeNull()
+  })
+})
+
+describe('direccionCompleta', () => {
+  const terminal = { nombre: 'Terminal Trujillo', ciudad: 'Trujillo', direccion: 'Av. España 2650', referencia: '' }
+
+  it('agrega la ciudad a la dirección', () => {
+    expect(direccionCompleta(terminal)).toBe('Av. España 2650, Trujillo')
+  })
+
+  it('no repite la ciudad si la dirección ya termina con ella', () => {
+    expect(direccionCompleta({ ...terminal, direccion: 'Av. España 2650, trujillo ' })).toBe('Av. España 2650, trujillo')
+  })
+
+  it('sin dirección no hay nada que mostrar', () => {
+    expect(direccionCompleta({ ...terminal, direccion: ' ' })).toBe('')
+  })
+
+  it('el mapa busca la misma dirección que se muestra', () => {
+    const enlace = new URL(enlaceAlMapa({ ...terminal, direccion: 'Av. España 2650, Trujillo' }) ?? '')
+
+    expect(enlace.searchParams.get('query')).toBe('Av. España 2650, Trujillo')
   })
 })

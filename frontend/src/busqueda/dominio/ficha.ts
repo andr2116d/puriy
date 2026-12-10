@@ -64,11 +64,18 @@ export function etapasDelRecorrido(recorrido: ParadaDelRecorrido[]): ParadaConEt
   })
 }
 
+// La dirección con su ciudad, sin repetirla si quien la escribió ya la puso al final.
+export function direccionCompleta({ direccion, ciudad }: TerminalDeEmbarque): string {
+  const calle = direccion.trim()
+  if (calle === '') return ''
+  return calle.toLocaleLowerCase('es').endsWith(ciudad.toLocaleLowerCase('es')) ? calle : `${calle}, ${ciudad}`
+}
+
 // Sin coordenadas, el mapa busca la dirección con su ciudad. Abre la aplicación de mapas en el celular.
-export function enlaceAlMapa({ direccion, ciudad }: TerminalDeEmbarque): string | null {
-  if (direccion.trim() === '') return null
-  const consulta = new URLSearchParams({ api: '1', query: `${direccion.trim()}, ${ciudad}` })
-  return `https://www.google.com/maps/search/?${consulta}`
+export function enlaceAlMapa(terminal: TerminalDeEmbarque): string | null {
+  const direccion = direccionCompleta(terminal)
+  if (direccion === '') return null
+  return `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: direccion })}`
 }
 
 export interface FuentesDeFoto {

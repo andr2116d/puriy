@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { enlaceAlMapa, textoParaPresentarse, type TerminalDeEmbarque } from '../dominio/ficha'
+import { direccionCompleta, enlaceAlMapa, textoParaPresentarse, type TerminalDeEmbarque } from '../dominio/ficha'
 
 const { embarque, presentarse } = defineProps<{ embarque: TerminalDeEmbarque; presentarse: Date }>()
 
 const mapa = computed(() => enlaceAlMapa(embarque))
-const direccion = computed(() => (embarque.direccion.trim() ? `${embarque.direccion.trim()}, ${embarque.ciudad}` : ''))
+const direccion = computed(() => direccionCompleta(embarque))
 </script>
 
 <template>
