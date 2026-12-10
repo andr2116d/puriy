@@ -10,3 +10,12 @@ const presentacion = 30 * time.Minute
 func HoraDePresentarse(sube Parada) time.Time {
 	return sube.Hora.Add(-presentacion)
 }
+
+// TerminalDeEmbarque es la terminal donde sube el pasajero, con lo que necesita para llegar. La
+// dirección y la referencia pueden estar vacías en terminales registradas antes de pedirlas.
+type TerminalDeEmbarque struct {
+	Nombre     string
+	Ciudad     string
+	Direccion  string
+	Referencia string
+}
