@@ -42,3 +42,24 @@ export interface FichaDelViaje {
 export function textoParaPresentarse(presentarse: Date): string {
   return `Preséntate a las ${formatearHora(presentarse)}`
 }
+
+export type Etapa = 'antes' | 'sube' | 'viaja' | 'baja' | 'despues'
+
+export interface ParadaConEtapa extends ParadaDelRecorrido {
+  etapa: Etapa
+  marca: string
+}
+
+const marcas: Partial<Record<Etapa, string>> = { sube: 'Subes aquí', baja: 'Bajas aquí' }
+
+// Ubica cada parada respecto del tramo del pasajero: antes de subir, a bordo o después de bajar.
+export function etapasDelRecorrido(recorrido: ParadaDelRecorrido[]): ParadaConEtapa[] {
+  let etapa: Etapa = 'antes'
+  return recorrido.map((parada) => {
+    if (parada.sube) etapa = 'sube'
+    else if (parada.baja) etapa = 'baja'
+    else if (etapa === 'sube') etapa = 'viaja'
+    else if (etapa === 'baja') etapa = 'despues'
+    return { ...parada, etapa, marca: marcas[etapa] ?? '' }
+  })
+}
