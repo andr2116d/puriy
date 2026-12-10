@@ -120,7 +120,8 @@ module "api" {
   }
 
   temas_eventos = {
-    salidas = { tema_arn = module.salidas.tema_arn, llave_arn = module.salidas.llave_arn }
+    salidas  = { tema_arn = module.salidas.tema_arn, llave_arn = module.salidas.llave_arn }
+    asientos = { tema_arn = module.asientos.tema_arn, llave_arn = module.asientos.llave_arn }
   }
 }
 
@@ -145,6 +146,10 @@ module "frontend" {
       region            = var.region
       cliente_pasajeros = module.identidad.cliente_ids["pasajeros"]
       cliente_personal  = module.identidad.cliente_ids["personal"]
+    }
+    tiempo_real = {
+      host    = module.tiempo_real.dominio_http
+      dominio = module.tiempo_real.dominio_tiempo_real
     }
   }
 }
@@ -191,4 +196,46 @@ module "salidas" {
   proyecto = local.proyecto
   entorno  = local.entorno
   tema     = "salidas"
+}
+
+# El trabajador publica aquí cada asiento que se aparta o se libera, y la Lambda lo lleva al canal
+# de su salida.
+module "asientos" {
+  source = "../../modulos/mensajeria"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  tema     = "asientos"
+  colas    = { publicar-asientos = {} }
+}
+
+module "tiempo_real" {
+  source = "../../modulos/tiempo-real"
+
+  proyecto                  = local.proyecto
+  entorno                   = local.entorno
+  region                    = var.region
+  user_pool_id              = module.identidad.user_pool_ids["pasajeros"]
+  cola_arn                  = module.asientos.colas["publicar-asientos"].arn
+  funcion_publicar_asientos = module.publicar_asientos.lambda_function_arn
+}
+
+module "publicar_asientos" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "publicar-asientos"
+  descripcion            = "Publica en el canal de cada salida los asientos que se ocupan o se liberan."
+  tiempo_limite_segundos = 15
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/publicar-asientos/${var.etiqueta_backend}.zip"
+  }
+  permisos_json = format("%s", module.tiempo_real.permisos_publicar_json)
+
+  variables_entorno = {
+    TIEMPO_REAL_URL = "https://${module.tiempo_real.dominio_http}/event"
+  }
 }
