@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	valkeygo "github.com/valkey-io/valkey-go"
@@ -55,14 +56,48 @@ func Conectar(c Configuracion) (valkeygo.Client, error) {
 }
 
 // Cache lee primero en Valkey y, si no está o Valkey falla, en la base. Un error de Valkey nunca
-// llega a quien busca: solo se registra.
+// llega a quien busca: solo se registra. Hasta que Conectar lo logra, todo va a la base.
 type Cache struct {
-	cliente valkeygo.Client
+	cliente atomic.Pointer[valkeygo.Client]
 	base    aplicacion.Viajes
 }
 
-func NuevaCache(cliente valkeygo.Client, base aplicacion.Viajes) *Cache {
-	return &Cache{cliente: cliente, base: base}
+func NuevaCache(base aplicacion.Viajes) *Cache {
+	return &Cache{base: base}
+}
+
+// Conectar intenta abrir el cliente de Valkey, con una pausa entre intentos, hasta lograrlo o hasta
+// que ctx termine. Así una tarea que arranca justo cuando Valkey tarda, como las que suma el
+// autoescalado en un pico, empieza a usar la caché en cuanto responde.
+func (c *Cache) Conectar(ctx context.Context, abrir func() (valkeygo.Client, error), pausa time.Duration) {
+	for {
+		cliente, err := abrir()
+		if err == nil {
+			c.cliente.Store(&cliente)
+			slog.InfoContext(ctx, "la búsqueda ya usa la caché de Valkey")
+			return
+		}
+		slog.WarnContext(ctx, "Valkey no responde; la búsqueda va a la base mientras se vuelve a intentar", "error", err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(pausa):
+		}
+	}
+}
+
+// Cerrar cierra el cliente de Valkey, si llegó a abrirse. Se llama después de que Conectar terminó.
+func (c *Cache) Cerrar() {
+	if cliente := c.conectado(); cliente != nil {
+		cliente.Close()
+	}
+}
+
+func (c *Cache) conectado() valkeygo.Client {
+	if cliente := c.cliente.Load(); cliente != nil {
+		return *cliente
+	}
+	return nil
 }
 
 // La lista de ciudades la guarda CloudFront, así que aquí pasa directo.
@@ -94,21 +129,25 @@ func llave(tipo, origen, destino string, desde, hasta time.Time) string {
 }
 
 func (c *Cache) leer(ctx context.Context, llave string, deLaBase func() ([]dominio.Viaje, error)) ([]dominio.Viaje, error) {
-	if viajes, ok := c.guardados(ctx, llave); ok {
+	cliente := c.conectado()
+	if cliente == nil {
+		return deLaBase()
+	}
+	if viajes, ok := guardados(ctx, cliente, llave); ok {
 		return viajes, nil
 	}
 	viajes, err := deLaBase()
 	if err != nil {
 		return nil, err
 	}
-	c.guardar(ctx, llave, viajes)
+	guardar(ctx, cliente, llave, viajes)
 	return viajes, nil
 }
 
-func (c *Cache) guardados(ctx context.Context, llave string) ([]dominio.Viaje, bool) {
+func guardados(ctx context.Context, cliente valkeygo.Client, llave string) ([]dominio.Viaje, bool) {
 	ctx, cancelar := context.WithTimeout(ctx, espera)
 	defer cancelar()
-	datos, err := c.cliente.Do(ctx, c.cliente.B().Get().Key(llave).Build()).AsBytes()
+	datos, err := cliente.Do(ctx, cliente.B().Get().Key(llave).Build()).AsBytes()
 	if valkeygo.IsValkeyNil(err) {
 		return nil, false
 	}
@@ -124,7 +163,7 @@ func (c *Cache) guardados(ctx context.Context, llave string) ([]dominio.Viaje, b
 	return aViajes(guardados), true
 }
 
-func (c *Cache) guardar(ctx context.Context, llave string, viajes []dominio.Viaje) {
+func guardar(ctx context.Context, cliente valkeygo.Client, llave string, viajes []dominio.Viaje) {
 	datos, err := json.Marshal(deViajes(viajes))
 	if err != nil {
 		slog.WarnContext(ctx, "no se pudo preparar la búsqueda para guardarla", "llave", llave, "error", err)
@@ -132,8 +171,8 @@ func (c *Cache) guardar(ctx context.Context, llave string, viajes []dominio.Viaj
 	}
 	ctx, cancelar := context.WithTimeout(ctx, espera)
 	defer cancelar()
-	comando := c.cliente.B().Set().Key(llave).Value(valkeygo.BinaryString(datos)).Px(vigencia).Build()
-	if err := c.cliente.Do(ctx, comando).Error(); err != nil {
+	comando := cliente.B().Set().Key(llave).Value(valkeygo.BinaryString(datos)).Px(vigencia).Build()
+	if err := cliente.Do(ctx, comando).Error(); err != nil {
 		slog.WarnContext(ctx, "no se pudo guardar la búsqueda", "llave", llave, "error", err)
 	}
 }

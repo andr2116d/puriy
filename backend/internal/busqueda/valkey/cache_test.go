@@ -48,6 +48,7 @@ func (v *viajesContados) ViajesHacia(context.Context, string, time.Time, time.Ti
 type servidor struct {
 	contenedor testcontainers.Container
 	cliente    valkeygo.Client
+	config     valkey.Configuracion
 }
 
 func levantarValkey(t *testing.T) servidor {
@@ -69,12 +70,21 @@ func levantarValkey(t *testing.T) servidor {
 	if err != nil {
 		t.Fatalf("leer la dirección de Valkey: %v", err)
 	}
-	cliente, err := valkey.Conectar(valkey.Configuracion{Direccion: direccion, Contrasena: contrasena})
+	config := valkey.Configuracion{Direccion: direccion, Contrasena: contrasena}
+	cliente, err := valkey.Conectar(config)
 	if err != nil {
 		t.Fatalf("Conectar(%s) = %v", direccion, err)
 	}
 	t.Cleanup(cliente.Close)
-	return servidor{contenedor: contenedor, cliente: cliente}
+	return servidor{contenedor: contenedor, cliente: cliente, config: config}
+}
+
+func cacheConectada(t *testing.T, s servidor, base *viajesContados) *valkey.Cache {
+	t.Helper()
+	cache := valkey.NuevaCache(base)
+	cache.Conectar(t.Context(), func() (valkeygo.Client, error) { return valkey.Conectar(s.config) }, time.Millisecond)
+	t.Cleanup(cache.Cerrar)
+	return cache
 }
 
 func viajeDePrueba(t *testing.T) dominio.Viaje {
@@ -126,7 +136,7 @@ func TestViajesGuardados(t *testing.T) {
 	for i, b := range busquedas {
 		t.Run(b.nombre, func(t *testing.T) {
 			base := &viajesContados{viajes: []dominio.Viaje{viajeDePrueba(t)}}
-			cache := valkey.NuevaCache(s.cliente, base)
+			cache := cacheConectada(t, s, base)
 			fecha := fmt.Sprintf("2026-12-%02d", 10+i)
 
 			primera, err := b.buscar(cache, fecha)
@@ -154,7 +164,7 @@ func TestOtraBusquedaLlegaALaBase(t *testing.T) {
 	s := levantarValkey(t)
 	ctx := t.Context()
 	base := &viajesContados{viajes: []dominio.Viaje{viajeDePrueba(t)}}
-	cache := valkey.NuevaCache(s.cliente, base)
+	cache := cacheConectada(t, s, base)
 	desde, hasta := dia(t, "2026-12-10")
 	otroDesde, otroHasta := dia(t, "2026-12-11")
 
@@ -180,7 +190,7 @@ func TestUnDiaSinViajesTambienSeGuarda(t *testing.T) {
 	s := levantarValkey(t)
 	ctx := t.Context()
 	base := &viajesContados{}
-	cache := valkey.NuevaCache(s.cliente, base)
+	cache := cacheConectada(t, s, base)
 	desde, hasta := dia(t, "2026-12-10")
 
 	for range 2 {
@@ -200,7 +210,7 @@ func TestUnDiaSinViajesTambienSeGuarda(t *testing.T) {
 func TestLaBusquedaSeGuardaQuinceSegundos(t *testing.T) {
 	s := levantarValkey(t)
 	ctx := t.Context()
-	cache := valkey.NuevaCache(s.cliente, &viajesContados{viajes: []dominio.Viaje{viajeDePrueba(t)}})
+	cache := cacheConectada(t, s, &viajesContados{viajes: []dominio.Viaje{viajeDePrueba(t)}})
 	desde, hasta := dia(t, "2026-12-10")
 
 	if _, err := cache.Viajes(ctx, "Lima", "Trujillo", desde, hasta); err != nil {
@@ -224,7 +234,7 @@ func TestUnErrorDeLaBaseNoSeGuarda(t *testing.T) {
 	ctx := t.Context()
 	errBase := errors.New("la base no responde")
 	base := &viajesContados{err: errBase}
-	cache := valkey.NuevaCache(s.cliente, base)
+	cache := cacheConectada(t, s, base)
 	desde, hasta := dia(t, "2026-12-10")
 
 	for range 2 {
@@ -241,7 +251,7 @@ func TestSiValkeyFallaBuscaEnLaBase(t *testing.T) {
 	s := levantarValkey(t)
 	ctx := t.Context()
 	base := &viajesContados{viajes: []dominio.Viaje{viajeDePrueba(t)}}
-	cache := valkey.NuevaCache(s.cliente, base)
+	cache := cacheConectada(t, s, base)
 	desde, hasta := dia(t, "2026-12-10")
 	if err := s.contenedor.Stop(ctx, nil); err != nil {
 		t.Fatalf("detener Valkey: %v", err)
@@ -259,7 +269,7 @@ func TestSiValkeyFallaBuscaEnLaBase(t *testing.T) {
 func TestLasCiudadesVanDirectoALaBase(t *testing.T) {
 	s := levantarValkey(t)
 	base := &viajesContados{ciudades: []string{"Lima", "Trujillo"}}
-	cache := valkey.NuevaCache(s.cliente, base)
+	cache := cacheConectada(t, s, base)
 
 	ciudades, err := cache.Ciudades(t.Context())
 	if err != nil {
@@ -267,5 +277,70 @@ func TestLasCiudadesVanDirectoALaBase(t *testing.T) {
 	}
 	if diff := cmp.Diff(base.ciudades, ciudades); diff != "" {
 		t.Errorf("Ciudades() (-quiere +obtenido):\n%s", diff)
+	}
+}
+
+func TestSinValkeyBuscaEnLaBase(t *testing.T) {
+	base := &viajesContados{viajes: []dominio.Viaje{viajeDePrueba(t)}}
+	cache := valkey.NuevaCache(base)
+	desde, hasta := dia(t, "2026-12-10")
+
+	for range 2 {
+		viajes, err := cache.Viajes(t.Context(), "Lima", "Trujillo", desde, hasta)
+		if err != nil {
+			t.Fatalf("Viajes() = %v, quiere los viajes de la base", err)
+		}
+		if diff := cmp.Diff(base.viajes, viajes); diff != "" {
+			t.Errorf("Viajes() (-quiere +obtenido):\n%s", diff)
+		}
+	}
+	if base.pedidos != 2 {
+		t.Errorf("pedidos a la base = %d, quiere 2: sin Valkey no hay dónde guardar", base.pedidos)
+	}
+}
+
+func TestVuelveAIntentarConectarseHastaLograrlo(t *testing.T) {
+	s := levantarValkey(t)
+	base := &viajesContados{viajes: []dominio.Viaje{viajeDePrueba(t)}}
+	cache := valkey.NuevaCache(base)
+	t.Cleanup(cache.Cerrar)
+	intentos := 0
+	abrir := func() (valkeygo.Client, error) {
+		intentos++
+		if intentos < 3 {
+			return nil, errors.New("Valkey todavía no responde")
+		}
+		return valkey.Conectar(s.config)
+	}
+
+	cache.Conectar(t.Context(), abrir, time.Millisecond)
+
+	if intentos != 3 {
+		t.Errorf("intentos = %d, quiere 3", intentos)
+	}
+	desde, hasta := dia(t, "2026-12-10")
+	for range 2 {
+		if _, err := cache.Viajes(t.Context(), "Lima", "Trujillo", desde, hasta); err != nil {
+			t.Fatalf("Viajes() = %v", err)
+		}
+	}
+	if base.pedidos != 1 {
+		t.Errorf("pedidos a la base = %d, quiere 1: ya conectada, la segunda búsqueda sale de Valkey", base.pedidos)
+	}
+}
+
+func TestDejaDeIntentarConectarseAlApagar(t *testing.T) {
+	cache := valkey.NuevaCache(&viajesContados{})
+	ctx, cancelar := context.WithCancel(t.Context())
+	cancelar()
+	intentos := 0
+
+	cache.Conectar(ctx, func() (valkeygo.Client, error) {
+		intentos++
+		return nil, errors.New("Valkey no responde")
+	}, time.Hour)
+
+	if intentos != 1 {
+		t.Errorf("intentos = %d, quiere 1: al apagar no se espera otro intento", intentos)
 	}
 }

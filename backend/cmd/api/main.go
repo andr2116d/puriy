@@ -9,12 +9,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/jackc/pgx/v5/pgxpool"
+	valkeygo "github.com/valkey-io/valkey-go"
 
 	"github.com/andr2116d/puriy/backend/internal/acceso/aplicacion"
 	"github.com/andr2116d/puriy/backend/internal/acceso/cognito"
@@ -31,6 +33,8 @@ import (
 const (
 	tiempoDeApagado   = 10 * time.Second
 	esperaLlavesDeAWS = 5 * time.Second
+	// pausaParaReconectarCache es cuánto se espera entre un intento y otro de conectar a Valkey.
+	pausaParaReconectarCache = 5 * time.Second
 )
 
 func main() {
@@ -97,19 +101,25 @@ func run(ctx context.Context, variable func(string) string) error {
 	return nil
 }
 
-// viajesDeLaBusqueda pone Valkey delante de la base si hay caché. Si Valkey no responde al arrancar,
-// la API arranca igual y busca en la base: la caché solo alivia la carga, no es necesaria.
+// viajesDeLaBusqueda pone Valkey delante de la base si hay caché. La conexión se intenta en segundo
+// plano: mientras Valkey no responde, la API busca en la base, porque la caché solo alivia la carga.
+// La función que devuelve deja de intentar, espera a que el intento termine y cierra el cliente.
 func viajesDeLaBusqueda(ctx context.Context, pool *pgxpool.Pool, config *valkey.Configuracion) (busquedaaplicacion.Viajes, func()) {
 	repositorio := busquedapostgres.NuevoRepositorio(pool)
 	if config == nil {
 		return repositorio, func() {}
 	}
-	cliente, err := valkey.Conectar(*config)
-	if err != nil {
-		slog.WarnContext(ctx, "la búsqueda va directo a la base porque Valkey no responde", "error", err)
-		return repositorio, func() {}
+	cache := valkey.NuevaCache(repositorio)
+	ctx, cancelar := context.WithCancel(ctx)
+	var intento sync.WaitGroup
+	intento.Go(func() {
+		cache.Conectar(ctx, func() (valkeygo.Client, error) { return valkey.Conectar(*config) }, pausaParaReconectarCache)
+	})
+	return cache, func() {
+		cancelar()
+		intento.Wait()
+		cache.Cerrar()
 	}
-	return valkey.NuevaCache(cliente, repositorio), cliente.Close
 }
 
 // serviciosDeProgramacion arma la administración de rutas, buses y salidas. Las fotos se firman con
