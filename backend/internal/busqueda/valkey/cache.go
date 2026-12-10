@@ -13,6 +13,7 @@ import (
 	"time"
 
 	valkeygo "github.com/valkey-io/valkey-go"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/andr2116d/puriy/backend/internal/busqueda/aplicacion"
 	"github.com/andr2116d/puriy/backend/internal/busqueda/dominio"
@@ -60,6 +61,9 @@ func Conectar(c Configuracion) (valkeygo.Client, error) {
 type Cache struct {
 	cliente atomic.Pointer[valkeygo.Client]
 	base    aplicacion.Viajes
+	// lecturas junta las búsquedas iguales que llegan a la vez: cuando vence una llave en pleno
+	// feriado, solo una va a la base y las demás esperan esa misma respuesta.
+	lecturas singleflight.Group
 }
 
 func NuevaCache(base aplicacion.Viajes) *Cache {
@@ -128,19 +132,28 @@ func llave(tipo, origen, destino string, desde, hasta time.Time) string {
 	return fmt.Sprintf("busqueda:%s:%s:%s:%s:%d:%d", version, tipo, strconv.Quote(origen), strconv.Quote(destino), desde.Unix(), hasta.Unix())
 }
 
+// Lo que devuelve lo comparten todas las búsquedas que se juntaron: quien lo recibe no lo modifica.
 func (c *Cache) leer(ctx context.Context, llave string, deLaBase func() ([]dominio.Viaje, error)) ([]dominio.Viaje, error) {
 	cliente := c.conectado()
-	if cliente == nil {
-		return deLaBase()
+	if cliente != nil {
+		if viajes, ok := guardados(ctx, cliente, llave); ok {
+			return viajes, nil
+		}
 	}
-	if viajes, ok := guardados(ctx, cliente, llave); ok {
+	leidos, err, _ := c.lecturas.Do(llave, func() (any, error) {
+		viajes, err := deLaBase()
+		if err != nil {
+			return nil, err
+		}
+		if cliente != nil {
+			guardar(ctx, cliente, llave, viajes)
+		}
 		return viajes, nil
-	}
-	viajes, err := deLaBase()
+	})
 	if err != nil {
 		return nil, err
 	}
-	guardar(ctx, cliente, llave, viajes)
+	viajes, _ := leidos.([]dominio.Viaje)
 	return viajes, nil
 }
 
