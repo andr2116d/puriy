@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
@@ -53,6 +54,7 @@ func (d *Datos) Guardar(ctx context.Context, compraID, titular string, viajeros 
 	if !compra.Vigente(ahora) {
 		return dominio.ErrCompraVencida
 	}
+	viajeros = normalizar(viajeros)
 	asientos := make([]int, len(compra.Asientos))
 	for i, a := range compra.Asientos {
 		asientos[i] = a.Asiento
@@ -97,4 +99,19 @@ func (d *Datos) cifrar(ctx context.Context, valor any) ([]byte, error) {
 		return nil, err
 	}
 	return d.llaves.Cifrar(ctx, texto)
+}
+
+// normalizar deja cada dato escrito siempre igual, así el mismo documento da la misma huella.
+func normalizar(v dominio.Viajeros) dominio.Viajeros {
+	pasajeros := make([]dominio.Pasajero, len(v.Pasajeros))
+	for i, p := range v.Pasajeros {
+		p.TipoDocumento = strings.ToUpper(strings.TrimSpace(p.TipoDocumento))
+		p.NumeroDocumento = strings.ToUpper(strings.TrimSpace(p.NumeroDocumento))
+		p.Nombres, p.Apellidos = strings.TrimSpace(p.Nombres), strings.TrimSpace(p.Apellidos)
+		pasajeros[i] = p
+	}
+	v.Pasajeros = pasajeros
+	v.Contacto.Correo = strings.ToLower(strings.TrimSpace(v.Contacto.Correo))
+	v.Contacto.Celular, v.RUC = strings.TrimSpace(v.Contacto.Celular), strings.TrimSpace(v.RUC)
+	return v
 }
