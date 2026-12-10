@@ -20,17 +20,20 @@ func NuevoRepositorio(pool *pgxpool.Pool) *Repositorio {
 	return &Repositorio{pool: pool}
 }
 
-// La hora de cada parada es la salida más los minutos acumulados desde la primera. La ciudad la
-// fija la ruta; la terminal puede ser otra de la misma ciudad si la salida la cambió. Un asiento
-// está ocupado en el tramo si su venta se cruza con él, aunque empiece o termine en otra parada.
-// Un origen o destino nulo vale cualquier ciudad, para armar las conexiones.
-const consultaViajes = `
-WITH horas AS (
+// horas da la hora de cada parada como los minutos acumulados desde la primera. La ciudad la fija
+// la ruta; la terminal puede ser otra de la misma ciudad si la salida la cambió.
+const horas = `
+horas AS (
 	SELECT p.ruta_id, p.orden, p.terminal_id, te.ciudad,
 		sum(p.minutos_desde_anterior) OVER (PARTITION BY p.ruta_id ORDER BY p.orden) AS minutos
 	FROM paradas p
 	JOIN terminales te ON te.id = p.terminal_id
-),
+)`
+
+// Un asiento está ocupado en el tramo si su venta se cruza con él, aunque empiece o termine en otra
+// parada. Un origen o destino nulo vale cualquier ciudad, para armar las conexiones.
+const consultaViajes = `
+WITH ` + horas + `,
 tramos AS (
 	SELECT s.id AS salida_id, s.bus_id, o.orden AS sube, d.orden AS baja, o.ciudad AS ciudad_sube,
 		d.ciudad AS ciudad_baja,
