@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/andr2116d/puriy/backend/internal/basedatos/basedatosprueba"
@@ -369,5 +370,50 @@ func TestGuardarTerminal(t *testing.T) {
 	}
 	if diff := cmp.Diff(piura, leida); diff != "" {
 		t.Errorf("terminal guardada (-quiere +tiene):\n%s", diff)
+	}
+}
+
+func TestGuardarTerminalQueYaExiste(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	repositorio := postgres.NuevoRepositorio(pool)
+	ejecutar := func(sql string, argumentos ...any) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), sql, argumentos...); err != nil {
+			t.Fatalf("%s = %v", sql, err)
+		}
+	}
+	// Terminales cargadas antes de que existieran la dirección y la referencia, y una ya completada.
+	ejecutar("INSERT INTO terminales (nombre, ciudad) VALUES ('Terminal Piura', 'Piura')")
+	ejecutar("INSERT INTO terminales (nombre, ciudad, direccion, referencia) VALUES ('Terminal Tumbes', 'Tumbes', 'Av. Tumbes 1', 'La real')")
+
+	err := repositorio.EnTransaccionDeCarga(t.Context(), func(tx aplicacion.TransaccionDeCarga) error {
+		for _, terminal := range []dominio.Terminal{
+			{Nombre: "Terminal Piura", Ciudad: "Piura", Direccion: "Av. de los Viajeros 100", Referencia: "Dirección de ejemplo"},
+			{Nombre: "Terminal Tumbes", Ciudad: "Tumbes", Direccion: "Av. de los Viajeros 110", Referencia: "Dirección de ejemplo"},
+		} {
+			if err := tx.GuardarTerminal(t.Context(), terminal); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("GuardarTerminal() = %v, quiere nil", err)
+	}
+
+	filas, err := pool.Query(t.Context(), "SELECT nombre, ciudad, direccion, referencia FROM terminales ORDER BY nombre")
+	if err != nil {
+		t.Fatalf("leer las terminales = %v", err)
+	}
+	leidas, err := pgx.CollectRows(filas, pgx.RowToStructByNameLax[dominio.Terminal])
+	if err != nil {
+		t.Fatalf("leer las terminales = %v", err)
+	}
+	quiere := []dominio.Terminal{
+		{Nombre: "Terminal Piura", Ciudad: "Piura", Direccion: "Av. de los Viajeros 100", Referencia: "Dirección de ejemplo"},
+		{Nombre: "Terminal Tumbes", Ciudad: "Tumbes", Direccion: "Av. Tumbes 1", Referencia: "La real"},
+	}
+	if diff := cmp.Diff(quiere, leidas); diff != "" {
+		t.Errorf("terminales (-quiere +tiene), la vacía se completa y la escrita no se toca:\n%s", diff)
 	}
 }
