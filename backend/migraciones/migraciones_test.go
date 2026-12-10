@@ -432,4 +432,16 @@ func TestPagosYVentas(t *testing.T) {
 	t.Run("el estado es uno conocido", func(t *testing.T) {
 		quiereCodigo(t, ejecutar(t, pool, pagar, "22222222-2222-2222-2222-222222222222", salida, "pagado"), codigoRestriccion)
 	})
+
+	var pago string
+	if err := pool.QueryRow(t.Context(), "SELECT id FROM pagos LIMIT 1").Scan(&pago); err != nil {
+		t.Fatalf("leer el pago: %v", err)
+	}
+	const vender = "INSERT INTO ventas (codigo, pago_id, salida_id, origen, destino, titular, total_centimos, contacto) VALUES ($1, $2, $3, 1, 2, 'sub-1', 4500, '\\x0a'::bytea)"
+
+	t.Run("el código de reserva tiene 6 caracteres", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, vender, "ABC12", pago, salida), codigoRestriccion)
+		ejecutarSinError(t, pool, vender, "ABC234", pago, salida)
+	})
+
 }
