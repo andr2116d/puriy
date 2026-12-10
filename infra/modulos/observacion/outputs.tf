@@ -1,0 +1,9 @@
+output "tema_alarmas_arn" {
+  description = "Tema donde avisan las alarmas. Se le suscribe a mano un correo o un chat para recibirlas."
+  value       = aws_sns_topic.this.arn
+}
+
+output "llave_arn" {
+  description = "Llave del tema de alarmas, por si otro servicio necesita publicar en él."
+  value       = aws_kms_key.this.arn
+}
