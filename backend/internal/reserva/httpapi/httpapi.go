@@ -206,6 +206,7 @@ func rechazos() []rechazo {
 		{dominio.ErrSoloPreferencial, http.StatusBadRequest, "solo-preferencial", "Es un asiento preferencial: indica que el pasajero lo necesita."},
 		{dominio.ErrViajeNoDisponible, http.StatusNotFound, "viaje-no-disponible", "Este viaje ya no está a la venta."},
 		{dominio.ErrAsientoNoExiste, http.StatusNotFound, "asiento-no-existe", "Ese asiento no está a la venta en este viaje."},
+		{dominio.ErrDocumentoRepetido, http.StatusConflict, "documento-repetido", "Esta persona ya tiene un asiento en este viaje."},
 	}
 }
 

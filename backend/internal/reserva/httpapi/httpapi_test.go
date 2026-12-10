@@ -252,6 +252,8 @@ func TestPasajerosRechazados(t *testing.T) {
 		estado int
 		quiere map[string]any
 	}{
+		{nombre: "documento repetido", err: dominio.ErrDocumentoRepetido, cuerpo: viajeros, estado: 409,
+			quiere: map[string]any{"codigo": "documento-repetido", "error": "Esta persona ya tiene un asiento en este viaje."}},
 		{nombre: "RUC corto", err: dominio.DatoInvalido{Campo: "ruc", Regla: dominio.ErrRUCInvalido}, cuerpo: viajeros, estado: 400,
 			quiere: map[string]any{"codigo": "datos-invalidos", "campo": "ruc", "error": "El RUC tiene 11 dígitos."}},
 		{nombre: "fecha mal escrita", cuerpo: strings.Replace(viajeros, "1990-03-02", "02/03/1990", 1), estado: 400,
