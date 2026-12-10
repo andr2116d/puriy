@@ -289,8 +289,14 @@ func (t *transaccion) HayRutas(ctx context.Context) (bool, error) {
 	return hay, err
 }
 
-func (t *transaccion) GuardarTerminal(ctx context.Context, nombre, ciudad string) error {
-	_, err := t.tx.Exec(ctx, "INSERT INTO terminales (nombre, ciudad) VALUES ($1, $2) ON CONFLICT (nombre) DO NOTHING", nombre, ciudad)
+func (t *transaccion) GuardarTerminal(ctx context.Context, terminal dominio.Terminal) error {
+	// Una terminal que ya existe solo recibe la dirección y la referencia si no tenía dirección: así se
+	// completan las cargadas antes de que existieran, sin pisar lo que alguien ya escribió.
+	_, err := t.tx.Exec(ctx, `
+		INSERT INTO terminales (nombre, ciudad, direccion, referencia) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (nombre) DO UPDATE SET direccion = EXCLUDED.direccion, referencia = EXCLUDED.referencia
+		WHERE terminales.direccion = ''`,
+		terminal.Nombre, terminal.Ciudad, terminal.Direccion, terminal.Referencia)
 	return err
 }
 

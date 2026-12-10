@@ -11,10 +11,14 @@ import (
 // dentro de la misma ciudad.
 var ErrOtraCiudad = errors.New("la terminal está en otra ciudad")
 
+// Terminal es donde el bus para. La dirección y la referencia son para que el pasajero llegue a
+// embarcar; pueden estar vacías en las terminales registradas antes de pedirlas.
 type Terminal struct {
-	ID     int64
-	Nombre string
-	Ciudad string
+	ID         int64
+	Nombre     string
+	Ciudad     string
+	Direccion  string
+	Referencia string
 }
 
 func RevisarCambioDeTerminal(actual, nueva Terminal) error {

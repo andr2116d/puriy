@@ -9,6 +9,7 @@ import (
 	"github.com/andr2116d/puriy/backend/internal/acceso/aplicacion"
 	"github.com/andr2116d/puriy/backend/internal/acceso/dominio"
 	busquedadominio "github.com/andr2116d/puriy/backend/internal/busqueda/dominio"
+	busquedahttp "github.com/andr2116d/puriy/backend/internal/busqueda/httpapi"
 	programacionhttp "github.com/andr2116d/puriy/backend/internal/programacion/httpapi"
 )
 
@@ -25,6 +26,11 @@ func (buscadorVacio) Ciudades(context.Context) ([]string, error) {
 // Servicios responde como si el viaje pedido no existiera.
 func (buscadorVacio) Servicios(context.Context, int64, int, int) (busquedadominio.DetalleViaje, error) {
 	return busquedadominio.DetalleViaje{}, busquedadominio.ErrViajeNoEncontrado
+}
+
+// Ficha responde como si el viaje pedido no existiera.
+func (buscadorVacio) Ficha(context.Context, int64, int, int) (busquedadominio.FichaDelViaje, error) {
+	return busquedadominio.FichaDelViaje{}, busquedadominio.ErrViajeNoEncontrado
 }
 
 type verificadorQueRechaza struct{}
@@ -49,13 +55,14 @@ func TestRuteador(t *testing.T) {
 		{nombre: "búsqueda de viajes sin token", metodo: http.MethodGet, ruta: "/api/viajes?origen=Lima&destino=Trujillo&fecha=2026-12-11", quiere: http.StatusOK},
 		{nombre: "ciudades sin token", metodo: http.MethodGet, ruta: "/api/ciudades", quiere: http.StatusOK},
 		{nombre: "servicios de un viaje sin token", metodo: http.MethodGet, ruta: "/api/viajes/7/servicios?sube=1&baja=2", quiere: http.StatusNotFound},
+		{nombre: "ficha de un viaje sin token", metodo: http.MethodGet, ruta: "/api/viajes/7/ficha?sube=1&baja=2", quiere: http.StatusNotFound},
 	}
 	autorizacion := aplicacion.NuevaAutorizacion(verificadorQueRechaza{})
 	for _, p := range pruebas {
 		t.Run(p.nombre, func(t *testing.T) {
 			respuesta := httptest.NewRecorder()
 
-			nuevoRuteador(autorizacion, programacionhttp.Servicios{}, buscadorVacio{}, buscadorVacio{}).ServeHTTP(respuesta, httptest.NewRequest(p.metodo, p.ruta, nil))
+			nuevoRuteador(autorizacion, programacionhttp.Servicios{}, busquedahttp.Servicios{Buscador: buscadorVacio{}, Eleccion: buscadorVacio{}, Ficha: buscadorVacio{}}).ServeHTTP(respuesta, httptest.NewRequest(p.metodo, p.ruta, nil))
 
 			if respuesta.Code != p.quiere {
 				t.Errorf("%s %s = %d, quiere %d", p.metodo, p.ruta, respuesta.Code, p.quiere)

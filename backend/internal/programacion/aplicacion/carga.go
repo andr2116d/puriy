@@ -21,7 +21,7 @@ type BaseDeCarga interface {
 
 type TransaccionDeCarga interface {
 	HayRutas(ctx context.Context) (bool, error)
-	GuardarTerminal(ctx context.Context, nombre, ciudad string) error
+	GuardarTerminal(ctx context.Context, terminal dominio.Terminal) error
 	GuardarRuta(ctx context.Context, ruta dominio.Ruta) (int64, error)
 	GuardarBus(ctx context.Context, bus dominio.Bus) (int64, error)
 	CrearSalidas(ctx context.Context, salidas []NuevaSalida) ([]int64, error)
@@ -46,7 +46,8 @@ func NuevaCargaInicial(base BaseDeCarga, ahora func() time.Time) *CargaInicial {
 	return &CargaInicial{base: base, ahora: ahora}
 }
 
-// Cargar no hace nada si ya hay rutas, así apretar el botón dos veces no repite los datos.
+// Cargar no repite rutas, buses ni salidas si ya hay rutas: solo completa la dirección de las
+// terminales que no la tienen.
 func (c *CargaInicial) Cargar(ctx context.Context, quien string) (ResumenCarga, error) {
 	rutas, err := rutasDelCatalogo()
 	if err != nil {
@@ -63,15 +64,12 @@ func (c *CargaInicial) Cargar(ctx context.Context, quien string) (ResumenCarga, 
 			return fmt.Errorf("revisar si ya hay rutas: %w", err)
 		}
 		if hay {
+			// Las rutas no se repiten, pero las terminales cargadas antes de tener dirección la reciben.
 			resumen = ResumenCarga{YaEstaban: true}
-			return nil
+			return guardarTerminales(ctx, tx)
 		}
-		for _, ciudad := range ciudadesDelCatalogo() {
-			for _, nombre := range append([]string{nombreTerminal(ciudad)}, terminalesAlternas()[ciudad]...) {
-				if err := tx.GuardarTerminal(ctx, nombre, ciudad); err != nil {
-					return fmt.Errorf("guardar la terminal %s: %w", nombre, err)
-				}
-			}
+		if err := guardarTerminales(ctx, tx); err != nil {
+			return err
 		}
 		var salidas []NuevaSalida
 		for i, ruta := range rutas {
@@ -103,4 +101,19 @@ func (c *CargaInicial) Cargar(ctx context.Context, quien string) (ResumenCarga, 
 		return ResumenCarga{}, err
 	}
 	return resumen, nil
+}
+
+// guardarTerminales guarda las terminales del catálogo, numeradas siempre en el mismo orden para que
+// cada una reciba la misma dirección de ejemplo en cada carga.
+func guardarTerminales(ctx context.Context, tx TransaccionDeCarga) error {
+	numero := 0
+	for _, ciudad := range ciudadesDelCatalogo() {
+		for _, nombre := range append([]string{nombreTerminal(ciudad)}, terminalesAlternas()[ciudad]...) {
+			numero++
+			if err := tx.GuardarTerminal(ctx, terminalDelCatalogo(nombre, ciudad, numero)); err != nil {
+				return fmt.Errorf("guardar la terminal %s: %w", nombre, err)
+			}
+		}
+	}
+	return nil
 }

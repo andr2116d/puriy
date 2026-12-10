@@ -138,3 +138,54 @@ describe('apiBusqueda.servicios', () => {
     await expect(crearApiBusqueda().servicios(7, 2, 3)).rejects.toThrow('incompleto')
   })
 })
+
+describe('apiBusqueda.ficha', () => {
+  const fichaDeLaApi = {
+    salidaId: 7,
+    recorrido: [
+      { orden: 1, ciudad: 'Lima', terminal: 'Terminal Lima', hora: '2026-12-10T20:00:00-05:00', sube: false, baja: false },
+      { orden: 2, ciudad: 'Trujillo', terminal: 'Terminal Trujillo', hora: '2026-12-11T05:00:00-05:00', sube: true, baja: false },
+      { orden: 3, ciudad: 'Chiclayo', terminal: 'Terminal Chiclayo', hora: '2026-12-11T09:00:00-05:00', sube: false, baja: true },
+    ],
+    embarque: { nombre: 'Terminal Trujillo', ciudad: 'Trujillo', direccion: 'Av. España 2650', referencia: 'Cerca del óvalo' },
+    presentarse: '2026-12-11T04:30:00-05:00',
+    pisos: [{ numero: 1, tipoAsiento: 'Cama 160°', asientos: 12 }],
+    fotos: [{ versiones: [{ ancho: 400, url: 'https://d1.cloudfront.net/fotos/400/a.jpg' }] }],
+  }
+
+  it('pide la ficha del tramo sin token y convierte las horas', async () => {
+    const fetchSimulado = responderCon(200, fichaDeLaApi)
+
+    const ficha = await crearApiBusqueda().ficha(7, 2, 3)
+
+    expect(fetchSimulado).toHaveBeenCalledWith('/api/viajes/7/ficha?sube=2&baja=3')
+    expect(ficha).toEqual({
+      ...fichaDeLaApi,
+      recorrido: [
+        { ...fichaDeLaApi.recorrido[0], hora: new Date('2026-12-11T01:00:00Z') },
+        { ...fichaDeLaApi.recorrido[1], hora: new Date('2026-12-11T10:00:00Z') },
+        { ...fichaDeLaApi.recorrido[2], hora: new Date('2026-12-11T14:00:00Z') },
+      ],
+      presentarse: new Date('2026-12-11T09:30:00Z'),
+    })
+  })
+
+  it.each([
+    ['sin recorrido', { ...fichaDeLaApi, recorrido: null }],
+    ['sin hora de presentarse', { ...fichaDeLaApi, presentarse: 'pronto' }],
+    ['con una parada sin marca', { ...fichaDeLaApi, recorrido: [{ ...fichaDeLaApi.recorrido[0], sube: 'no' }] }],
+    ['sin terminal de embarque', { ...fichaDeLaApi, embarque: { nombre: 'Terminal Trujillo' } }],
+    ['con un piso incompleto', { ...fichaDeLaApi, pisos: [{ numero: 1 }] }],
+    ['con una foto sin versiones', { ...fichaDeLaApi, fotos: [{}] }],
+  ])('rechaza una ficha %s', async (_, cuerpo) => {
+    responderCon(200, cuerpo)
+
+    await expect(crearApiBusqueda().ficha(7, 2, 3)).rejects.toThrow('la API devolvió una ficha incompleta')
+  })
+
+  it('avisa con el mensaje de la API si el viaje no existe', async () => {
+    responderCon(404, { error: 'No encontramos ese viaje.' })
+
+    await expect(crearApiBusqueda().ficha(7, 2, 3)).rejects.toEqual(new BusquedaRechazadaError('No encontramos ese viaje.'))
+  })
+})
