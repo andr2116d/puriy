@@ -10,6 +10,9 @@ import (
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
 )
 
+// plazoDeCobro es cuánto se espera a la pasarela antes de dejar el pago en revisión.
+const plazoDeCobro = 10 * time.Second
+
 // Cobro es lo que se le pide a la pasarela. Llave identifica el cobro, así repetirlo no cobra dos
 // veces.
 type Cobro struct {
@@ -67,22 +70,39 @@ func (p *Pagos) Pagar(ctx context.Context, compraID, titular, token string) (dom
 		}
 		return pago, nil
 	}
-	cargo, err := p.pasarela.Cobrar(ctx, Cobro{Token: token, MontoCentimos: pago.MontoCentimos, Llave: pago.ID})
+	// Una vez anotado, el cobro se termina aunque el pasajero cierre la página.
+	ctx = context.WithoutCancel(ctx)
+	conPlazo, cancelar := context.WithTimeout(ctx, plazoDeCobro)
+	defer cancelar()
+	cargo, err := p.pasarela.Cobrar(conPlazo, Cobro{Token: token, MontoCentimos: pago.MontoCentimos, Llave: pago.ID})
 	var rechazo dominio.PagoRechazado
-	if errors.As(err, &rechazo) {
+	switch {
+	case errors.As(err, &rechazo):
 		if err := p.cobros.Rechazar(ctx, pago, rechazo.Motivo); err != nil {
 			return dominio.Pago{}, fmt.Errorf("anotar el rechazo: %w", err)
 		}
 		return dominio.Pago{}, rechazo
-	}
-	if err != nil {
+	case err != nil:
 		return p.enRevision(ctx, pago, "", err)
 	}
 	vendido, err := p.cobros.Confirmar(ctx, pago, cargo, p.ahora())
+	if errors.Is(err, dominio.ErrAsientoPerdido) {
+		return p.devolver(ctx, pago, cargo)
+	}
 	if err != nil {
 		return p.enRevision(ctx, pago, cargo, err)
 	}
 	return vendido, nil
+}
+
+func (p *Pagos) devolver(ctx context.Context, pago dominio.Pago, cargo string) (dominio.Pago, error) {
+	if err := p.pasarela.Devolver(ctx, cargo); err != nil {
+		return p.enRevision(ctx, pago, cargo, err)
+	}
+	if err := p.cobros.Devolver(ctx, pago, cargo); err != nil {
+		return dominio.Pago{}, fmt.Errorf("anotar la devolución: %w", err)
+	}
+	return dominio.Pago{}, dominio.ErrPagoDevuelto
 }
 
 func (p *Pagos) enRevision(ctx context.Context, pago dominio.Pago, cargo string, causa error) (dominio.Pago, error) {

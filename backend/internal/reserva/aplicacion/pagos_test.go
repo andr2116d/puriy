@@ -78,13 +78,16 @@ func TestPagar(t *testing.T) {
 		return aplicacion.NuevosPagos(cobros, pasarela, func() time.Time { return ahora }).Pagar(t.Context(), "c-1", "sub-1", "tkn")
 	}
 
-	t.Run("con el cobro aprobado confirma la venta", func(t *testing.T) {
+	t.Run("con el cobro aprobado confirma la venta y espera a la pasarela 10 segundos", func(t *testing.T) {
 		cobros, pasarela := &cobrosEnMemoria{}, &pasarelaFalsa{}
 
 		pago, err := pagar(t, cobros, pasarela)
 
 		if err != nil || pago.Codigo != "K7Q2MP" || pago.Estado != dominio.Aprobado {
 			t.Errorf("Pagar() = (%+v, %v)", pago, err)
+		}
+		if pasarela.plazo <= 9*time.Second || pasarela.plazo > 10*time.Second {
+			t.Errorf("plazo de la pasarela = %v, quiere 10 segundos", pasarela.plazo)
 		}
 	})
 
@@ -126,6 +129,7 @@ func TestPagar(t *testing.T) {
 	}{
 		{nombre: "la pasarela no responde", cobros: &cobrosEnMemoria{}, pasarela: &pasarelaFalsa{cobro: context.DeadlineExceeded}},
 		{nombre: "falla guardar la venta tras cobrar", cobros: &cobrosEnMemoria{alConfirmar: errors.New("sin base")}, pasarela: &pasarelaFalsa{}},
+		{nombre: "falla la devolución", cobros: &cobrosEnMemoria{alConfirmar: dominio.ErrAsientoPerdido}, pasarela: &pasarelaFalsa{devolucion: errors.New("sin respuesta")}},
 	}
 	for _, p := range inciertos {
 		t.Run(p.nombre+": queda en revisión", func(t *testing.T) {
@@ -137,4 +141,13 @@ func TestPagar(t *testing.T) {
 		})
 	}
 
+	t.Run("si el asiento ya es de otro devuelve el dinero", func(t *testing.T) {
+		cobros, pasarela := &cobrosEnMemoria{alConfirmar: dominio.ErrAsientoPerdido}, &pasarelaFalsa{}
+
+		_, err := pagar(t, cobros, pasarela)
+
+		if !errors.Is(err, dominio.ErrPagoDevuelto) || pasarela.devoluciones != 1 || !cobros.devuelto {
+			t.Errorf("Pagar() = %v con %d devoluciones", err, pasarela.devoluciones)
+		}
+	})
 }
