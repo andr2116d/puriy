@@ -3,15 +3,21 @@ package postgres_test
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/andr2116d/puriy/backend/internal/basedatos/basedatosprueba"
 	"github.com/andr2116d/puriy/backend/internal/comprobante/aplicacion"
+	"github.com/andr2116d/puriy/backend/internal/comprobante/dominio"
 	"github.com/andr2116d/puriy/backend/internal/comprobante/postgres"
 )
+
+var ahora = time.Date(2027, 1, 5, 10, 30, 0, 0, time.UTC)
 
 // conVentas guarda una salida Lima - Trujillo - Piura y una venta de dos asientos de Lima a Piura
 // por cada número pedido.
@@ -71,6 +77,105 @@ func TestVenta(t *testing.T) {
 			if _, err := repo.Venta(t.Context(), id); !errors.Is(err, aplicacion.ErrVentaNoExiste) {
 				t.Errorf("Venta(%q) = %v, quiere ErrVentaNoExiste", id, err)
 			}
+		}
+	})
+}
+
+// CP01: el mismo evento procesado dos veces, incluso a la vez, deja un solo comprobante.
+func TestReservarDosVecesLaMismaVenta(t *testing.T) {
+	pool, repo, ventas := conVentas(t, 1)
+
+	var grupo sync.WaitGroup
+	numeros := make([]int, 2)
+	for i := range numeros {
+		grupo.Go(func() {
+			c, err := repo.Reservar(t.Context(), ventas[0], dominio.Boleta, "B001", ahora)
+			if err != nil {
+				t.Errorf("Reservar() = %v", err)
+			}
+			numeros[i] = c.Numero
+		})
+	}
+	grupo.Wait()
+
+	if numeros[0] != 1 || numeros[1] != 1 {
+		t.Errorf("números = %v, quiere los dos en 1", numeros)
+	}
+	var comprobantes, ultimo int
+	if err := pool.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM comprobantes), (SELECT ultimo FROM series WHERE serie = 'B001')").Scan(&comprobantes, &ultimo); err != nil {
+		t.Fatal(err)
+	}
+	if comprobantes != 1 || ultimo != 1 {
+		t.Errorf("comprobantes %d y último número %d, quiere 1 y 1", comprobantes, ultimo)
+	}
+}
+
+// CP02: veinte ventas a la vez usan los números 1 a 20 de la serie, sin repetir ni saltar.
+func TestReservarVeinteVentasALaVez(t *testing.T) {
+	_, repo, ventas := conVentas(t, 20)
+
+	var grupo sync.WaitGroup
+	var candado sync.Mutex
+	var numeros []int
+	for _, venta := range ventas {
+		grupo.Go(func() {
+			c, err := repo.Reservar(t.Context(), venta, dominio.Boleta, "B001", ahora)
+			if err != nil {
+				t.Errorf("Reservar(%s) = %v", venta, err)
+				return
+			}
+			candado.Lock()
+			defer candado.Unlock()
+			numeros = append(numeros, c.Numero)
+		})
+	}
+	grupo.Wait()
+
+	slices.Sort(numeros)
+	quiere := make([]int, 20)
+	for i := range quiere {
+		quiere[i] = i + 1
+	}
+	if diff := cmp.Diff(quiere, numeros); diff != "" {
+		t.Errorf("números (-quiere +obtiene):\n%s", diff)
+	}
+}
+
+func TestReservar(t *testing.T) {
+	_, repo, ventas := conVentas(t, 2)
+
+	t.Run("nace en emisión con la fecha de la reserva", func(t *testing.T) {
+		c, err := repo.Reservar(t.Context(), ventas[0], dominio.Factura, "F001", ahora)
+		if err != nil {
+			t.Fatalf("Reservar() = %v", err)
+		}
+		quiere := dominio.Comprobante{ID: c.ID, VentaID: ventas[0], Tipo: dominio.Factura, Serie: "F001", Numero: 1, Estado: dominio.EnEmision, Fecha: ahora}
+		if diff := cmp.Diff(quiere, c); diff != "" || c.ID == "" {
+			t.Errorf("Reservar() (-quiere +obtiene):\n%s", diff)
+		}
+	})
+
+	t.Run("cada serie lleva su propia cuenta", func(t *testing.T) {
+		c, err := repo.Reservar(t.Context(), ventas[1], dominio.Boleta, "B001", ahora)
+		if err != nil || c.Numero != 1 {
+			t.Errorf("Reservar() = B001-%d, %v; quiere B001-1", c.Numero, err)
+		}
+	})
+
+	t.Run("la nota de crédito toma el siguiente número de la serie", func(t *testing.T) {
+		c, err := repo.Reservar(t.Context(), ventas[0], dominio.NotaCredito, "F001", ahora)
+		if err != nil || c.Tipo != dominio.NotaCredito || c.Numero != 2 {
+			t.Errorf("Reservar() = %s F001-%d, %v; quiere nota_credito F001-2", c.Tipo, c.Numero, err)
+		}
+	})
+
+	t.Run("una venta que no existe no toca la serie", func(t *testing.T) {
+		if _, err := repo.Reservar(t.Context(), "0190a1b2-0000-7000-8000-000000000009", dominio.Boleta, "B001", ahora); !errors.Is(err, aplicacion.ErrVentaNoExiste) {
+			t.Errorf("Reservar() = %v, quiere ErrVentaNoExiste", err)
+		}
+		c, err := repo.Reservar(t.Context(), ventas[1], dominio.NotaCredito, "B001", ahora)
+		if err != nil || c.Numero != 2 {
+			t.Errorf("siguiente de B001 = %d, %v; quiere 2", c.Numero, err)
 		}
 	})
 }

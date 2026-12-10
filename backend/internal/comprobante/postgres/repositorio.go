@@ -5,11 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/andr2116d/puriy/backend/internal/comprobante/aplicacion"
+	"github.com/andr2116d/puriy/backend/internal/comprobante/dominio"
 )
 
 type Repositorio struct {
@@ -48,4 +50,55 @@ func (r *Repositorio) Venta(ctx context.Context, ventaID string) (aplicacion.Ven
 		return aplicacion.Venta{}, fmt.Errorf("leer los asientos de la venta %s: %w", ventaID, err)
 	}
 	return venta, nil
+}
+
+// Reservar bloquea la venta, así dos entregas del mismo evento esperan una a la otra y la segunda
+// encuentra el comprobante de la primera. Subir el contador de la serie bloquea su fila hasta el
+// final de la transacción: varias Lambdas a la vez toman números seguidos, y si algo falla el
+// número vuelve con el rollback, sin dejar un salto.
+func (r *Repositorio) Reservar(ctx context.Context, ventaID string, tipo dominio.Tipo, serie string, ahora time.Time) (dominio.Comprobante, error) {
+	var comprobante dominio.Comprobante
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var existe bool
+		if err := tx.QueryRow(ctx, "SELECT true FROM ventas WHERE id::text = $1 FOR UPDATE", ventaID).Scan(&existe); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return aplicacion.ErrVentaNoExiste
+			}
+			return err
+		}
+		var err error
+		comprobante, err = leer(ctx, tx, ventaID, tipo == dominio.NotaCredito)
+		if !errors.Is(err, aplicacion.ErrSinComprobante) {
+			return err
+		}
+		comprobante = dominio.Comprobante{VentaID: ventaID, Tipo: tipo, Serie: serie, Estado: dominio.EnEmision, Fecha: ahora}
+		if err := tx.QueryRow(ctx, "UPDATE series SET ultimo = ultimo + 1 WHERE serie = $1 RETURNING ultimo", serie).Scan(&comprobante.Numero); err != nil {
+			return fmt.Errorf("tomar el siguiente número de %s: %w", serie, err)
+		}
+		return tx.QueryRow(ctx, `INSERT INTO comprobantes (venta_id, tipo, serie, numero, creado_en)
+			VALUES ($1, $2, $3, $4, $5) RETURNING id`, ventaID, tipo, serie, comprobante.Numero, ahora).Scan(&comprobante.ID)
+	})
+	if err != nil {
+		return dominio.Comprobante{}, fmt.Errorf("reservar el comprobante de la venta %s: %w", ventaID, err)
+	}
+	return comprobante, nil
+}
+
+type consultor interface {
+	QueryRow(ctx context.Context, sql string, argumentos ...any) pgx.Row
+}
+
+func leer(ctx context.Context, base consultor, ventaID string, nota bool) (dominio.Comprobante, error) {
+	c := dominio.Comprobante{VentaID: ventaID}
+	err := base.QueryRow(ctx, `SELECT id, tipo, serie, numero, estado, creado_en FROM comprobantes
+		WHERE venta_id::text = $1 AND (tipo = 'nota_credito') = $2`, ventaID, nota).
+		Scan(&c.ID, &c.Tipo, &c.Serie, &c.Numero, &c.Estado, &c.Fecha)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dominio.Comprobante{}, aplicacion.ErrSinComprobante
+	}
+	if err != nil {
+		return dominio.Comprobante{}, fmt.Errorf("leer el comprobante de la venta %s: %w", ventaID, err)
+	}
+	c.Fecha = c.Fecha.UTC()
+	return c, nil
 }
