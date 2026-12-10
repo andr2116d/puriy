@@ -1,8 +1,10 @@
 package pasarela_test
 
 import (
+	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/andr2116d/puriy/backend/internal/reserva/aplicacion"
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
@@ -17,6 +19,8 @@ func TestSimuladorCobrar(t *testing.T) {
 		motivo string
 	}{
 		{token: "tkn_prueba_aprobada"},
+		{token: "tkn_prueba_sin_fondos", motivo: "Fondos insuficientes"},
+		{token: "tkn_prueba_vencida", motivo: "La tarjeta está vencida"},
 		{token: "tkn_inventado", motivo: "No reconocemos esa tarjeta"},
 	}
 	for _, p := range pruebas {
@@ -35,4 +39,15 @@ func TestSimuladorCobrar(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("una pasarela lenta no responde antes del plazo", func(t *testing.T) {
+		ctx, cancelar := context.WithTimeout(t.Context(), 10*time.Millisecond)
+		defer cancelar()
+
+		_, err := pasarela.Simulador{}.Cobrar(ctx, aplicacion.Cobro{Token: "tkn_prueba_lenta"})
+
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("Cobrar() = %v, quiere que venza el plazo", err)
+		}
+	})
 }
