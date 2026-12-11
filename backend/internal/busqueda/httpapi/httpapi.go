@@ -54,6 +54,13 @@ func (m manejador) ciudades(w http.ResponseWriter, r *http.Request) {
 		responderError(w, r, err)
 		return
 	}
+	// Sin ciudades el entorno todavía no tiene rutas: la lista no se guarda, así aparecen en el
+	// buscador apenas administración las carga.
+	if len(ciudades) == 0 {
+		w.Header().Set("Cache-Control", "no-store")
+		responder(w, r, http.StatusOK, []string{})
+		return
+	}
 	w.Header().Set("Cache-Control", cacheCiudades)
 	responder(w, r, http.StatusOK, ciudades)
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -188,6 +189,19 @@ func TestCiudades(t *testing.T) {
 	}
 	if diff := cmp.Diff([]string{"Chiclayo", "Lima"}, cuerpo[[]string](t, respuesta)); diff != "" {
 		t.Errorf("cuerpo (-quiere +obtenido):\n%s", diff)
+	}
+}
+
+// Un entorno recién creado no tiene ciudades hasta que administración carga las rutas; si CloudFront
+// guardara esa lista vacía, el buscador seguiría sin ciudades hasta una hora después de cargarlas.
+func TestCiudadesSinNinguna(t *testing.T) {
+	respuesta := pedir(t, &buscadorFalso{}, "/api/ciudades")
+
+	if respuesta.Code != http.StatusOK || respuesta.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("respuesta = %d con Cache-Control %q, quiere 200 sin guardar en la caché", respuesta.Code, respuesta.Header().Get("Cache-Control"))
+	}
+	if obtenido := strings.TrimSpace(respuesta.Body.String()); obtenido != "[]" {
+		t.Errorf("cuerpo = %s, quiere una lista vacía", obtenido)
 	}
 }
 
