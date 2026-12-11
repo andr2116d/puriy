@@ -210,3 +210,32 @@ run "el_waf_regional_protege_las_apis_de_sao_paulo" {
     error_message = "El módulo debe dar el ARN del WAF regional para asociarlo a cada API."
   }
 }
+
+run "frena_los_registros_automaticos_por_ip" {
+  command = plan
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.this.rule :
+      regla.name == "limite-registros" &&
+      regla.priority < 20 &&
+      regla.action[0].block[0].custom_response[0].response_code == 429 &&
+      regla.statement[0].rate_based_statement[0].limit == 10 &&
+      regla.statement[0].rate_based_statement[0].evaluation_window_sec == 600 &&
+      regla.statement[0].rate_based_statement[0].aggregate_key_type == "IP"
+    ])
+    error_message = "Más de 10 registros desde una IP en 10 minutos, la ventana más larga de WAF, deben responder 429 antes que el límite general."
+  }
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.this.rule :
+      regla.name == "limite-registros" &&
+      toset([
+        for condicion in regla.statement[0].rate_based_statement[0].scope_down_statement[0].and_statement[0].statement :
+        condicion.byte_match_statement[0].search_string
+      ]) == toset(["/api/cuentas", "POST"])
+    ])
+    error_message = "El límite de registros solo debe contar los POST a /api/cuentas."
+  }
+}
