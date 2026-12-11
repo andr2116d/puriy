@@ -13,6 +13,13 @@ type Ventas interface {
 	CompraHecha(ctx context.Context, codigo string, huellaDocumento []byte) (dominio.CompraHecha, error)
 }
 
+// Intentos cuenta las búsquedas fallidas de cada conexión.
+type Intentos interface {
+	Bloqueada(ctx context.Context, conexion string) (bool, error)
+	// SumarFallo bloquea la conexión cuando llega a dominio.MaximoIntentosFallidos.
+	SumarFallo(ctx context.Context, conexion string) error
+}
+
 // Consultas atiende a quien compró sin cuenta y vuelve a buscar su compra.
 type Consultas struct {
 	ventas  Ventas
