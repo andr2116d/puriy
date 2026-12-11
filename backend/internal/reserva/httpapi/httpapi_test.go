@@ -216,7 +216,7 @@ func TestMapaCompraYSoltar(t *testing.T) {
 	})
 }
 
-const viajeros = `{"pasajeros":[{"asiento":3,"tipoDocumento":"DNI","numeroDocumento":"45678912","nombres":"Ana","apellidos":"Quispe","fechaNacimiento":"1990-03-02"}],"contacto":{"correo":"ana@correo.test","celular":"987654321"},"ruc":""}`
+const viajeros = `{"pasajeros":[{"asiento":3,"tipoDocumento":"DNI","numeroDocumento":"45678912","nombres":"Ana","apellidos":"Quispe","fechaNacimiento":"1990-03-02"}],"contacto":{"correo":"ana@correo.test","celular":"987654321","tipoDocumento":"DNI","numeroDocumento":"70000001"},"ruc":""}`
 
 func TestPasajeros(t *testing.T) {
 	guardados := &datosEnMemoria{}
@@ -230,7 +230,7 @@ func TestPasajeros(t *testing.T) {
 	}
 	quiere := dominio.Viajeros{
 		Pasajeros: []dominio.Pasajero{{Asiento: 3, TipoDocumento: "DNI", NumeroDocumento: "45678912", Nombres: "Ana", Apellidos: "Quispe", Nacimiento: time.Date(1990, 3, 2, 0, 0, 0, 0, time.UTC)}},
-		Contacto:  dominio.Contacto{Correo: "ana@correo.test", Celular: "987654321"},
+		Contacto:  dominio.Contacto{Correo: "ana@correo.test", Celular: "987654321", TipoDocumento: "DNI", NumeroDocumento: "70000001"},
 	}
 	if diff := cmp.Diff(quiere, guardados.viajeros); diff != "" {
 		t.Errorf("viajeros (-quiere +obtenido):\n%s", diff)
@@ -258,6 +258,10 @@ func TestPasajerosRechazados(t *testing.T) {
 			quiere: map[string]any{"codigo": "datos-invalidos", "campo": "ruc", "error": "El RUC tiene 11 dígitos."}},
 		{nombre: "fecha mal escrita", cuerpo: strings.Replace(viajeros, "1990-03-02", "02/03/1990", 1), estado: 400,
 			quiere: map[string]any{"codigo": "datos-invalidos", "campo": "pasajeros.0.fechaNacimiento", "error": "Revisa la fecha de nacimiento."}},
+		{nombre: "el correo ya tiene 2 compras en curso", err: dominio.ErrDemasiadasCompras, cuerpo: viajeros, estado: 429,
+			quiere: map[string]any{"codigo": "demasiadas-compras", "error": "Ya tienes 2 compras con asientos apartados. Termina o suelta una para seguir."}},
+		{nombre: "documento de quien compra mal escrito", err: dominio.DatoInvalido{Campo: "contacto.numeroDocumento", Regla: dominio.ErrDocumentoInvalido}, cuerpo: viajeros, estado: 400,
+			quiere: map[string]any{"codigo": "datos-invalidos", "campo": "contacto.numeroDocumento", "error": "Revisa el número de documento."}},
 		{nombre: "falla el cifrado", err: errors.New("KMS no responde"), cuerpo: viajeros, estado: 500,
 			quiere: map[string]any{"error": "Internal Server Error"}},
 	}
@@ -275,7 +279,7 @@ func TestPasajerosRechazados(t *testing.T) {
 			}
 		})
 	}
-	for _, secreto := range []string{"45678912", "ana@correo.test", "987654321", "Quispe"} {
+	for _, secreto := range []string{"45678912", "70000001", "ana@correo.test", "987654321", "Quispe"} {
 		if strings.Contains(registro.String(), secreto) {
 			t.Errorf("los logs muestran %q: %s", secreto, registro.String())
 		}

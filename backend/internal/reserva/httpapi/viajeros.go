@@ -30,8 +30,10 @@ type pasajero struct {
 type viajeros struct {
 	Pasajeros []pasajero `json:"pasajeros"`
 	Contacto  struct {
-		Correo  string `json:"correo"`
-		Celular string `json:"celular"`
+		Correo          string `json:"correo"`
+		Celular         string `json:"celular"`
+		TipoDocumento   string `json:"tipoDocumento"`
+		NumeroDocumento string `json:"numeroDocumento"`
 	} `json:"contacto"`
 	RUC string `json:"ruc"`
 }
@@ -58,8 +60,13 @@ func (m manejador) guardarViajeros(w http.ResponseWriter, r *http.Request) {
 
 func aViajeros(cuerpo viajeros) (dominio.Viajeros, error) {
 	datos := dominio.Viajeros{
-		Contacto: dominio.Contacto{Correo: cuerpo.Contacto.Correo, Celular: cuerpo.Contacto.Celular},
-		RUC:      cuerpo.RUC,
+		Contacto: dominio.Contacto{
+			Correo:          cuerpo.Contacto.Correo,
+			Celular:         cuerpo.Contacto.Celular,
+			TipoDocumento:   cuerpo.Contacto.TipoDocumento,
+			NumeroDocumento: cuerpo.Contacto.NumeroDocumento,
+		},
+		RUC: cuerpo.RUC,
 	}
 	for i, p := range cuerpo.Pasajeros {
 		nacimiento, err := time.Parse(time.DateOnly, p.FechaNacimiento)
