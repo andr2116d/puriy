@@ -1,0 +1,123 @@
+package httpapi_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+
+	acceso "github.com/andr2116d/puriy/backend/internal/acceso/aplicacion"
+	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
+	"github.com/andr2116d/puriy/backend/internal/reserva/httpapi"
+)
+
+type viajesEnMemoria struct {
+	pagina   dominio.PaginaDeViajes
+	err      error
+	llamadas int
+	usuario  string
+	cuales   dominio.CualesViajes
+	numero   int
+}
+
+func (v *viajesEnMemoria) Listar(_ context.Context, usuarioID string, cuales dominio.CualesViajes, pagina int) (dominio.PaginaDeViajes, error) {
+	v.llamadas++
+	v.usuario, v.cuales, v.numero = usuarioID, cuales, pagina
+	return v.pagina, v.err
+}
+
+func pedirMisViajes(viajes *viajesEnMemoria, token, consulta string) *httptest.ResponseRecorder {
+	ruteador := http.NewServeMux()
+	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificadorDeEmbarque{}), httpapi.Servicios{Viajes: viajes}, func() time.Time { return ahora })
+	r := httptest.NewRequest(http.MethodGet, "/api/mis-viajes"+consulta, nil)
+	if token != "" {
+		r.Header.Set("Authorization", "Bearer "+token)
+	}
+	respuesta := httptest.NewRecorder()
+	ruteador.ServeHTTP(respuesta, r)
+	return respuesta
+}
+
+func TestMisViajes(t *testing.T) {
+	salida := time.Date(2027, 1, 12, 20, 0, 0, 0, time.UTC)
+	unViaje := dominio.PaginaDeViajes{
+		Viajes: []dominio.Viaje{{Codigo: "venta-1", Origen: "Lima", Destino: "Trujillo", SaleEn: salida,
+			Asientos: []int{2, 3}, TotalCentimos: 9000, Estado: dominio.ViajePagado}},
+		HayMas: true,
+	}
+	quiereUnViaje := map[string]any{
+		"viajes": []any{map[string]any{"codigo": "venta-1", "origen": "Lima", "destino": "Trujillo",
+			"saleEn": "2027-01-12T20:00:00Z", "asientos": []any{float64(2), float64(3)},
+			"totalCentimos": float64(9000), "estado": "pagado"}},
+		"hayMas": true,
+	}
+	pruebas := []struct {
+		nombre   string
+		token    string
+		consulta string
+		pagina   dominio.PaginaDeViajes
+		err      error
+		codigo   int
+		quiere   map[string]any
+		llamadas int
+	}{
+		{nombre: "lista los viajes de la cuenta", token: "pasajera", consulta: "?tipo=anteriores&pagina=2", pagina: unViaje,
+			codigo: 200, quiere: quiereUnViaje, llamadas: 1},
+		{nombre: "sin tipo ni página pide los próximos, página 1", token: "pasajera", pagina: unViaje,
+			codigo: 200, quiere: quiereUnViaje, llamadas: 1},
+		{nombre: "sin viajes responde una lista vacía y no null", token: "pasajera",
+			codigo: 200, quiere: map[string]any{"viajes": []any{}, "hayMas": false}, llamadas: 1},
+		{nombre: "cualquier rol con sesión puede verlos", token: "embarque", pagina: unViaje,
+			codigo: 200, quiere: quiereUnViaje, llamadas: 1},
+		{nombre: "sin sesión no entra", codigo: 401},
+		{nombre: "una página que no es un número se rechaza", token: "pasajera", consulta: "?pagina=abc", codigo: 400,
+			quiere: map[string]any{"error": "El pedido no es válido."}},
+		{nombre: "una página que no existe responde 400", token: "pasajera", consulta: "?pagina=0", err: dominio.ErrConsultaInvalida, codigo: 400,
+			quiere: map[string]any{"error": "Esa lista de viajes no existe.", "codigo": "consulta-invalida"}, llamadas: 1},
+		{nombre: "un error inesperado no cuenta detalles", token: "pasajera", err: errors.New("se cayó la base"), codigo: 500,
+			quiere: map[string]any{"error": "Internal Server Error"}, llamadas: 1},
+	}
+	for _, p := range pruebas {
+		t.Run(p.nombre, func(t *testing.T) {
+			viajes := &viajesEnMemoria{pagina: p.pagina, err: p.err}
+
+			respuesta := pedirMisViajes(viajes, p.token, p.consulta)
+
+			if respuesta.Code != p.codigo {
+				t.Fatalf("GET mis-viajes = %d %s, quiere %d", respuesta.Code, respuesta.Body, p.codigo)
+			}
+			if viajes.llamadas != p.llamadas {
+				t.Errorf("llamadas al servicio = %d, quiere %d", viajes.llamadas, p.llamadas)
+			}
+			if p.quiere != nil {
+				if diff := cmp.Diff(p.quiere, cuerpoDe(t, respuesta)); diff != "" {
+					t.Errorf("cuerpo (-quiere +obtiene):\n%s", diff)
+				}
+			}
+		})
+	}
+
+	t.Run("la cuenta sale del token y el tipo y la página, de la dirección", func(t *testing.T) {
+		viajes := &viajesEnMemoria{}
+
+		pedirMisViajes(viajes, "pasajera", "?tipo=anteriores&pagina=3")
+
+		if viajes.usuario != "pasajera-1" || viajes.cuales != dominio.ViajesAnteriores || viajes.numero != 3 {
+			t.Errorf("Listar(%q, %q, %d), quiere pasajera-1, anteriores y 3", viajes.usuario, viajes.cuales, viajes.numero)
+		}
+	})
+
+	t.Run("sin tipo ni página usa próximos y la página 1", func(t *testing.T) {
+		viajes := &viajesEnMemoria{}
+
+		pedirMisViajes(viajes, "pasajera", "")
+
+		if viajes.cuales != dominio.ViajesProximos || viajes.numero != 1 {
+			t.Errorf("Listar(%q, %d), quiere próximos y 1", viajes.cuales, viajes.numero)
+		}
+	})
+}
