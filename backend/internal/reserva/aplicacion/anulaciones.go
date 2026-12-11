@@ -24,12 +24,6 @@ type Embarques interface {
 	Abordo(ctx context.Context, ventaID string) (bool, error)
 }
 
-// SinEmbarques es el control provisional mientras el embarque (HU19) no registre quién subió al bus:
-// nadie ha embarcado. HU19 lo reemplaza sin tocar el resto.
-type SinEmbarques struct{}
-
-func (SinEmbarques) Abordo(context.Context, string) (bool, error) { return false, nil }
-
 type Anulaciones struct {
 	anulador  Anulador
 	embarques Embarques
