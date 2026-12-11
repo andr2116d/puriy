@@ -77,9 +77,18 @@ variable "configuracion" {
       host    = string
       dominio = string
     }))
+    desafio = optional(object({
+      url    = string
+      origen = string
+    }))
   })
-  description = "Configuración pública que la web lee al arrancar desde config.json. Nunca lleva secretos: cualquiera puede leerla."
+  description = "Configuración pública que la web lee al arrancar desde config.json. Nunca lleva secretos: cualquiera puede leerla. El desafío es el SDK de WAF, que la web carga para resolverlo cuando compra sin cuenta."
   nullable    = false
+
+  validation {
+    condition     = alltrue([for desafio in var.configuracion.desafio[*] : startswith(desafio.url, "${desafio.origen}/") && can(regex("^https://[a-z0-9.-]+$", desafio.origen))])
+    error_message = "El SDK del desafío debe ir por HTTPS y su dirección debe estar dentro de su origen."
+  }
 }
 
 variable "retencion_versiones_dias" {
