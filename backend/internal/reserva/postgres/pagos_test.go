@@ -24,8 +24,9 @@ func conPasajero(t *testing.T, r *postgres.Repositorio, salida int64, titular st
 		t.Fatalf("Apartar() = %v", err)
 	}
 	datos := aplicacion.ViajerosProtegidos{
-		Pasajeros: []aplicacion.PasajeroProtegido{{Asiento: asiento, Huella: []byte(huella), Datos: []byte("cifrado")}},
-		Contacto:  []byte("contacto cifrado"),
+		Pasajeros:    []aplicacion.PasajeroProtegido{{Asiento: asiento, Huella: []byte(huella), Datos: []byte("cifrado")}},
+		Contacto:     []byte("contacto cifrado"),
+		HuellaCorreo: []byte("correo-" + titular), HuellaDocumento: []byte("documento-" + titular),
 	}
 	if err := r.GuardarViajeros(t.Context(), compra, datos, en); err != nil {
 		t.Fatalf("GuardarViajeros() = %v", err)
@@ -130,6 +131,13 @@ func TestConfirmarVenta(t *testing.T) {
 			if n := contar(t, pool, sql); n != quiere {
 				t.Errorf("%s = %d, quiere %d", sql, n, quiere)
 			}
+		}
+	})
+
+	t.Run("la venta guarda las huellas del contacto de quien compró", func(t *testing.T) {
+		sql := "SELECT count(*) FROM ventas WHERE huella_correo = convert_to('correo-ana', 'UTF8') AND huella_documento = convert_to('documento-ana', 'UTF8')"
+		if n := contar(t, pool, sql); n != 1 {
+			t.Errorf("%s = %d, quiere 1", sql, n)
 		}
 	})
 

@@ -28,8 +28,10 @@ var vendido = tipoDeCambio{evento: "AsientoVendido", estado: "vendido"}
 
 // detalle es la copia de lo que se cobra.
 type detalle struct {
-	Asientos []dominio.AsientoCobrado
-	Contacto []byte
+	Asientos        []dominio.AsientoCobrado
+	Contacto        []byte
+	HuellaCorreo    []byte
+	HuellaDocumento []byte
 }
 
 // asientosACobrar son los apartados de la compra con su precio y los datos de quien viaja.
@@ -76,6 +78,7 @@ func ultimoPago(ctx context.Context, db consultor, compraID, titular string) (do
 		return dominio.Pago{}, false, err
 	}
 	pago.Asientos, pago.Contacto = copia.Asientos, copia.Contacto
+	pago.HuellaCorreo, pago.HuellaDocumento = copia.HuellaCorreo, copia.HuellaDocumento
 	return pago, true, nil
 }
 
@@ -146,8 +149,9 @@ func (r *Repositorio) Iniciar(ctx context.Context, compraID, titular string, aho
 		if err != nil {
 			return err
 		}
-		var contacto []byte
-		err = tx.QueryRow(ctx, "SELECT datos FROM contactos WHERE compra_id::text = $1", compraID).Scan(&contacto)
+		var contacto, huellaCorreo, huellaDocumento []byte
+		err = tx.QueryRow(ctx, "SELECT datos, huella_correo, huella_documento FROM contactos WHERE compra_id::text = $1", compraID).
+			Scan(&contacto, &huellaCorreo, &huellaDocumento)
 		if errors.Is(err, pgx.ErrNoRows) || len(asientos) != len(compra.Asientos) {
 			return dominio.ErrFaltanDatos
 		}
@@ -159,13 +163,14 @@ func (r *Repositorio) Iniciar(ctx context.Context, compraID, titular string, aho
 				return dominio.ErrFaltanDatos
 			}
 		}
-		copia, err := json.Marshal(detalle{Asientos: asientos, Contacto: contacto})
+		copia, err := json.Marshal(detalle{Asientos: asientos, Contacto: contacto, HuellaCorreo: huellaCorreo, HuellaDocumento: huellaDocumento})
 		if err != nil {
 			return err
 		}
 		pago = dominio.Pago{
 			CompraID: compraID, Titular: titular, SalidaID: compra.SalidaID, Tramo: compra.Tramo,
-			Asientos: asientos, Contacto: contacto, MontoCentimos: total, Estado: dominio.EnCurso,
+			Asientos: asientos, Contacto: contacto, HuellaCorreo: huellaCorreo, HuellaDocumento: huellaDocumento,
+			MontoCentimos: total, Estado: dominio.EnCurso,
 		}
 		nuevo = true
 		return tx.QueryRow(ctx, `INSERT INTO pagos (compra_id, titular, salida_id, origen, destino, monto_centimos, estado, detalle, creado_en)
@@ -239,9 +244,10 @@ func vender(ctx context.Context, tx pgx.Tx, pago dominio.Pago, cargoID, codigo s
 		}
 	}
 	var ventaID string
-	err := tx.QueryRow(ctx, `INSERT INTO ventas (codigo, pago_id, salida_id, origen, destino, titular, total_centimos, contacto, creado_en)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-		codigo, pago.ID, pago.SalidaID, pago.Tramo.Origen, pago.Tramo.Destino, pago.Titular, pago.MontoCentimos, pago.Contacto, ahora).Scan(&ventaID)
+	err := tx.QueryRow(ctx, `INSERT INTO ventas (codigo, pago_id, salida_id, origen, destino, titular, total_centimos, contacto,
+		huella_correo, huella_documento, creado_en) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+		codigo, pago.ID, pago.SalidaID, pago.Tramo.Origen, pago.Tramo.Destino, pago.Titular, pago.MontoCentimos, pago.Contacto,
+		pago.HuellaCorreo, pago.HuellaDocumento, ahora).Scan(&ventaID)
 	if err != nil {
 		return err
 	}
