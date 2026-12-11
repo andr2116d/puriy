@@ -1,3 +1,4 @@
+import type { CompraHecha, Consulta } from '../dominio/consulta'
 import type { Asiento, Compra, TramoDeSalida } from '../dominio/mapa'
 import type { Pago } from '../dominio/pago'
 import type { Persona, Viajeros } from '../dominio/viajeros'
@@ -47,4 +48,8 @@ export interface AvisosDeAsientos {
 
 export interface SesionesDeCompra {
   sesionVigente(): Promise<{ acceso: string } | null>
+}
+
+export interface ApiConsultas {
+  buscarCompra(consulta: Consulta): Promise<CompraHecha>
 }
