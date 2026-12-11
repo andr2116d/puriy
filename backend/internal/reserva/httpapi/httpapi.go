@@ -11,6 +11,7 @@ import (
 	"time"
 
 	acceso "github.com/andr2116d/puriy/backend/internal/acceso/aplicacion"
+	accesodominio "github.com/andr2116d/puriy/backend/internal/acceso/dominio"
 	accesohttp "github.com/andr2116d/puriy/backend/internal/acceso/httpapi"
 	programacion "github.com/andr2116d/puriy/backend/internal/programacion/dominio"
 	"github.com/andr2116d/puriy/backend/internal/reserva/aplicacion"
@@ -35,20 +36,22 @@ type Apartados interface {
 
 // Servicios son los casos de uso que atienden estas rutas.
 type Servicios struct {
-	Apartados Apartados
-	Datos     Datos
-	Pagos     Pagos
+	Apartados   Apartados
+	Datos       Datos
+	Pagos       Pagos
+	Anulaciones Anulaciones
 }
 
 type manejador struct {
-	apartados Apartados
-	datos     Datos
-	pagos     Pagos
-	ahora     func() time.Time
+	apartados   Apartados
+	datos       Datos
+	pagos       Pagos
+	ahora       func() time.Time
+	anulaciones Anulaciones
 }
 
 func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servicios Servicios, ahora func() time.Time) {
-	m := manejador{apartados: servicios.Apartados, datos: servicios.Datos, pagos: servicios.Pagos, ahora: ahora}
+	m := manejador{apartados: servicios.Apartados, datos: servicios.Datos, pagos: servicios.Pagos, anulaciones: servicios.Anulaciones, ahora: ahora}
 	admitir := accesohttp.Admitir(autorizacion)
 	for ruta, funcion := range map[string]http.HandlerFunc{
 		"GET /api/salidas/{salida}/asientos":              m.mapa,
@@ -61,6 +64,9 @@ func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servi
 	} {
 		ruteador.Handle(ruta, admitir(funcion))
 	}
+
+	// Anular una venta es solo del supervisor; el 2FA de su grupo lo exige Cognito, no esta ruta.
+	ruteador.Handle("POST /api/ventas/{venta}/anulacion", accesohttp.Exigir(autorizacion, accesodominio.Supervisor)(http.HandlerFunc(m.anular)))
 }
 
 type asiento struct {
@@ -214,6 +220,10 @@ func rechazos() []rechazo {
 		{dominio.ErrFaltanDatos, http.StatusConflict, "faltan-datos", "Completa los datos de los pasajeros antes de pagar."},
 		{dominio.ErrPagoDevuelto, http.StatusConflict, "pago-devuelto", "El asiento ya no estaba disponible. Te devolvimos el dinero."},
 		{dominio.ErrDocumentoRepetido, http.StatusConflict, "documento-repetido", "Esta persona ya tiene un asiento en este viaje."},
+		{dominio.ErrFaltaMotivo, http.StatusBadRequest, "falta-motivo", "Escribe el motivo de la anulación."},
+		{dominio.ErrYaEmbarco, http.StatusConflict, "ya-embarco", "El pasajero ya embarcó."},
+		{dominio.ErrVentaAnulada, http.StatusConflict, "venta-anulada", "La venta ya está anulada."},
+		{dominio.ErrVentaNoExiste, http.StatusNotFound, "venta-no-existe", "La venta no existe."},
 	}
 }
 

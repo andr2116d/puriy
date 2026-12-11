@@ -24,6 +24,7 @@ func NuevoRepositorio(pool *pgxpool.Pool) *Repositorio {
 
 // Venta lee la venta con las ciudades de su tramo y sus asientos en orden de número. El id se
 // compara como texto, así un id que no es uuid da «no existe» y no un error de la base.
+// Los asientos de una venta anulada están en asientos_anulados, y la nota de crédito los necesita.
 func (r *Repositorio) Venta(ctx context.Context, ventaID string) (aplicacion.Venta, error) {
 	venta := aplicacion.Venta{ID: ventaID}
 	err := r.pool.QueryRow(ctx, `SELECT v.contacto, tor.ciudad, tde.ciudad
@@ -40,8 +41,10 @@ func (r *Repositorio) Venta(ctx context.Context, ventaID string) (aplicacion.Ven
 	if err != nil {
 		return aplicacion.Venta{}, fmt.Errorf("leer la venta %s: %w", ventaID, err)
 	}
-	filas, err := r.pool.Query(ctx, `SELECT asiento, precio_centimos, datos FROM asientos_vendidos
-		WHERE venta_id::text = $1 ORDER BY asiento`, ventaID)
+	filas, err := r.pool.Query(ctx, `SELECT asiento, precio_centimos, datos FROM asientos_vendidos WHERE venta_id::text = $1
+		UNION ALL
+		SELECT asiento, precio_centimos, datos FROM asientos_anulados WHERE venta_id::text = $1
+		ORDER BY asiento`, ventaID)
 	if err != nil {
 		return aplicacion.Venta{}, fmt.Errorf("leer los asientos de la venta %s: %w", ventaID, err)
 	}
