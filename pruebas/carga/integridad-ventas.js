@@ -29,6 +29,16 @@ export const options = {
       maxDuration: '5m',
     },
   },
+  thresholds: {
+    // Se aparta y se vende exactamente un asiento por cada uno de los disputados: ni uno más, que
+    // sería una venta doble, ni uno menos, que sería un asiento perdido.
+    apartados_logrados: [`count==${esperados}`],
+    // Cada asiento apartado termina con un pago aprobado, y cada pago aprobado con su asiento: así
+    // no hay pago sin boleto ni boleto sin pago.
+    pagos_aprobados: [`count==${esperados}`],
+    // Todas las respuestas fueron las esperadas: apartar, asiento ocupado, datos, pago y mapa.
+    checks: ['rate==1'],
+  },
 }
 
 // El viaje y los asientos se eligen una sola vez, para que todas las personas disputen los mismos.
