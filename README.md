@@ -181,6 +181,21 @@ $env:PASARELA_CONSULTA = "rechazado"; docker compose up infra-local
 
 En dev, la dirección de la API de avisos es la salida `url_avisos_pago` del entorno. Un aviso de un pago que no existe responde 200 y la Lambda lo anota como «aviso de un pago que no existe», sin cambiar nada, así se comprueba el camino sin comprar.
 
+## Boletos
+
+Cada pasajero de una venta confirmada recibe su boleto en PDF con un QR. La Lambda `generar-boleto` escucha `VentaConfirmada` en su propia cola FIFO del tema de ventas, descifra el nombre y el documento del pasajero, firma el QR y deja el PDF en `boletos/<venta>/<asiento>.pdf` del bucket de documentos. Al final anota los boletos en la tabla `boletos` y publica `BoletoGenerado`, que es lo que espera el correo:
+
+- **QR**: lleva solo `<venta>:<asiento>` y su firma, nunca el nombre, el documento ni el correo. La firma la hace KMS con una llave de curva elíptica que solo firma y verifica, y la clave privada nunca sale de AWS.
+- **Embarque**: la API verifica la firma con KMS antes de buscar el boleto en la base. Un QR con un carácter cambiado, firmado para otro asiento o sin firma se rechaza con «El código del boleto no es válido.», y un boleto ya escaneado, con «Este boleto ya se usó.».
+- **Reintentos**: el PDF va en una ruta fija, así un reintento lo reescribe en lugar de duplicarlo, y si el evento llega dos veces solo se hacen los boletos que faltan. Tras cinco fallos, el mensaje pasa a la cola de errores, que tiene alarma.
+- **Venta anulada**: si se anula antes de que la Lambda llegue, ya no tiene asientos vendidos y no sale ningún boleto.
+
+En local, los boletos quedan en el S3 de LocalStack y se bajan con las credenciales de prueba:
+
+```sh
+aws --endpoint-url http://localhost:4566 s3 cp s3://puriy-project-local-documentos-000000000000/boletos/<venta>/<asiento>.pdf .
+```
+
 ## Respaldos
 
 AWS Backup copia la base de prod todos los días y la guarda 35 días, y la de los domingos 185 días. Cada copia va también a us-east-1, para recuperar la base si São Paulo cae. Dev hace lo mismo con copias diarias por 7 días, así cada noche prueba también la copia a us-east-1, y qa no tiene, porque se rehace.
