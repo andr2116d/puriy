@@ -11,7 +11,10 @@ import (
 	"github.com/andr2116d/puriy/backend/internal/reserva/pasarela"
 )
 
-var _ aplicacion.Pasarela = pasarela.Simulador{}
+var (
+	_ aplicacion.Pasarela         = pasarela.Simulador{}
+	_ aplicacion.ConsultaDeCobros = pasarela.Simulador{}
+)
 
 func TestSimuladorCobrar(t *testing.T) {
 	pruebas := []struct {
@@ -48,6 +51,39 @@ func TestSimuladorCobrar(t *testing.T) {
 
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("Cobrar() = %v, quiere que venza el plazo", err)
+		}
+	})
+}
+
+func TestSimuladorConsultar(t *testing.T) {
+	pruebas := []struct {
+		respuesta string
+		quiere    dominio.Cargo
+		existe    bool
+	}{
+		{respuesta: "", quiere: dominio.Cargo{ID: "chr_simulado_pago-1", Estado: dominio.CargoAprobado}, existe: true},
+		{respuesta: "aprobado", quiere: dominio.Cargo{ID: "chr_simulado_pago-1", Estado: dominio.CargoAprobado}, existe: true},
+		{respuesta: "rechazado", quiere: dominio.Cargo{ID: "chr_simulado_pago-1", Estado: dominio.CargoRechazado, Motivo: "Fondos insuficientes"}, existe: true},
+		{respuesta: "sin_cobro"},
+	}
+	for _, p := range pruebas {
+		t.Run("responde "+p.respuesta, func(t *testing.T) {
+			simulador, err := pasarela.NuevoSimulador(p.respuesta)
+			if err != nil {
+				t.Fatalf("NuevoSimulador(%q) = %v", p.respuesta, err)
+			}
+
+			cargo, existe, err := simulador.Consultar(t.Context(), "pago-1")
+
+			if err != nil || existe != p.existe || cargo != p.quiere {
+				t.Errorf("Consultar() = (%+v, %v, %v), quiere (%+v, %v, nil)", cargo, existe, err, p.quiere, p.existe)
+			}
+		})
+	}
+
+	t.Run("rechaza una respuesta que no conoce", func(t *testing.T) {
+		if _, err := pasarela.NuevoSimulador("tal_vez"); err == nil {
+			t.Error("NuevoSimulador(tal_vez) = nil, quiere un error")
 		}
 	})
 }
