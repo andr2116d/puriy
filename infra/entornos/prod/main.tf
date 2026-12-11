@@ -160,6 +160,10 @@ module "frontend" {
       host    = module.tiempo_real.dominio_http
       dominio = module.tiempo_real.dominio_tiempo_real
     }
+    desafio = {
+      url    = module.proteccion.integracion_url
+      origen = module.proteccion.integracion_origen
+    }
   }
 }
 
