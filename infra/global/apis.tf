@@ -148,17 +148,25 @@ data "aws_iam_policy_document" "escritura_apis" {
     resources = ["${local.arn_waf_regional}/managedruleset/*/*"]
   }
 
-  # Asociar el WAF a un stage pide permiso de WAF sobre el WAF, que ya va por su nombre, y de API
-  # Gateway sobre el stage, que lleva la etiqueta de su API. WAF no admite condiciones por etiqueta.
+  # Asociar el WAF a un stage pide permiso de WAF sobre el WAF, que va por su nombre, y de API Gateway
+  # sobre el stage. API Gateway no revisa la etiqueta del stage en esta acción aunque la tenga, así que
+  # no se puede acotar por entorno; lo que limita es que cada entorno solo asocia su propio WAF.
   statement {
-    sid       = "PonerElWafEnLosStagesDelEntorno"
+    sid       = "PonerElWafEnLosStages"
     actions   = ["apigateway:SetWebACL"]
     resources = ["${local.arn_apigateway}/restapis/*/stages/*"]
+  }
 
-    condition {
-      test     = "StringEquals"
-      variable = "aws:ResourceTag/Entorno"
-      values   = [each.key]
+  # Soltar el WAF de un stage solo pide permiso sobre el stage, sin nombrar el WAF, y por eso tampoco
+  # se puede acotar. Solo lo tienen dev y qa, que se destruyen; prod no, para que nadie le quite el
+  # WAF a la API de otro entorno desde ellos.
+  dynamic "statement" {
+    for_each = each.key == "prod" ? [] : [true]
+
+    content {
+      sid       = "SoltarElWafAlDestruirElEntorno"
+      actions   = ["wafv2:DisassociateWebACL"]
+      resources = ["${local.arn_apigateway}/restapis/*/stages/*"]
     }
   }
 }
