@@ -42,6 +42,7 @@ type Servicios struct {
 	Anulaciones Anulaciones
 	Escaneos    Escaneos
 	Consultas   Consultas
+	Viajes      Viajes
 }
 
 type manejador struct {
@@ -52,10 +53,11 @@ type manejador struct {
 	anulaciones Anulaciones
 	escaneos    Escaneos
 	consultas   Consultas
+	viajes      Viajes
 }
 
 func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servicios Servicios, ahora func() time.Time) {
-	m := manejador{apartados: servicios.Apartados, datos: servicios.Datos, pagos: servicios.Pagos, anulaciones: servicios.Anulaciones, escaneos: servicios.Escaneos, consultas: servicios.Consultas, ahora: ahora}
+	m := manejador{apartados: servicios.Apartados, datos: servicios.Datos, pagos: servicios.Pagos, anulaciones: servicios.Anulaciones, escaneos: servicios.Escaneos, consultas: servicios.Consultas, viajes: servicios.Viajes, ahora: ahora}
 	admitir := accesohttp.Admitir(autorizacion)
 	for ruta, funcion := range map[string]http.HandlerFunc{
 		"GET /api/salidas/{salida}/asientos":              m.mapa,
@@ -75,6 +77,11 @@ func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servi
 
 	// Embarcar es solo del agente de embarque; escanea a nombre de quien tiene la sesión.
 	ruteador.Handle("POST /api/salidas/{salida}/embarques", accesohttp.Exigir(autorizacion, accesodominio.AgenteEmbarque)(http.HandlerFunc(m.embarcar)))
+
+	// Mis viajes es de cualquier cuenta con sesión; quien compró sin cuenta no lo tiene.
+	ruteador.Handle("GET /api/mis-viajes", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.misViajes)))
+
+	ruteador.Handle("GET /api/mis-viajes/{codigo}", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.unViaje)))
 }
 
 type asiento struct {
@@ -238,6 +245,7 @@ func rechazos() []rechazo {
 		{dominio.ErrBoletoAnulado, http.StatusConflict, "boleto-anulado", "Este boleto fue anulado."},
 		{dominio.ErrBoletoYaUsado, http.StatusConflict, "boleto-usado", "Este boleto ya se usó."},
 		{dominio.ErrCompraNoEncontrada, http.StatusNotFound, "compra-no-encontrada", "No encontramos una compra con ese código y documento. Revisa los dos e inténtalo otra vez."},
+		{dominio.ErrConsultaInvalida, http.StatusBadRequest, "consulta-invalida", "Esa lista de viajes no existe."},
 	}
 }
 
