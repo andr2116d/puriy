@@ -54,3 +54,12 @@ run "el_cierre_del_embarque_se_programa_desde_el_entorno" {
     error_message = "El entorno debe declarar la función generar-manifiesto con su propio nombre de entorno."
   }
 }
+
+run "la_lambda_emitir_comprobante_se_vigila_desde_el_entorno" {
+  command = plan
+
+  assert {
+    condition     = contains(module.observacion.funciones_vigiladas, "emitir-comprobante")
+    error_message = "El entorno debe vigilar la Lambda emitir-comprobante: sin sus alarmas, una venta sin comprobante pasaría sin aviso."
+  }
+}
