@@ -1,6 +1,7 @@
 package postgres_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -113,6 +114,47 @@ func TestMisViajes(t *testing.T) {
 		}
 		if n := len(leer(t, dominio.ViajesProximos, ahora, 2, 2)); n != 1 {
 			t.Errorf("segunda página = %d, quiere 1", n)
+		}
+	})
+}
+
+func TestMiViaje(t *testing.T) {
+	pool, repositorio, salida := conSalida(t)
+	cuenta := dominio.TitularDeCuenta("cuenta-ana")
+	suya := conVenta(t, pool, repositorio, salida, "ana", 1, "chr_1")
+	ajena := conVenta(t, pool, repositorio, salida, "marco", 2, "chr_2")
+	aNombreDe(t, pool, suya, cuenta)
+	aNombreDe(t, pool, ajena, dominio.TitularDeCuenta("cuenta-otra"))
+	codigoSuyo := codigoDeLaVenta(t, pool, suya)
+	codigoAjeno := codigoDeLaVenta(t, pool, ajena)
+
+	t.Run("lee un boleto de la cuenta con su estado", func(t *testing.T) {
+		viaje, err := repositorio.MiViaje(t.Context(), cuenta, codigoSuyo)
+
+		if err != nil {
+			t.Fatalf("MiViaje() = %v", err)
+		}
+		if viaje.Codigo != codigoSuyo || viaje.Estado != dominio.ViajePagado || !slices.Equal(viaje.Asientos, []int{1}) {
+			t.Errorf("MiViaje() = %+v, quiere %s pagado con el asiento 1", viaje, codigoSuyo)
+		}
+		if viaje.Origen == "" || viaje.Destino == "" || viaje.SaleEn.IsZero() {
+			t.Errorf("MiViaje() = %+v, quiere origen, destino y hora", viaje)
+		}
+	})
+
+	t.Run("el boleto de otra cuenta no existe", func(t *testing.T) {
+		_, err := repositorio.MiViaje(t.Context(), cuenta, codigoAjeno)
+
+		if !errors.Is(err, dominio.ErrBoletoNoExiste) {
+			t.Errorf("MiViaje() = %v, quiere ErrBoletoNoExiste", err)
+		}
+	})
+
+	t.Run("un código que no existe no existe", func(t *testing.T) {
+		_, err := repositorio.MiViaje(t.Context(), cuenta, "no-existe")
+
+		if !errors.Is(err, dominio.ErrBoletoNoExiste) {
+			t.Errorf("MiViaje() = %v, quiere ErrBoletoNoExiste", err)
 		}
 	})
 }

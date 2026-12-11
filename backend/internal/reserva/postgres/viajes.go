@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -72,4 +73,23 @@ func (r *Repositorio) MisViajes(ctx context.Context, titular string, ahora time.
 		return nil, fmt.Errorf("leer los viajes de la cuenta: %w", err)
 	}
 	return viajes, nil
+}
+
+// MiViaje lee un boleto de la cuenta por su código. Uno de otra cuenta responde igual que uno que
+// no existe, para que nadie descubra códigos ajenos.
+func (r *Repositorio) MiViaje(ctx context.Context, titular, codigo string) (dominio.Viaje, error) {
+	var (
+		viaje  dominio.Viaje
+		estado string
+	)
+	err := r.pool.QueryRow(ctx, viajesDeCuenta+`v.codigo = $2`, titular, codigo).
+		Scan(&viaje.Codigo, &viaje.Origen, &viaje.Destino, &viaje.SaleEn, &viaje.Asientos, &viaje.TotalCentimos, &estado)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dominio.Viaje{}, dominio.ErrBoletoNoExiste
+	}
+	if err != nil {
+		return dominio.Viaje{}, fmt.Errorf("leer el viaje de la cuenta: %w", err)
+	}
+	viaje.Estado = dominio.EstadoDeViaje(estado)
+	return viaje, nil
 }
