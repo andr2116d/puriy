@@ -6,10 +6,19 @@ locals {
 # Una Lambda que lee de una cola necesita además la conexión entre las dos, un recurso cuyo ID
 # inventa AWS; por eso se lee aparte de lo que se puede nombrar con el prefijo de Puriy.
 data "aws_iam_policy_document" "lectura_conexiones" {
+  #checkov:skip=CKV_AWS_356:mientras espera que se borre una conexión, AWS revisa la lectura sobre * y no sobre la conexión, que ya no existe
   statement {
     sid       = "LeerLasConexionesConColas"
     actions   = ["lambda:GetEventSourceMapping", "lambda:ListTags"]
     resources = ["${local.arn_lambda}:event-source-mapping:*"]
+  }
+
+  # Mientras espera que una conexión borrada desaparezca, AWS revisa la lectura sobre * y no sobre
+  # la conexión, que ya no existe. Es solo lectura.
+  statement {
+    sid       = "EsperarQueSeBorreUnaConexion"
+    actions   = ["lambda:GetEventSourceMapping"]
+    resources = ["*"]
   }
 }
 
