@@ -2,7 +2,8 @@
 import { computed } from 'vue'
 
 import BaseCampo from '../../ui/BaseCampo.vue'
-import { documentos, esMenor, type Persona } from '../dominio/viajeros'
+import { esMenor, type Persona } from '../dominio/viajeros'
+import CampoDocumento from './CampoDocumento.vue'
 
 const { numero, asiento, campo, errores, hoy } = defineProps<{
   numero: number
@@ -35,28 +36,11 @@ const error = (nombre: keyof Persona) => errores[`${campo}.${nombre}`] ?? ''
       </p>
     </div>
     <div class="grid gap-4 sm:grid-cols-2">
-      <label class="grid gap-2">
-        <span class="text-xs font-medium tracking-wide text-noche/80">Tipo de documento</span>
-        <select
-          v-model="persona.tipoDocumento"
-          :name="`${campo}.tipoDocumento`"
-          class="h-12 rounded-md border border-noche/15 bg-white px-3 text-base"
-        >
-          <option
-            v-for="(documento, tipo) in documentos"
-            :key="tipo"
-            :value="tipo"
-          >{{ documento.nombre }}</option>
-        </select>
-      </label>
-      <BaseCampo
-        v-model="persona.numeroDocumento"
-        etiqueta="Número de documento"
-        :name="`${campo}.numeroDocumento`"
+      <CampoDocumento
+        v-model:tipo="persona.tipoDocumento"
+        v-model:numero="persona.numeroDocumento"
+        :campo="campo"
         :error="error('numeroDocumento')"
-        :inputmode="persona.tipoDocumento === 'DNI' ? 'numeric' : 'text'"
-        maxlength="12"
-        autocomplete="off"
       />
       <BaseCampo
         v-model="persona.nombres"
