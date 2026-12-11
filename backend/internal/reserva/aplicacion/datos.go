@@ -125,15 +125,15 @@ func (d *Datos) cifrar(ctx context.Context, valor any) ([]byte, error) {
 func normalizar(v dominio.Viajeros) dominio.Viajeros {
 	pasajeros := make([]dominio.Pasajero, len(v.Pasajeros))
 	for i, p := range v.Pasajeros {
-		p.TipoDocumento = strings.ToUpper(strings.TrimSpace(p.TipoDocumento))
-		p.NumeroDocumento = strings.ToUpper(strings.TrimSpace(p.NumeroDocumento))
+		p.TipoDocumento = dominio.NormalizarDocumento(p.TipoDocumento)
+		p.NumeroDocumento = dominio.NormalizarDocumento(p.NumeroDocumento)
 		p.Nombres, p.Apellidos = strings.TrimSpace(p.Nombres), strings.TrimSpace(p.Apellidos)
 		pasajeros[i] = p
 	}
 	v.Pasajeros = pasajeros
-	v.Contacto.Correo = strings.ToLower(strings.TrimSpace(v.Contacto.Correo))
-	v.Contacto.TipoDocumento = strings.ToUpper(strings.TrimSpace(v.Contacto.TipoDocumento))
-	v.Contacto.NumeroDocumento = strings.ToUpper(strings.TrimSpace(v.Contacto.NumeroDocumento))
+	v.Contacto.Correo = dominio.NormalizarCorreo(v.Contacto.Correo)
+	v.Contacto.TipoDocumento = dominio.NormalizarDocumento(v.Contacto.TipoDocumento)
+	v.Contacto.NumeroDocumento = dominio.NormalizarDocumento(v.Contacto.NumeroDocumento)
 	v.Contacto.Celular, v.RUC = strings.TrimSpace(v.Contacto.Celular), strings.TrimSpace(v.RUC)
 	return v
 }

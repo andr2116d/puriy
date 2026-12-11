@@ -3,7 +3,6 @@ package dominio
 import (
 	"errors"
 	"regexp"
-	"strings"
 	"time"
 )
 
@@ -25,9 +24,9 @@ type Consulta struct {
 // huella.
 func (c Consulta) Normalizada() Consulta {
 	return Consulta{
-		Codigo:          strings.ToUpper(strings.TrimSpace(c.Codigo)),
-		TipoDocumento:   strings.ToUpper(strings.TrimSpace(c.TipoDocumento)),
-		NumeroDocumento: strings.ToUpper(strings.TrimSpace(c.NumeroDocumento)),
+		Codigo:          NormalizarDocumento(c.Codigo),
+		TipoDocumento:   NormalizarDocumento(c.TipoDocumento),
+		NumeroDocumento: NormalizarDocumento(c.NumeroDocumento),
 	}
 }
 
