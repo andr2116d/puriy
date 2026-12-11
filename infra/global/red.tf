@@ -110,6 +110,19 @@ data "aws_iam_policy_document" "escritura_red" {
     }
   }
 
+  # Al borrar las subredes, Terraform borra las interfaces que Lambda dejó en ellas, que Lambda crea
+  # sin las etiquetas del entorno. EC2 solo deja borrar una interfaz que nadie usa, así que no se
+  # puede tumbar la de otro entorno en uso; igual solo lo tienen dev y qa.
+  dynamic "statement" {
+    for_each = each.key == "prod" ? [] : [true]
+
+    content {
+      sid       = "Ec2BorrarInterfacesDeLambdaAlDestruirElEntorno"
+      actions   = ["ec2:DeleteNetworkInterface"]
+      resources = ["${local.arn_ec2}:network-interface/*"]
+    }
+  }
+
   statement {
     sid       = "Ec2CrearLaVpcConSuEtiqueta"
     actions   = ["ec2:CreateVpc"]

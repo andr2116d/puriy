@@ -277,10 +277,10 @@ run "cada_despliegue_solo_crea_y_cambia_la_red_de_su_entorno" {
         anytrue([
           for condicion in declaracion.condition :
           endswith(condicion.variable, "/Entorno") && condicion.values == tolist([entorno])
-        ]) if startswith(declaracion.sid, "Ec2") && declaracion.sid != "Ec2SoltarIpsAlDestruirElEntorno"
+        ]) if startswith(declaracion.sid, "Ec2") && !contains(["Ec2SoltarIpsAlDestruirElEntorno", "Ec2BorrarInterfacesDeLambdaAlDestruirElEntorno"], declaracion.sid)
       ]
     ]))
-    error_message = "Cada cambio de EC2 debe exigir la etiqueta Entorno del propio entorno, salvo soltar las IP al destruir dev o qa, que EC2 revisa sin recurso."
+    error_message = "Cada cambio de EC2 debe exigir la etiqueta Entorno del propio entorno, salvo soltar las IP y borrar las interfaces de Lambda al destruir dev o qa, que no llevan esa etiqueta."
   }
 
   assert {
@@ -1773,5 +1773,27 @@ run "se_puede_esperar_que_se_borre_la_conexion_de_una_lambda" {
       declaracion.actions == toset(["lambda:GetEventSourceMapping"]) && declaracion.resources == toset(["*"])
     ])
     error_message = "Mientras espera que se borre la conexión de una Lambda con su cola, AWS revisa la lectura sobre *."
+  }
+}
+
+run "dev_y_qa_pueden_borrar_las_interfaces_que_lambda_deja_en_sus_subredes" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_red[entorno].statement :
+        declaracion.actions == toset(["ec2:DeleteNetworkInterface"]) && declaracion.resources == toset(["arn:aws:ec2:sa-east-1:123456789012:network-interface/*"])
+      ])
+    ])
+    error_message = "Dev y qa deben poder borrar las interfaces que Lambda dejó en sus subredes, o la subred no se borra."
+  }
+
+  assert {
+    condition = !anytrue([
+      for declaracion in data.aws_iam_policy_document.escritura_red["prod"].statement :
+      contains(declaracion.actions, "ec2:DeleteNetworkInterface")
+    ])
+    error_message = "Prod no se destruye: su despliegue no debe borrar interfaces sin etiqueta."
   }
 }
