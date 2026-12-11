@@ -16,6 +16,7 @@ const (
 
 type LectorDeViajes interface {
 	MisViajes(ctx context.Context, titular string, ahora time.Time, cuales dominio.CualesViajes, limite, saltar int) ([]dominio.Viaje, error)
+	MiViaje(ctx context.Context, titular, codigo string) (dominio.Viaje, error)
 }
 
 // MisViajes atiende a quien tiene cuenta y quiere ver sus viajes.
@@ -48,4 +49,19 @@ func (m *MisViajes) Listar(ctx context.Context, usuarioID string, cuales dominio
 		viajes = []dominio.Viaje{}
 	}
 	return dominio.PaginaDeViajes{Viajes: viajes, HayMas: hayMas}, nil
+}
+
+// maximoDeCodigo es más largo que cualquier código de venta: uno mayor no puede existir.
+const maximoDeCodigo = 64
+
+// Ver lee un boleto de la cuenta. Uno vacío o enorme no existe y no llega a la base.
+func (m *MisViajes) Ver(ctx context.Context, usuarioID, codigo string) (dominio.Viaje, error) {
+	if codigo == "" || len(codigo) > maximoDeCodigo {
+		return dominio.Viaje{}, dominio.ErrBoletoNoExiste
+	}
+	viaje, err := m.lector.MiViaje(ctx, dominio.TitularDeCuenta(usuarioID), codigo)
+	if err != nil {
+		return dominio.Viaje{}, fmt.Errorf("leer el viaje de la cuenta: %w", err)
+	}
+	return viaje, nil
 }
