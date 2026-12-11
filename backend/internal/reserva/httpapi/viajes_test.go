@@ -22,12 +22,20 @@ type viajesEnMemoria struct {
 	usuario  string
 	cuales   dominio.CualesViajes
 	numero   int
+	unViaje  dominio.Viaje
+	codigo   string
 }
 
 func (v *viajesEnMemoria) Listar(_ context.Context, usuarioID string, cuales dominio.CualesViajes, pagina int) (dominio.PaginaDeViajes, error) {
 	v.llamadas++
 	v.usuario, v.cuales, v.numero = usuarioID, cuales, pagina
 	return v.pagina, v.err
+}
+
+func (v *viajesEnMemoria) Ver(_ context.Context, usuarioID, codigo string) (dominio.Viaje, error) {
+	v.llamadas++
+	v.usuario, v.codigo = usuarioID, codigo
+	return v.unViaje, v.err
 }
 
 func pedirMisViajes(viajes *viajesEnMemoria, token, consulta string) *httptest.ResponseRecorder {
@@ -118,6 +126,57 @@ func TestMisViajes(t *testing.T) {
 
 		if viajes.cuales != dominio.ViajesProximos || viajes.numero != 1 {
 			t.Errorf("Listar(%q, %d), quiere próximos y 1", viajes.cuales, viajes.numero)
+		}
+	})
+}
+
+func TestUnViajeDeLaCuenta(t *testing.T) {
+	viaje := dominio.Viaje{Codigo: "venta-1", Origen: "Lima", Destino: "Trujillo",
+		SaleEn: time.Date(2027, 1, 12, 20, 0, 0, 0, time.UTC), Asientos: []int{2, 3}, TotalCentimos: 9000, Estado: dominio.ViajeEmbarcado}
+	pruebas := []struct {
+		nombre   string
+		token    string
+		err      error
+		codigo   int
+		quiere   map[string]any
+		llamadas int
+	}{
+		{nombre: "lee el boleto de la cuenta", token: "pasajera", codigo: 200, llamadas: 1,
+			quiere: map[string]any{"codigo": "venta-1", "origen": "Lima", "destino": "Trujillo", "saleEn": "2027-01-12T20:00:00Z",
+				"asientos": []any{float64(2), float64(3)}, "totalCentimos": float64(9000), "estado": "embarcado"}},
+		{nombre: "sin sesión no entra", codigo: 401},
+		{nombre: "un boleto ajeno responde que no existe", token: "pasajera", err: dominio.ErrBoletoNoExiste, codigo: 404, llamadas: 1,
+			quiere: map[string]any{"error": "No encontramos ese boleto.", "codigo": "boleto-no-existe"}},
+		{nombre: "un error inesperado no cuenta detalles", token: "pasajera", err: errors.New("se cayó la base"), codigo: 500, llamadas: 1,
+			quiere: map[string]any{"error": "Internal Server Error"}},
+	}
+	for _, p := range pruebas {
+		t.Run(p.nombre, func(t *testing.T) {
+			viajes := &viajesEnMemoria{unViaje: viaje, err: p.err}
+
+			respuesta := pedirMisViajes(viajes, p.token, "/venta-1")
+
+			if respuesta.Code != p.codigo {
+				t.Fatalf("GET mis-viajes/venta-1 = %d %s, quiere %d", respuesta.Code, respuesta.Body, p.codigo)
+			}
+			if viajes.llamadas != p.llamadas {
+				t.Errorf("llamadas al servicio = %d, quiere %d", viajes.llamadas, p.llamadas)
+			}
+			if p.quiere != nil {
+				if diff := cmp.Diff(p.quiere, cuerpoDe(t, respuesta)); diff != "" {
+					t.Errorf("cuerpo (-quiere +obtiene):\n%s", diff)
+				}
+			}
+		})
+	}
+
+	t.Run("la cuenta sale del token y el código, de la dirección", func(t *testing.T) {
+		viajes := &viajesEnMemoria{}
+
+		pedirMisViajes(viajes, "pasajera", "/venta-9")
+
+		if viajes.usuario != "pasajera-1" || viajes.codigo != "venta-9" {
+			t.Errorf("Ver(%q, %q), quiere pasajera-1 y venta-9", viajes.usuario, viajes.codigo)
 		}
 	})
 }

@@ -12,6 +12,7 @@ import (
 
 type Viajes interface {
 	Listar(ctx context.Context, usuarioID string, cuales dominio.CualesViajes, pagina int) (dominio.PaginaDeViajes, error)
+	Ver(ctx context.Context, usuarioID, codigo string) (dominio.Viaje, error)
 }
 
 type viajeDeCuenta struct {
@@ -52,4 +53,19 @@ func (m manejador) misViajes(w http.ResponseWriter, r *http.Request) {
 		viajes[i] = viajeDeCuenta(v)
 	}
 	responder(w, r, http.StatusOK, map[string]any{"viajes": viajes, "hayMas": encontrada.HayMas})
+}
+
+// unViaje lee un boleto de la cuenta. Uno de otra cuenta responde 404 igual que uno que no existe.
+func (m manejador) unViaje(w http.ResponseWriter, r *http.Request) {
+	quien, ok := accesohttp.IdentidadDe(r.Context())
+	if !ok {
+		pedidoInvalido(w, r)
+		return
+	}
+	viaje, err := m.viajes.Ver(r.Context(), quien.UsuarioID, r.PathValue("codigo"))
+	if err != nil {
+		responderError(w, r, err)
+		return
+	}
+	responder(w, r, http.StatusOK, viajeDeCuenta(viaje))
 }

@@ -80,6 +80,8 @@ func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servi
 
 	// Mis viajes es de cualquier cuenta con sesión; quien compró sin cuenta no lo tiene.
 	ruteador.Handle("GET /api/mis-viajes", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.misViajes)))
+
+	ruteador.Handle("GET /api/mis-viajes/{codigo}", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.unViaje)))
 }
 
 type asiento struct {
