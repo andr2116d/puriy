@@ -167,6 +167,8 @@ func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configur
 		// El agente de embarque escanea contra la misma base: cada boleto embarca una sola vez.
 		Escaneos:  reservaaplicacion.NuevosEscaneos(repositorio, time.Now),
 		Consultas: reservaaplicacion.NuevasConsultas(repositorio, llaves),
+		// «Mis viajes» lee de la misma base solo lo de quien tiene sesión.
+		Viajes: reservaaplicacion.NuevosMisViajes(repositorio, time.Now),
 	}, nil
 }
 

@@ -8,7 +8,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
+
+	"github.com/andr2116d/puriy/backend/internal/reserva/aplicacion"
+
+	"github.com/andr2116d/puriy/backend/internal/reserva/postgres"
 )
+
+var _ aplicacion.LectorDeViajes = (*postgres.Repositorio)(nil)
 
 // aNombreDe deja la venta a nombre del titular, como queda al comprar con sesión.
 func aNombreDe(t *testing.T, pool *pgxpool.Pool, venta, titular string) {
