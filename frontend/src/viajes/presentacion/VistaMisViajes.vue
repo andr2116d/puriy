@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-
 import EncabezadoSitio from '@/acceso/presentacion/EncabezadoSitio.vue'
 import MensajeError from '@/acceso/presentacion/MensajeError.vue'
 import { usePanel } from '@/acceso/presentacion/usePanel'
 import BasePortada from '@/ui/BasePortada.vue'
-import MisViajesPestanas, { type Pestana } from './MisViajesPestanas.vue'
+import MisViajesPestanas from './MisViajesPestanas.vue'
+import MisViajesTarjeta from './MisViajesTarjeta.vue'
 import MisViajesVacio from './MisViajesVacio.vue'
+import { useMisViajes } from './useMisViajes'
 
-const { cargando, error } = usePanel('mis-viajes')
-const pestana = ref<Pestana>('proximos')
+const panel = usePanel('mis-viajes')
+const { cuales, viajes, hayMas, cargando, cargandoMas, error, elegir, cargarMas } = useMisViajes()
 </script>
 
 <template>
@@ -22,18 +22,54 @@ const pestana = ref<Pestana>('proximos')
   </BasePortada>
   <main class="mx-auto grid w-[min(1280px,calc(100%-3rem))] gap-8 py-10 sm:py-14">
     <p
-      v-if="cargando"
+      v-if="panel.cargando.value"
       class="text-sm text-noche/60"
     >
       Buscando tus boletos…
     </p>
     <MensajeError
-      v-else-if="error"
-      :mensaje="error"
+      v-else-if="panel.error.value"
+      :mensaje="panel.error.value"
     />
     <template v-else>
-      <MisViajesPestanas v-model="pestana" />
-      <MisViajesVacio :pestana="pestana" />
+      <MisViajesPestanas
+        :model-value="cuales"
+        @update:model-value="elegir"
+      />
+      <p
+        v-if="cargando"
+        class="text-sm text-noche/60"
+      >
+        Buscando tus boletos…
+      </p>
+      <MensajeError
+        v-else-if="error"
+        :mensaje="error"
+      />
+      <MisViajesVacio
+        v-else-if="viajes.length === 0"
+        :pestana="cuales"
+      />
+      <div
+        v-else
+        class="grid gap-4"
+      >
+        <MisViajesTarjeta
+          v-for="viaje in viajes"
+          :key="viaje.codigo"
+          :viaje="viaje"
+        />
+        <button
+          v-if="hayMas"
+          type="button"
+          data-test="cargar-mas"
+          :disabled="cargandoMas"
+          class="min-h-12 justify-self-center rounded-md border border-noche/15 px-6 text-sm font-medium text-noche transition-colors hover:border-noche/40 disabled:opacity-50"
+          @click="cargarMas"
+        >
+          {{ cargandoMas ? 'Cargando…' : 'Cargar más' }}
+        </button>
+      </div>
     </template>
   </main>
 </template>

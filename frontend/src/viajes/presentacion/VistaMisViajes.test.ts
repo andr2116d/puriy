@@ -8,8 +8,28 @@ import type { Acceso } from '../../acceso/aplicacion/acceso'
 import { SinPermisoError } from '../../acceso/dominio/errores'
 import { llaveAcceso } from '../../acceso/presentacion/llaveAcceso'
 import { crearRuteador } from '../../router'
+import type { Viajes } from '../aplicacion/viajes'
+import type { PaginaDeViajes, Viaje } from '../dominio/viaje'
+import { llaveViajes } from './llaveViajes'
 
-async function montar(abrirPanel: Acceso['abrirPanel'] = async () => 'Mis viajes') {
+function viaje(codigo: string): Viaje {
+  return {
+    codigo,
+    origen: 'Lima',
+    destino: 'Cusco',
+    saleEn: new Date('2026-12-12T13:00:00Z'),
+    asientos: [1],
+    totalCentimos: 5000,
+    estado: 'pagado',
+  }
+}
+
+const sinViajes = async (): Promise<PaginaDeViajes> => ({ viajes: [], hayMas: false })
+
+async function montar(
+  abrirPanel: Acceso['abrirPanel'] = async () => 'Mis viajes',
+  misViajes: Viajes['misViajes'] = sinViajes,
+) {
   const acceso = {
     sesionVigente: vi.fn<Acceso['sesionVigente']>(async () => ({
       grupo: 'pasajeros',
@@ -20,11 +40,17 @@ async function montar(abrirPanel: Acceso['abrirPanel'] = async () => 'Mis viajes
     })),
     abrirPanel: vi.fn<Acceso['abrirPanel']>(abrirPanel),
   } as unknown as Acceso
+  const servicio = { misViajes: vi.fn<Viajes['misViajes']>(misViajes) } as unknown as Viajes
   const ruteador = crearRuteador({ acceso, historial: createMemoryHistory() })
   await ruteador.push('/mis-viajes')
-  const app = mount(App, { global: { plugins: [ruteador], provide: { [llaveAcceso as symbol]: acceso } } })
+  const app = mount(App, {
+    global: {
+      plugins: [ruteador],
+      provide: { [llaveAcceso as symbol]: acceso, [llaveViajes as symbol]: servicio },
+    },
+  })
   await flushPromises()
-  return app
+  return { app, servicio }
 }
 
 beforeEach(() => {
@@ -33,33 +59,80 @@ beforeEach(() => {
 
 describe('VistaMisViajes', () => {
   it('recibe a la pasajera con su historial', async () => {
-    const app = await montar()
+    const { app } = await montar()
 
     expect(app.find('h1').text()).toBe('Tus próximos buenos recuerdos.')
   })
 
   it('invita a buscar el primer viaje cuando aún no hay boletos', async () => {
-    const app = await montar()
+    const { app } = await montar()
 
     expect(app.text()).toContain('El próximo recuerdo empieza aquí.')
     expect(app.find('[data-test="buscar-pasaje"]').attributes('href')).toBe('/')
   })
 
   it('marca la pestaña elegida', async () => {
-    const app = await montar()
+    const { app } = await montar()
 
     await app.find('[data-test="pestana-anteriores"]').trigger('click')
+    await flushPromises()
 
     expect(app.find('[data-test="pestana-anteriores"]').attributes('aria-pressed')).toBe('true')
     expect(app.find('[data-test="pestana-proximos"]').attributes('aria-pressed')).toBe('false')
   })
 
   it('no muestra el historial si la API no lo permite', async () => {
-    const app = await montar(async () => {
+    const { app } = await montar(async () => {
       throw new SinPermisoError()
     })
 
     expect(app.find('[role="alert"]').text()).toBe('Esta sección no es parte de tu panel.')
     expect(app.text()).not.toContain('El próximo recuerdo empieza aquí.')
+  })
+
+  it('muestra una tarjeta por cada viaje de la cuenta y no el vacío', async () => {
+    const { app, servicio } = await montar(undefined, async () => ({
+      viajes: [viaje('ABC123'), viaje('DEF456')],
+      hayMas: false,
+    }))
+
+    expect(servicio.misViajes).toHaveBeenCalledWith('proximos', 1)
+    expect(app.findAll('[data-test="viaje"]')).toHaveLength(2)
+    expect(app.text()).toContain('ABC123')
+    expect(app.text()).not.toContain('El próximo recuerdo empieza aquí.')
+    expect(app.find('[data-test="cargar-mas"]').exists()).toBe(false)
+  })
+
+  it('carga la página siguiente y la suma a la lista', async () => {
+    const { app, servicio } = await montar(undefined, async (_cuales, pagina) =>
+      pagina === 1
+        ? { viajes: [viaje('ABC123'), viaje('DEF456')], hayMas: true }
+        : { viajes: [viaje('GHI789')], hayMas: false },
+    )
+
+    await app.find('[data-test="cargar-mas"]').trigger('click')
+    await flushPromises()
+
+    expect(servicio.misViajes).toHaveBeenLastCalledWith('proximos', 2)
+    expect(app.findAll('[data-test="viaje"]')).toHaveLength(3)
+    expect(app.find('[data-test="cargar-mas"]').exists()).toBe(false)
+  })
+
+  it('pide los viajes anteriores al cambiar de pestaña', async () => {
+    const { app, servicio } = await montar()
+
+    await app.find('[data-test="pestana-anteriores"]').trigger('click')
+    await flushPromises()
+
+    expect(servicio.misViajes).toHaveBeenLastCalledWith('anteriores', 1)
+  })
+
+  it('muestra en pantalla el error al pedir los viajes', async () => {
+    const { app } = await montar(undefined, async () => {
+      throw new SinPermisoError()
+    })
+
+    expect(app.find('[role="alert"]').text()).toBe('Esta sección no es parte de tu panel.')
+    expect(app.findAll('[data-test="viaje"]')).toHaveLength(0)
   })
 })
