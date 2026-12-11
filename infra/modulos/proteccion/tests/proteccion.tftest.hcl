@@ -25,7 +25,8 @@ mock_provider "aws" {
 
   mock_resource "aws_wafv2_web_acl" {
     defaults = {
-      arn = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/puriy-project-dev-web/00000000-0000-0000-0000-000000000000"
+      arn                         = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/puriy-project-dev-web/00000000-0000-0000-0000-000000000000"
+      application_integration_url = "https://abc123.edge.sdk.awswaf.com/abc123/def456/"
     }
   }
 }
@@ -237,4 +238,18 @@ run "rechaza_un_limite_menor_al_de_waf" {
   }
 
   expect_failures = [var.limite_api_por_ip]
+}
+
+run "la_web_recibe_la_direccion_del_sdk_del_desafio" {
+  command = apply
+
+  assert {
+    condition     = output.integracion_url == "https://abc123.edge.sdk.awswaf.com/abc123/def456/"
+    error_message = "La web debe recibir la dirección del SDK con que resuelve el desafío."
+  }
+
+  assert {
+    condition     = output.integracion_origen == "https://abc123.edge.sdk.awswaf.com"
+    error_message = "La CSP de la web debe recibir solo el origen del SDK, sin su ruta."
+  }
 }
