@@ -162,9 +162,11 @@ func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configur
 		Datos:     reservaaplicacion.NuevosDatos(repositorio, llaves, time.Now),
 		// El cobro no mueve dinero: lo responde la pasarela de prueba.
 		Pagos: reservaaplicacion.NuevosPagos(repositorio, pasarela.Simulador{}, time.Now),
-		// La anulación devuelve el dinero por la misma pasarela de prueba. Hasta HU19 nadie figura como embarcado.
-		Anulaciones: reservaaplicacion.NuevasAnulaciones(repositorio, reservaaplicacion.SinEmbarques{}, pasarela.Simulador{}, time.Now),
-		Consultas:   reservaaplicacion.NuevasConsultas(repositorio, llaves),
+		// La anulación devuelve el dinero por la misma pasarela de prueba y mira en la base si el pasajero ya embarcó.
+		Anulaciones: reservaaplicacion.NuevasAnulaciones(repositorio, repositorio, pasarela.Simulador{}, time.Now),
+		// El agente de embarque escanea contra la misma base: cada boleto embarca una sola vez.
+		Escaneos:  reservaaplicacion.NuevosEscaneos(repositorio, time.Now),
+		Consultas: reservaaplicacion.NuevasConsultas(repositorio, llaves),
 	}, nil
 }
 

@@ -701,3 +701,35 @@ func TestPerfiles(t *testing.T) {
 		quiereCodigo(t, ejecutar(t, pool, crear, "6f1c1b4e-0000-4000-8000-000000000001", "\\x0c"), codigoRepetido)
 	})
 }
+
+func TestEmbarques(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	salida := insertarSalida(t, pool)
+	venta := insertarVenta(t, pool, salida, "ABC234")
+	const embarcar = "INSERT INTO embarques (venta_id, asiento, salida_id, hecho_por) VALUES ($1, $2, $3, $4)"
+	ejecutarSinError(t, pool, embarcar, venta, 1, salida, "agente-1")
+
+	t.Run("un boleto embarca una sola vez", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, embarcar, venta, 1, salida, "agente-2"), codigoRepetido)
+	})
+
+	t.Run("otro asiento de la misma venta embarca aparte", func(t *testing.T) {
+		ejecutarSinError(t, pool, embarcar, venta, 2, salida, "agente-1")
+	})
+
+	t.Run("la venta existe", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, embarcar, "00000000-0000-0000-0000-000000000000", 1, salida, "agente-1"), codigoSinReferencia)
+	})
+
+	t.Run("cada embarque dice quién lo hizo", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, embarcar, venta, 3, salida, ""), codigoRestriccion)
+	})
+
+	t.Run("la API no puede corregir un embarque", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, "UPDATE embarques SET hecho_por = 'otro' WHERE venta_id = $1", venta), codigoSinPrivilegios)
+	})
+
+	t.Run("la API no puede borrar un embarque", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, "DELETE FROM embarques WHERE venta_id = $1", venta), codigoSinPrivilegios)
+	})
+}

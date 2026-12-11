@@ -53,6 +53,18 @@ func (r *Repositorio) Anular(ctx context.Context, ventaID, motivo, hechoPor stri
 		if err != nil {
 			return err
 		}
+		// Los asientos se bloquean antes de mirar si alguien subió: así un embarque en curso termina
+		// primero y se ve, y uno que llega después espera a esta transacción y encuentra el boleto anulado.
+		if _, err := tx.Exec(ctx, "SELECT 1 FROM asientos_vendidos WHERE venta_id = $1 FOR UPDATE", id); err != nil {
+			return err
+		}
+		var abordo bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM embarques WHERE venta_id = $1)", id).Scan(&abordo); err != nil {
+			return err
+		}
+		if abordo {
+			return dominio.ErrYaEmbarco
+		}
 		if err := liberar(ctx, tx, pasarAAnulados, id); err != nil {
 			return err
 		}
