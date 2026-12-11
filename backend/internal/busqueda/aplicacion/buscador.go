@@ -77,9 +77,5 @@ func vigentes(viajes []dominio.Viaje, ahora time.Time) []dominio.Viaje {
 }
 
 func (b *Buscador) Ciudades(ctx context.Context) ([]string, error) {
-	ciudades, err := b.viajes.Ciudades(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("leer las ciudades: %w", err)
-	}
-	return ciudades, nil
+	return b.viajes.Ciudades(ctx)
 }
