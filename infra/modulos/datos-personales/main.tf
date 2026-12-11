@@ -1,11 +1,14 @@
 locals {
   nombre = "${var.proyecto}-${var.entorno}-datos-personales"
-  # La cuenta administra las llaves, para no quedarse sin acceso a ellas, pero no puede usarlas.
+  # La cuenta administra las llaves, para no quedarse sin acceso a ellas, pero no puede usarlas. Qué
+  # entorno puede cambiar las etiquetas de cada llave lo limitan las políticas de IAM del despliegue,
+  # porque KMS no acepta condiciones sobre las etiquetas en la política de la propia llave.
   administrar = [
     "kms:CancelKeyDeletion", "kms:CreateAlias", "kms:CreateGrant", "kms:DeleteAlias", "kms:DescribeKey",
     "kms:DisableKey", "kms:DisableKeyRotation", "kms:EnableKey", "kms:EnableKeyRotation", "kms:GetKeyPolicy",
     "kms:GetKeyRotationStatus", "kms:ListAliases", "kms:ListGrants", "kms:ListKeyPolicies", "kms:ListResourceTags",
-    "kms:PutKeyPolicy", "kms:RevokeGrant", "kms:ScheduleKeyDeletion", "kms:UpdateAlias", "kms:UpdateKeyDescription",
+    "kms:PutKeyPolicy", "kms:RevokeGrant", "kms:ScheduleKeyDeletion", "kms:TagResource", "kms:UntagResource", "kms:UpdateAlias",
+    "kms:UpdateKeyDescription",
   ]
 }
 
@@ -15,6 +18,7 @@ data "aws_iam_policy_document" "cifrado" {
   #checkov:skip=CKV_AWS_109:en una política de llave el recurso * es la propia llave
   #checkov:skip=CKV_AWS_111:en una política de llave el recurso * es la propia llave
   #checkov:skip=CKV_AWS_356:en una política de llave el recurso * es la propia llave
+  #checkov:skip=CKV_PURIY_1:en una política de llave el recurso * es la propia llave, y KMS no acepta condiciones sobre sus etiquetas
 
   statement {
     sid       = "LaCuentaAdministraLaLlave"
@@ -24,24 +28,6 @@ data "aws_iam_policy_document" "cifrado" {
     principals {
       type        = "AWS"
       identifiers = ["arn:aws:iam::${data.aws_caller_identity.this.account_id}:root"]
-    }
-  }
-
-  # Las etiquetas deciden qué entorno puede tocar cada llave, por eso solo se cambian en las propias.
-  statement {
-    sid       = "LaCuentaEtiquetaSoloLasLlavesDelEntorno"
-    actions   = ["kms:TagResource", "kms:UntagResource"]
-    resources = ["*"]
-
-    principals {
-      type        = "AWS"
-      identifiers = ["arn:aws:iam::${data.aws_caller_identity.this.account_id}:root"]
-    }
-
-    condition {
-      test     = "StringEqualsIfExists"
-      variable = "aws:ResourceTag/Entorno"
-      values   = [var.entorno]
     }
   }
 
@@ -77,6 +63,7 @@ data "aws_iam_policy_document" "huella" {
   #checkov:skip=CKV_AWS_109:en una política de llave el recurso * es la propia llave
   #checkov:skip=CKV_AWS_111:en una política de llave el recurso * es la propia llave
   #checkov:skip=CKV_AWS_356:en una política de llave el recurso * es la propia llave
+  #checkov:skip=CKV_PURIY_1:en una política de llave el recurso * es la propia llave, y KMS no acepta condiciones sobre sus etiquetas
 
   statement {
     sid       = "LaCuentaAdministraLaLlave"
@@ -86,24 +73,6 @@ data "aws_iam_policy_document" "huella" {
     principals {
       type        = "AWS"
       identifiers = ["arn:aws:iam::${data.aws_caller_identity.this.account_id}:root"]
-    }
-  }
-
-  # Las etiquetas deciden qué entorno puede tocar cada llave, por eso solo se cambian en las propias.
-  statement {
-    sid       = "LaCuentaEtiquetaSoloLasLlavesDelEntorno"
-    actions   = ["kms:TagResource", "kms:UntagResource"]
-    resources = ["*"]
-
-    principals {
-      type        = "AWS"
-      identifiers = ["arn:aws:iam::${data.aws_caller_identity.this.account_id}:root"]
-    }
-
-    condition {
-      test     = "StringEqualsIfExists"
-      variable = "aws:ResourceTag/Entorno"
-      values   = [var.entorno]
     }
   }
 

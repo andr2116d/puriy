@@ -78,18 +78,14 @@ run "sin_otros_roles_solo_la_api_descifra" {
   }
 }
 
-run "las_etiquetas_solo_se_cambian_en_llaves_del_propio_entorno" {
+run "las_politicas_de_las_llaves_no_usan_condiciones_que_kms_rechaza" {
   command = plan
 
   assert {
     condition = alltrue([
       for sentencia in concat(data.aws_iam_policy_document.cifrado.statement, data.aws_iam_policy_document.huella.statement) :
-      anytrue([
-        for c in sentencia.condition :
-        c.variable == "aws:ResourceTag/Entorno" && contains(c.values, var.entorno)
-      ])
-      if length(setintersection(sentencia.actions, ["kms:TagResource", "kms:UntagResource"])) > 0
+      alltrue([for c in sentencia.condition : !can(regex("^(aws|kms):(ResourceTag|ResourceAliases)", c.variable))])
     ])
-    error_message = "Poner o quitar etiquetas solo debe valer para llaves del propio entorno."
+    error_message = "KMS rechaza al crear la llave una política con condiciones sobre sus etiquetas o sus alias; esas condiciones van en las políticas de IAM."
   }
 }

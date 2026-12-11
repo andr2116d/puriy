@@ -1324,6 +1324,16 @@ run "cada_despliegue_solo_toca_la_cache_de_su_entorno" {
   command = apply
 
   assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_cache[entorno].statement :
+        declaracion.actions == toset(["elasticache:CreateReplicationGroup"]) && declaracion.resources == toset(["arn:aws:elasticache:sa-east-1:123456789012:parametergroup:*"])
+      ])
+    ])
+    error_message = "Crear la caché pide permiso sobre cualquier grupo de parámetros, aunque use el de AWS por defecto; solo para crearla."
+  }
+
+  assert {
     condition = alltrue(flatten([
       for entorno in ["dev", "qa", "prod"] : [
         for declaracion in data.aws_iam_policy_document.escritura_cache[entorno].statement : [
@@ -1338,12 +1348,12 @@ run "cada_despliegue_solo_toca_la_cache_de_su_entorno" {
     condition = alltrue([
       for entorno in ["dev", "qa", "prod"] : alltrue([
         for declaracion in data.aws_iam_policy_document.escritura_cache[entorno].statement :
-        anytrue([for condicion in declaracion.condition : condicion.variable == "kms:ViaService" && condicion.values == tolist(["elasticache.sa-east-1.amazonaws.com"])])
+        anytrue([for condicion in declaracion.condition : condicion.variable == "kms:ViaService" && toset(condicion.values) == toset(["dax.sa-east-1.amazonaws.com", "elasticache.sa-east-1.amazonaws.com"])])
         && anytrue([for condicion in declaracion.condition : condicion.variable == "aws:ResourceTag/Entorno" && condicion.values == tolist([entorno])])
         if declaracion.sid == "CifrarLaCacheDelEntorno"
       ])
     ])
-    error_message = "La caché solo debe cifrarse con llaves del propio entorno, y solo a través de ElastiCache."
+    error_message = "La caché solo debe cifrarse con llaves del propio entorno, y solo a través de ElastiCache, que crea su grant por el servicio de DAX."
   }
 
   assert {
@@ -1574,6 +1584,18 @@ run "el_plan_puede_inventar_las_contrasenas" {
 
 run "el_proxy_de_la_base_se_crea_y_cambia_solo_con_la_etiqueta_de_su_entorno" {
   command = apply
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] :
+      anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_base_datos[entorno].statement :
+        contains(declaracion.actions, "rds:ModifyDBProxyTargetGroup") && contains(declaracion.resources, "arn:aws:rds:sa-east-1:123456789012:db-proxy:*") &&
+        anytrue([for condicion in declaracion.condition : condicion.variable == "aws:ResourceTag/Entorno" && condicion.values == tolist([entorno])])
+      ])
+    ])
+    error_message = "Cambiar el grupo de destinos también se autoriza sobre el proxy, que solo se toca con la etiqueta de su entorno."
+  }
 
   assert {
     condition = length(setintersection(
