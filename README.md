@@ -134,6 +134,7 @@ El pipeline de cada entorno ya tiene permiso para crear lo que piden las histori
 | Application Auto Scaling | el autoescalado del servicio de la API | solo servicios de ECS |
 | Lambda, SQS y SNS | con los módulos `funcion` y `mensajeria` | por nombre |
 | RDS Proxy | el proxy por donde las Lambdas entran a la base | por etiqueta |
+| SES | la identidad del subdominio del entorno, con su DKIM y su MAIL FROM | por dominio |
 
 El valor de un secreto no pasa por Terraform: lo pone una persona en la consola o con `aws secretsmanager put-secret-value`, o se escribe con un argumento de solo escritura (`secret_string_wo`). Así no queda en el estado ni en el plan.
 
@@ -161,6 +162,20 @@ Cada venta confirmada tiene su boleta o su factura, y cada venta anulada su nota
   ```
 
 En AWS la Lambda entra a la base por el RDS Proxy, con IAM y TLS, como `puriy_api`. El proxy usa a lo sumo la mitad de las conexiones de la base, para que la API siempre tenga las suyas.
+
+## Pagos en revisión
+
+Cuando la pasarela no responde a tiempo, el pago queda «en revisión»: no se confirma ni se rechaza por suposición. Se resuelve por dos caminos, que usan el mismo caso de uso y nunca le creen a un aviso sin consultar el cobro a la pasarela:
+
+- **Avisos**: la pasarela manda cada cambio a `POST /avisos` de la API `avisos-pago`, que responde al instante y deja en la cola FIFO solo el ID del aviso y el del pago, agrupados por compra. La Lambda `recibir-aviso-pago` consulta el cobro y vende, cancela o espera. Un aviso falso, repetido o desordenado no cambia nada, y tras cinco fallos pasa a la cola de errores, que tiene alarma.
+- **Conciliación**: cada 5 minutos, la Lambda `conciliar-pagos` revisa los pagos en curso o en revisión con más de 2 minutos. Si alguno pasa de 15 minutos sin resolverse, suena la alarma `pagos-atrasados` para el supervisor.
+- **Asientos perdidos**: si el cobro se aprobó pero los asientos ya son de otra persona, se devuelve el dinero y queda el evento `PagoDevuelto` para el correo.
+
+La pasarela es simulada y no guarda los cobros, así que lo que responde al consultar uno se elige al levantar la infra local con `PASARELA_CONSULTA` (`aprobado`, `rechazado` o `sin_cobro`). Un pago queda en revisión pagando con el token `tkn_prueba_lenta`. En local, LocalStack atiende los avisos en `http://localhost:4566/restapis/<id>/v1/_user_request_/avisos`, con el ID de la API que aparece en la salida `url_avisos_pago`, y el aviso lleva el pago y la compra en `data.metadata.pago_id` y `data.metadata.compra_id`:
+
+```powershell
+$env:PASARELA_CONSULTA = "rechazado"; docker compose up infra-local
+```
 
 ## Respaldos
 
@@ -217,6 +232,23 @@ $cognito set-user-pool-mfa-config --user-pool-id sa-east-1_PersonalLocal   --sof
 
 Desde ahí la cuenta entra en `http://localhost:5173/iniciar-sesion` con su contraseña y el código de la aplicación, igual que en AWS.
 
+## Crear una cuenta de pasajero
+
+Cualquier persona crea su cuenta en `/crear-cuenta`. La API revisa los datos, crea la cuenta en el grupo de pasajeros de Cognito y manda un código de 6 dígitos desde `no-reply@<dominio del entorno>`. El código vence en 15 minutos y no lo manda Cognito, porque el suyo dura 24 horas y no se puede acortar: la API guarda su huella en Valkey y, si coincide, confirma la cuenta en Cognito.
+
+- **Perfil**: al confirmar, Cognito llama a la Lambda `confirmar-cuenta`, que pasa el registro a `perfiles` y guarda `CuentaConfirmada` con el correo y el documento en la misma transacción. La huella del documento es única, así que un aviso repetido no duplica nada. Si la base no responde, la Lambda falla y Cognito no da la cuenta por confirmada.
+- **Duplicados**: un documento o un correo que ya tiene cuenta se rechaza con 409, diciendo cuál de los dos. Una cuenta que nunca se confirmó se puede volver a crear.
+- **Intentos**: el WAF corta a la IP que pasa de 10 registros en 10 minutos, y la API lleva la cuenta exacta de 10 por hora en Valkey. La IP sale de `X-Forwarded-For`, contando desde el final los saltos de `PROXIES_CONFIABLES`, porque lo que queda a la izquierda lo puede escribir cualquiera.
+- **Sin confirmar**: quien no confirma no puede entrar con la cuenta, pero sí comprar como invitado.
+
+En local los correos no salen: el SES de LocalStack los guarda y se leen así, con el código en el asunto:
+
+```powershell
+(Invoke-RestMethod http://localhost:4566/_aws/ses).messages | Select-Object Destination, Subject
+```
+
+Para que el correo salga de verdad en AWS, la cuenta tiene que salir del sandbox de SES, que solo deja mandar a direcciones verificadas.
+
 ## Verificar
 
 ```sh
@@ -236,7 +268,9 @@ docker run --rm -v "$PWD:/repo" -w /repo bridgecrew/checkov:3.4.14 \
 
 ## Desplegar
 
-Cada merge a `dev`, `qa` o `main` despliega su entorno: dev, qa o prod. Antes de aplicar, Checkov revisa también el plan, con los valores que se conocen recién ahí. Una excepción con `#checkov:skip` vale también en el plan, pero solo para el recurso de su módulo.
+Cada merge a `dev`, `qa` o `main` despliega su entorno: dev, qa o prod. Antes de aplicar, Checkov revisa también el plan, con los valores que se conocen recién ahí. Infracost compara el costo con el último commit que de verdad llegó al entorno: si el aumento pasa de 20 USD al mes en dev o de 50 en qa, el despliegue espera una aprobación, y prod siempre la pide. Volver a encender dev no es un aumento; lo mergeado de noche, sí. Una excepción con `#checkov:skip` vale también en el plan, pero solo para el recurso de su módulo.
+
+Dev no se usa de noche, por eso se destruye entero a la medianoche de Lima y se vuelve a crear a las 7 con lo último que se mergeó. Un merge a dev entre la medianoche y las 7 no se despliega en ese momento: queda para las 7. Cada mañana dev amanece sin datos, así que hay que volver a crear las cuentas de prueba y cargar las rutas de ejemplo desde administración. Para usarlo de noche se lanza «Despliegue» a mano sobre dev desde Actions, y «Apagado nocturno» lo vuelve a apagar. GitHub puede atrasar o saltarse un horario cuando tiene mucha carga; si a la mañana dev no está, se lanza el despliegue a mano.
 
 `infra/global`, con los permisos del pipeline, la zona DNS y el repositorio de imágenes, no se despliega solo: se aplica a mano antes de mergear el PR que lo cambia, porque los entornos dependen de él.
 

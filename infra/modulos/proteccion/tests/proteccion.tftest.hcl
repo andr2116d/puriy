@@ -60,7 +60,10 @@ run "la_descripcion_cumple_lo_que_acepta_waf" {
   command = plan
 
   assert {
-    condition     = can(regex("^[\\w+=:#@/\\-,.][\\w+=:#@/\\-,.\\s]+[\\w+=:#@/\\-,.]$", aws_wafv2_web_acl.this.description))
+    condition = alltrue([
+      for descripcion in [aws_wafv2_web_acl.this.description, aws_wafv2_web_acl.regional.description] :
+      can(regex("^[\\w+=:#@/\\-,.][\\w+=:#@/\\-,.\\s]+[\\w+=:#@/\\-,.]$", descripcion))
+    ])
     error_message = "WAF solo acepta letras sin tilde, números, espacios y algunos signos en la descripción; con una tilde rechaza crear el WAF."
   }
 }
@@ -251,5 +254,66 @@ run "la_web_recibe_la_direccion_del_sdk_del_desafio" {
   assert {
     condition     = output.integracion_origen == "https://abc123.edge.sdk.awswaf.com"
     error_message = "La CSP de la web debe recibir solo el origen del SDK, sin su ruta."
+  }
+}
+
+run "el_waf_regional_protege_las_apis_de_sao_paulo" {
+  command = apply
+
+  assert {
+    condition     = aws_wafv2_web_acl.regional.scope == "REGIONAL" && aws_wafv2_web_acl.regional.name == "puriy-project-dev-regional"
+    error_message = "El WAF regional debe vivir en la región del entorno, la de las APIs que protege."
+  }
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.regional.rule :
+      one(regla.statement).managed_rule_group_statement[0].name == "AWSManagedRulesKnownBadInputsRuleSet"
+      if length(one(regla.statement).managed_rule_group_statement) > 0
+    ])
+    error_message = "El WAF regional debe bloquear las entradas maliciosas conocidas, como Log4j."
+  }
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.regional.rule :
+      one(regla.statement).rate_based_statement[0].limit == 2000 && length(regla.action[0].block) == 1
+      if length(one(regla.statement).rate_based_statement) > 0
+    ])
+    error_message = "El WAF regional debe bloquear a una IP que manda más pedidos de los esperados en 5 minutos."
+  }
+
+  assert {
+    condition     = output.web_acl_regional_arn == aws_wafv2_web_acl.regional.arn
+    error_message = "El módulo debe dar el ARN del WAF regional para asociarlo a cada API."
+  }
+}
+
+run "frena_los_registros_automaticos_por_ip" {
+  command = plan
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.this.rule :
+      regla.name == "limite-registros" &&
+      regla.priority < 20 &&
+      regla.action[0].block[0].custom_response[0].response_code == 429 &&
+      regla.statement[0].rate_based_statement[0].limit == 10 &&
+      regla.statement[0].rate_based_statement[0].evaluation_window_sec == 600 &&
+      regla.statement[0].rate_based_statement[0].aggregate_key_type == "IP"
+    ])
+    error_message = "Más de 10 registros desde una IP en 10 minutos, la ventana más larga de WAF, deben responder 429 antes que el límite general."
+  }
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.this.rule :
+      regla.name == "limite-registros" &&
+      toset([
+        for condicion in regla.statement[0].rate_based_statement[0].scope_down_statement[0].and_statement[0].statement :
+        condicion.byte_match_statement[0].search_string
+      ]) == toset(["/api/cuentas", "POST"])
+    ])
+    error_message = "El límite de registros solo debe contar los POST a /api/cuentas."
   }
 }

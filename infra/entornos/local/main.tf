@@ -29,6 +29,13 @@ module "identidad" {
     pasajeros = { user_pool = "${var.region}_PasajerosLocal", cliente = "pasajeroslocal" }
     personal  = { user_pool = "${var.region}_PersonalLocal", cliente = "personallocal" }
   }
+
+  funcion_confirmacion_arn = module.confirmar_cuenta.lambda_function_arn
+  llave_datos_arn          = module.datos_personales.llave_cifrado_arn
+  correo = {
+    email_identity_arn = aws_ses_email_identity.remitente.arn
+    remitente          = aws_ses_email_identity.remitente.email
+  }
 }
 
 module "proteccion" {
@@ -169,27 +176,12 @@ module "documentos" {
   proteccion_borrado_habilitada = false
 }
 
-module "acceso_base_emitir_comprobante" {
-  source = "../../modulos/acceso-base-datos"
-
-  proyecto = local.proyecto
-  entorno  = local.entorno
-  funcion  = "emitir-comprobante"
-  base_datos = {
-    host        = "postgres"
-    resource_id = "local"
-    contrasena  = "puriy_api"
-  }
-}
-
 module "comprobantes" {
   source = "../../modulos/comprobantes"
 
-  cola = module.ventas.colas["emitir-comprobante"]
-  acceso_base_datos = {
-    permisos_json     = module.acceso_base_emitir_comprobante.permisos_json
-    variables_entorno = module.acceso_base_emitir_comprobante.variables_entorno
-  }
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  cola     = module.ventas.colas["emitir-comprobante"]
   llave_datos = {
     alias = module.datos_personales.llave_cifrado_alias
     arn   = module.datos_personales.llave_cifrado_arn
@@ -225,6 +217,82 @@ module "emitir_comprobante" {
   # el módulo sabe que debe crearla.
   permisos_json     = format("%s", module.comprobantes.permisos_json)
   variables_entorno = module.comprobantes.variables_entorno
+  base_datos = {
+    host        = "postgres"
+    resource_id = "local"
+    contrasena  = "puriy_api"
+  }
+}
+
+# Los documentos y la Lambda vivían dentro del módulo comprobantes; se mueven sin volver a crearlos.
+moved {
+  from = module.comprobantes.module.documentos
+  to   = module.documentos
+}
+
+moved {
+  from = module.comprobantes.module.funcion
+  to   = module.emitir_comprobante
+}
+
+module "avisos_pago" {
+  source = "../../modulos/avisos-pago"
+
+  proyecto              = local.proyecto
+  entorno               = local.entorno
+  funcion_conciliar_arn = module.conciliar_pagos.lambda_function_arn
+  retencion_logs_dias   = 30
+}
+
+module "recibir_aviso_pago" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "recibir-aviso-pago"
+  descripcion            = "Atiende los avisos de la pasarela de pagos consultando el cobro antes de creerle a cada uno."
+  tiempo_limite_segundos = 30
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = aws_s3_object.recibir_aviso_pago.bucket
+    clave  = aws_s3_object.recibir_aviso_pago.key
+  }
+  cola              = { arn = module.avisos_pago.cola_avisos_arn }
+  variables_entorno = { PASARELA_CONSULTA = var.pasarela_consulta }
+  base_datos = {
+    host        = "postgres"
+    resource_id = "local"
+    contrasena  = "puriy_api"
+  }
+}
+
+module "conciliar_pagos" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "conciliar-pagos"
+  descripcion            = "Resuelve cada 5 minutos los pagos que siguen en curso o en revisión consultando su cobro."
+  tiempo_limite_segundos = 120
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = aws_s3_object.conciliar_pagos.bucket
+    clave  = aws_s3_object.conciliar_pagos.key
+  }
+  variables_entorno = { PASARELA_CONSULTA = var.pasarela_consulta }
+  base_datos = {
+    host        = "postgres"
+    resource_id = "local"
+    contrasena  = "puriy_api"
+  }
+}
+
+# En local solo se verifica la dirección que manda, con la versión 1 de SES: la identidad de dominio
+# de la versión 2 lleva etiquetas, y LocalStack no deja leerlas sin el ID de la cuenta, que este
+# provider no pide porque con él las etiquetas de S3 van a un servidor que no existe. Las dos
+# versiones comparten las identidades, y los correos quedan en /_aws/ses.
+resource "aws_ses_email_identity" "remitente" {
+  email = "no-reply@puriy.local"
 }
 
 module "cuentas" {
@@ -234,36 +302,25 @@ module "cuentas" {
   entorno  = local.entorno
   tema     = "cuentas"
   colas = {
+    # La visibilidad es seis veces el tiempo límite de la Lambda, como pide AWS para una cola que la
+    # dispara.
     vincular-compras = { tipos_evento = ["CuentaConfirmada"], visibilidad_segundos = 180 }
-  }
-}
-
-module "acceso_base_vincular_compras" {
-  source = "../../modulos/acceso-base-datos"
-
-  proyecto = local.proyecto
-  entorno  = local.entorno
-  funcion  = "vincular-compras"
-  base_datos = {
-    host        = "postgres"
-    resource_id = "local"
-    contrasena  = "puriy_api"
   }
 }
 
 module "vinculacion" {
   source = "../../modulos/vinculacion"
 
-  acceso_base_datos = {
-    permisos_json     = module.acceso_base_vincular_compras.permisos_json
-    variables_entorno = module.acceso_base_vincular_compras.variables_entorno
-  }
+  proyecto = local.proyecto
+  entorno  = local.entorno
   llave_huella = {
     alias = module.datos_personales.llave_huella_alias
     arn   = module.datos_personales.llave_huella_arn
   }
 }
 
+# Pasa a cada cuenta nueva las compras que su dueño hizo antes sin cuenta, con el mismo correo y
+# documento.
 module "vincular_compras" {
   source = "../../modulos/funcion"
 
@@ -278,18 +335,44 @@ module "vincular_compras" {
     bucket = aws_s3_object.vincular_compras.bucket
     clave  = aws_s3_object.vincular_compras.key
   }
-  cola              = { arn = module.cuentas.colas["vincular-compras"].arn }
+  cola = { arn = module.cuentas.colas["vincular-compras"].arn }
+  # La política nombra la llave de huellas; format la marca como texto desde el plan, así el módulo
+  # sabe que debe crearla.
   permisos_json     = format("%s", module.vinculacion.permisos_json)
   variables_entorno = module.vinculacion.variables_entorno
+  base_datos = {
+    host        = "postgres"
+    resource_id = "local"
+    contrasena  = "puriy_api"
+  }
 }
 
-# Los documentos y la Lambda vivían dentro del módulo comprobantes; se mueven sin volver a crearlos.
-moved {
-  from = module.comprobantes.module.documentos
-  to   = module.documentos
-}
+module "confirmar_cuenta" {
+  source = "../../modulos/funcion"
 
-moved {
-  from = module.comprobantes.module.funcion
-  to   = module.emitir_comprobante
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "confirmar-cuenta"
+  descripcion            = "Crea el perfil del pasajero al confirmarse su cuenta y avisa que se confirmó."
+  tiempo_limite_segundos = 5
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = aws_s3_object.confirmar_cuenta.bucket
+    clave  = aws_s3_object.confirmar_cuenta.key
+  }
+  permisos_json = format("%s", module.identidad.permisos_confirmacion_json)
+  variables_entorno = {
+    LLAVE_DATOS_PERSONALES = module.datos_personales.llave_cifrado_alias
+  }
+  base_datos = {
+    host        = "postgres"
+    resource_id = "local"
+    contrasena  = "puriy_api"
+  }
+  invocadores = {
+    cognito = {
+      servicio   = "cognito-idp.amazonaws.com"
+      origen_arn = module.identidad.user_pool_arns["pasajeros"]
+    }
+  }
 }

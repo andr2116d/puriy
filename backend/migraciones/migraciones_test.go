@@ -234,9 +234,10 @@ func TestTerminalesDeSalida(t *testing.T) {
 	})
 }
 
-// La búsqueda pide las salidas que están en camino durante un día; sin el índice, PostgreSQL
-// recorre todas las salidas, también las de meses pasados.
-func TestSalidasEnCamino(t *testing.T) {
+// planSinRecorrer devuelve el plan de la consulta con el recorrido completo de las tablas apagado,
+// así se ve si PostgreSQL puede usar un índice aunque las tablas de la prueba sean chicas.
+func planSinRecorrer(t *testing.T, sql string) string {
+	t.Helper()
 	pool := basedatosprueba.Migrada(t).API
 	conexion, err := pool.Acquire(t.Context())
 	if err != nil {
@@ -246,10 +247,7 @@ func TestSalidasEnCamino(t *testing.T) {
 	if _, err := conexion.Exec(t.Context(), "SET enable_seqscan = off"); err != nil {
 		t.Fatalf("SET enable_seqscan = %v", err)
 	}
-
-	filas, err := conexion.Query(t.Context(), `
-		EXPLAIN (FORMAT TEXT) SELECT id FROM salidas s
-		WHERE NOT s.cancelada AND tstzrange(s.sale_en, s.llega_en) && tstzrange(now(), now() + interval '1 day')`)
+	filas, err := conexion.Query(t.Context(), "EXPLAIN (FORMAT TEXT) "+sql)
 	if err != nil {
 		t.Fatalf("EXPLAIN = %v", err)
 	}
@@ -257,8 +255,28 @@ func TestSalidasEnCamino(t *testing.T) {
 	if err != nil {
 		t.Fatalf("leer el plan: %v", err)
 	}
-	if plan := strings.Join(lineas, " | "); !strings.Contains(plan, "salidas_en_camino") {
+	return strings.Join(lineas, " | ")
+}
+
+// La búsqueda pide las salidas que están en camino durante un día; sin el índice, PostgreSQL
+// recorre todas las salidas, también las de meses pasados.
+func TestSalidasEnCamino(t *testing.T) {
+	plan := planSinRecorrer(t, `SELECT id FROM salidas s
+		WHERE NOT s.cancelada AND tstzrange(s.sale_en, s.llega_en) && tstzrange(now(), now() + interval '1 day')`)
+
+	if !strings.Contains(plan, "salidas_en_camino") {
 		t.Errorf("el plan de la búsqueda por día es %q, quiere que use el índice salidas_en_camino", plan)
+	}
+}
+
+// La conciliación busca cada 5 minutos los pagos sin resolver; sin el índice, PostgreSQL recorre
+// todos los pagos, también los de años de ventas.
+func TestPagosSinResolver(t *testing.T) {
+	plan := planSinRecorrer(t, `SELECT id FROM pagos
+		WHERE estado IN ('en_curso', 'en_revision') AND creado_en <= now() - interval '2 minutes'`)
+
+	if !strings.Contains(plan, "pagos_sin_resolver") {
+		t.Errorf("el plan de la conciliación es %q, quiere que use el índice pagos_sin_resolver", plan)
 	}
 }
 
@@ -653,5 +671,33 @@ func TestAsientosAnulados(t *testing.T) {
 
 	t.Run("la API no puede borrar un asiento anulado", func(t *testing.T) {
 		quiereCodigo(t, ejecutar(t, pool, "DELETE FROM asientos_anulados WHERE venta_id = $1", primera), codigoSinPrivilegios)
+	})
+}
+
+func TestRegistros(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	const registrar = "INSERT INTO registros (usuario, huella, datos, terminos_version, terminos_aceptados_en) VALUES ($1, '\\x0a'::bytea, '\\x0b'::bytea, '2026-12', now())"
+	ejecutarSinError(t, pool, registrar, "6f1c1b4e-0000-4000-8000-000000000001")
+
+	t.Run("una cuenta de Cognito tiene un solo registro pendiente", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, registrar, "6f1c1b4e-0000-4000-8000-000000000001"), codigoRepetido)
+	})
+
+	t.Run("dos personas pueden dejar pendiente el mismo documento hasta que una confirme", func(t *testing.T) {
+		ejecutarSinError(t, pool, registrar, "6f1c1b4e-0000-4000-8000-000000000002")
+	})
+}
+
+func TestPerfiles(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	const crear = "INSERT INTO perfiles (usuario, huella, datos, terminos_version, terminos_aceptados_en) VALUES ($1, $2::bytea, '\\x0b'::bytea, '2026-12', now())"
+	ejecutarSinError(t, pool, crear, "6f1c1b4e-0000-4000-8000-000000000001", "\\x0a")
+
+	t.Run("un documento tiene una sola cuenta", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, crear, "6f1c1b4e-0000-4000-8000-000000000002", "\\x0a"), codigoRepetido)
+	})
+
+	t.Run("una cuenta tiene un solo perfil", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, crear, "6f1c1b4e-0000-4000-8000-000000000001", "\\x0c"), codigoRepetido)
 	})
 }

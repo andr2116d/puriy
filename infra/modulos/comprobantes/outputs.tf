@@ -7,3 +7,8 @@ output "variables_entorno" {
   description = "Variables de entorno de la Lambda emitir-comprobante."
   value       = local.variables_entorno
 }
+
+output "grupo_seguridad_id" {
+  description = "Grupo de seguridad de la Lambda, que va en su red y que el RDS Proxy deja entrar. Sin red, null."
+  value       = one(aws_security_group.this[*].id)
+}

@@ -49,6 +49,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      deployments: read
       id-token: write
     outputs:
       hay_cambios: ${{ steps.plan.outputs.hay_cambios }}
@@ -111,12 +112,21 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$archivo" -C "$RUNNER_TEMP" infracost
           sudo install "$RUNNER_TEMP/infracost" /usr/local/bin/infracost
 
+      # El costo se compara con el último commit que de verdad llegó al entorno, el de su último
+      # despliegue exitoso, y no con el push anterior: de noche dev no despliega, y al encenderlo a
+      # las 7 lo mergeado en la noche sí debe contar como aumento.
+      - name: Buscar el último commit desplegado
+        id: desplegado
+        if: steps.plan.outputs.hay_cambios == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "sha=$(.github/scripts/ultimo-desplegado.sh "$ENTORNO")" >> "$GITHUB_OUTPUT"
+
       - name: Traer la versión desplegada antes
-        if: steps.plan.outputs.hay_cambios == 'true' && github.event.before != '0000000000000000000000000000000000000000'
+        if: steps.plan.outputs.hay_cambios == 'true' && steps.desplegado.outputs.sha != ''
         uses: actions/checkout@v7
         with:
-          # Encender dev de nuevo o desplegar a mano no aumenta el costo: se compara con el mismo commit.
-          ref: ${{ github.event_name == 'push' && github.event.before || github.sha }}
+          ref: ${{ steps.desplegado.outputs.sha }}
           path: anterior
 
       - name: Revisar el aumento de costo

@@ -24,6 +24,9 @@ import { llaveProgramacion } from './programacion/presentacion/llaveProgramacion
 import { cargarDesafio } from './compartido/desafioWaf'
 import { cargarConfiguracion } from './configuracion'
 import { crearRuteador } from './router'
+import { crearCuentas } from './cuenta/aplicacion/cuentas'
+import { crearApiCuentas } from './cuenta/infraestructura/apiCuentas'
+import { llaveCuentas } from './cuenta/presentacion/llaveCuentas'
 
 const { cognito, tiempoReal, desafio } = await cargarConfiguracion()
 if (desafio) cargarDesafio(desafio)
@@ -40,6 +43,7 @@ const acceso = crearAcceso({
   ahora,
 })
 
+const cuentas = crearCuentas({ api: crearApiCuentas(), sesiones: acceso })
 const programacion = crearProgramacion({ api: crearApiProgramacion(), sesiones: acceso })
 const busqueda = crearBusqueda({ api: crearApiBusqueda(), ahora: () => new Date() })
 const apiReserva = crearApiReserva()
@@ -58,6 +62,7 @@ createApp(App)
   .provide(llaveBusqueda, busqueda)
   .provide(llaveReserva, reserva)
   .provide(llaveConsultas, consultas)
+  .provide(llaveCuentas, cuentas)
   .use(createPinia())
   .use(crearRuteador({ acceso }))
   .mount('#app')

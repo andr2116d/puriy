@@ -3,6 +3,8 @@ package dominio
 import (
 	"errors"
 	"strings"
+
+	persona "github.com/andr2116d/puriy/backend/internal/persona/dominio"
 )
 
 // ErrCuentaIncompleta es un evento que nunca podrá atenderse, por eso termina en la cola de errores.
@@ -28,7 +30,7 @@ func (c CuentaConfirmada) Normalizada() CuentaConfirmada {
 }
 
 func (c CuentaConfirmada) Completa() bool {
-	return c.UsuarioID != "" && c.Correo != "" && documentoValido(c.TipoDocumento, c.NumeroDocumento)
+	return c.UsuarioID != "" && c.Correo != "" && persona.DocumentoValido(c.TipoDocumento, c.NumeroDocumento)
 }
 
 // NormalizarCorreo y NormalizarDocumento escriben cada dato siempre igual, así el mismo dato da la

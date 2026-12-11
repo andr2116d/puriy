@@ -1,5 +1,11 @@
 # Con el provider simulado, apply no crea nada en AWS: solo inventa los ID para poder compararlos.
 mock_provider "aws" {
+  mock_data "aws_region" {
+    defaults = {
+      region = "sa-east-1"
+    }
+  }
+
   # El simulador inventa texto al azar como JSON de las políticas; el provider exige un JSON válido.
   mock_data "aws_iam_policy_document" {
     defaults = {
@@ -123,6 +129,11 @@ run "los_logs_van_a_la_ruta_del_entorno" {
       declaracion.resources == toset(["${aws_cloudwatch_log_group.this.arn}:*"]) if contains(declaracion.actions, "logs:PutLogEvents")
     ])
     error_message = "El rol solo debe poder escribir en el grupo de logs de su Lambda."
+  }
+
+  assert {
+    condition     = output.grupo_logs_name == aws_cloudwatch_log_group.this.name
+    error_message = "El módulo debe dar su grupo de logs, para contar en él lo que la Lambda registra."
   }
 }
 
@@ -291,4 +302,65 @@ run "rechaza_un_tiempo_limite_mayor_a_15_minutos" {
   }
 
   expect_failures = [var.tiempo_limite_segundos]
+}
+
+run "con_base_entra_por_el_proxy_como_puriy_api_con_iam_y_tls" {
+  command = apply
+
+  variables {
+    base_datos = {
+      host        = "puriy-project-dev.proxy-abc.sa-east-1.rds.amazonaws.com"
+      resource_id = "prx-0123456789abcdef0"
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      aws_lambda_function.this.environment[0].variables["BASE_DATOS_HOST"] == "puriy-project-dev.proxy-abc.sa-east-1.rds.amazonaws.com",
+      aws_lambda_function.this.environment[0].variables["BASE_DATOS_NOMBRE"] == "puriy",
+      aws_lambda_function.this.environment[0].variables["BASE_DATOS_USUARIO"] == "puriy_api",
+      aws_lambda_function.this.environment[0].variables["BASE_DATOS_TLS"] == "true",
+      !contains(keys(aws_lambda_function.this.environment[0].variables), "BASE_DATOS_CONTRASENA"),
+    ])
+    error_message = "La Lambda debe recibir el proxy, la base y el usuario, con TLS y sin contraseña."
+  }
+
+  assert {
+    condition = anytrue([
+      for sentencia in data.aws_iam_policy_document.base_datos.statement :
+      sentencia.actions == toset(["rds-db:connect"]) && sentencia.resources == toset(["arn:aws:rds-db:sa-east-1:123456789012:dbuser:prx-0123456789abcdef0/puriy_api"])
+    ])
+    error_message = "La Lambda solo debe entrar por el proxy y como puriy_api."
+  }
+}
+
+run "en_local_entra_a_la_base_con_contrasena_y_sin_tls" {
+  command = apply
+
+  variables {
+    variables_entorno = { BASE_DATOS_HOST = "otra" }
+    base_datos = {
+      host        = "postgres"
+      resource_id = "local"
+      contrasena  = "puriy_api"
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      aws_lambda_function.this.environment[0].variables["BASE_DATOS_HOST"] == "postgres",
+      aws_lambda_function.this.environment[0].variables["BASE_DATOS_TLS"] == "false",
+      aws_lambda_function.this.environment[0].variables["BASE_DATOS_CONTRASENA"] == "puriy_api",
+    ])
+    error_message = "En local la Lambda entra al contenedor con contraseña y sin TLS, y la base no se cambia desde las variables propias."
+  }
+}
+
+run "sin_base_no_hay_permiso_ni_variables_de_la_base" {
+  command = apply
+
+  assert {
+    condition     = length(aws_iam_role_policy.base_datos) == 0
+    error_message = "Sin base, la Lambda no debe poder entrar a ninguna."
+  }
 }

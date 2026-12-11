@@ -1,9 +1,12 @@
-variable "acceso_base_datos" {
-  type = object({
-    permisos_json     = string
-    variables_entorno = map(string)
-  })
-  description = "Permiso y variables con los que la Lambda entra a PostgreSQL, que da el módulo acceso-base-datos."
+variable "proyecto" {
+  type        = string
+  description = "Prefijo de los nombres en AWS."
+  nullable    = false
+}
+
+variable "entorno" {
+  type        = string
+  description = "Entorno donde se despliega: local, dev, qa o prod."
   nullable    = false
 }
 
@@ -16,9 +19,16 @@ variable "llave_huella" {
   nullable    = false
 }
 
-variable "variables_extra" {
-  type        = map(string)
-  description = "Variables de entorno que solo hacen falta en un entorno, como la dirección de LocalStack."
-  default     = {}
-  nullable    = false
+variable "red" {
+  type = object({
+    vpc_id = string
+  })
+  description = "VPC donde corre la Lambda. Es un objeto y no el ID suelto porque Terraform debe saber desde el plan si hay red, aunque el ID de la VPC todavía no exista. En local, null, y la Lambda no tiene grupo de seguridad."
+  default     = null
+}
+
+variable "proxy_grupo_seguridad_id" {
+  type        = string
+  description = "Grupo de seguridad del RDS Proxy, el único lugar de la VPC al que llega la Lambda. Va aparte de la red porque el proxy también deja entrar al grupo de la Lambda. En local, null."
+  default     = null
 }

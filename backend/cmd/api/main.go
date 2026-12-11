@@ -14,8 +14,10 @@ import (
 	"time"
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	cip "github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider"
 	awskms "github.com/aws/aws-sdk-go-v2/service/kms"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/sesv2"
 	"github.com/jackc/pgx/v5/pgxpool"
 	valkeygo "github.com/valkey-io/valkey-go"
 
@@ -26,6 +28,11 @@ import (
 	busquedahttp "github.com/andr2116d/puriy/backend/internal/busqueda/httpapi"
 	busquedapostgres "github.com/andr2116d/puriy/backend/internal/busqueda/postgres"
 	"github.com/andr2116d/puriy/backend/internal/busqueda/valkey"
+	cuentaaplicacion "github.com/andr2116d/puriy/backend/internal/cuenta/aplicacion"
+	cuentacognito "github.com/andr2116d/puriy/backend/internal/cuenta/cognito"
+	cuentapostgres "github.com/andr2116d/puriy/backend/internal/cuenta/postgres"
+	cuentases "github.com/andr2116d/puriy/backend/internal/cuenta/ses"
+	cuentavalkey "github.com/andr2116d/puriy/backend/internal/cuenta/valkey"
 	fotos3 "github.com/andr2116d/puriy/backend/internal/foto/s3"
 	programacionaplicacion "github.com/andr2116d/puriy/backend/internal/programacion/aplicacion"
 	programacionhttp "github.com/andr2116d/puriy/backend/internal/programacion/httpapi"
@@ -73,10 +80,14 @@ func run(ctx context.Context, variable func(string) string) error {
 		return err
 	}
 
-	viajes, cerrarCache := viajesDeLaBusqueda(ctx, pool, config.cache)
+	viajes, valkeyConectado, cerrarCache := viajesDeLaBusqueda(ctx, pool, config.cache)
 	defer cerrarCache()
 	buscador := busquedaaplicacion.NuevoBuscador(viajes, time.Now)
 	reserva, err := serviciosDeReserva(ctx, pool, config)
+	if err != nil {
+		return err
+	}
+	cuentas, err := serviciosDeCuentas(ctx, pool, config, valkeyConectado)
 	if err != nil {
 		return err
 	}
@@ -88,7 +99,7 @@ func run(ctx context.Context, variable func(string) string) error {
 	verificador := cognito.NuevoVerificador(config.emisores, &http.Client{Timeout: esperaLlavesDeAWS}, time.Now)
 	servidor := &http.Server{
 		Addr:              ":" + puerto,
-		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, busquedahttp.Servicios{Buscador: buscador, Eleccion: eleccion, Ficha: ficha}, reserva),
+		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, busquedahttp.Servicios{Buscador: buscador, Eleccion: eleccion, Ficha: ficha}, reserva, cuentas),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -117,11 +128,12 @@ func run(ctx context.Context, variable func(string) string) error {
 
 // viajesDeLaBusqueda pone Valkey delante de la base si hay caché. La conexión se intenta en segundo
 // plano: mientras Valkey no responde, la API busca en la base, porque la caché solo alivia la carga.
-// La función que devuelve deja de intentar, espera a que el intento termine y cierra el cliente.
-func viajesDeLaBusqueda(ctx context.Context, pool *pgxpool.Pool, config *valkey.Configuracion) (busquedaaplicacion.Viajes, func()) {
+// También devuelve cómo pedir el cliente de Valkey, que las cuentas comparten, y una función que deja
+// de intentar, espera a que el intento termine y cierra el cliente.
+func viajesDeLaBusqueda(ctx context.Context, pool *pgxpool.Pool, config *valkey.Configuracion) (busquedaaplicacion.Viajes, func() valkeygo.Client, func()) {
 	repositorio := busquedapostgres.NuevoRepositorio(pool)
 	if config == nil {
-		return repositorio, func() {}
+		return repositorio, func() valkeygo.Client { return nil }, func() {}
 	}
 	cache := valkey.NuevaCache(repositorio)
 	ctx, cancelar := context.WithCancel(ctx)
@@ -129,7 +141,7 @@ func viajesDeLaBusqueda(ctx context.Context, pool *pgxpool.Pool, config *valkey.
 	intento.Go(func() {
 		cache.Conectar(ctx, func() (valkeygo.Client, error) { return valkey.Conectar(*config) }, pausaParaReconectarCache)
 	})
-	return cache, func() {
+	return cache, cache.Cliente, func() {
 		cancelar()
 		intento.Wait()
 		cache.Cerrar()
@@ -153,6 +165,27 @@ func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configur
 		// La anulación devuelve el dinero por la misma pasarela de prueba. Hasta HU19 nadie figura como embarcado.
 		Anulaciones: reservaaplicacion.NuevasAnulaciones(repositorio, reservaaplicacion.SinEmbarques{}, pasarela.Simulador{}, time.Now),
 		Consultas:   reservaaplicacion.NuevasConsultas(repositorio, llaves),
+	}, nil
+}
+
+// serviciosDeCuentas arma la creación de cuentas: Cognito guarda la contraseña, SES manda el código
+// y Valkey lo guarda 15 minutos. Sin Valkey las cuentas responden que no están disponibles.
+func serviciosDeCuentas(ctx context.Context, pool *pgxpool.Pool, config configuracion, valkeyConectado func() valkeygo.Client) (rutasDeCuentas, error) {
+	aws, err := awsconfig.LoadDefaultConfig(ctx)
+	if err != nil {
+		return rutasDeCuentas{}, fmt.Errorf("leer las credenciales de AWS: %w", err)
+	}
+	cuentas := config.cuentas
+	puertos := cuentaaplicacion.Puertos{
+		Identidad: cuentacognito.NuevaIdentidad(cip.NewFromConfig(aws), cuentas.grupoPasajeros, cuentas.clientePasajeros),
+		Registros: cuentapostgres.NuevoRepositorio(pool),
+		Llaves:    reservakms.NuevasLlaves(awskms.NewFromConfig(aws), config.llaveDatos, config.llaveHuella),
+		Codigos:   cuentavalkey.NuevosCodigos(valkeyConectado),
+		Cartero:   cuentases.NuevoCartero(sesv2.NewFromConfig(aws), cuentas.remitente),
+	}
+	return rutasDeCuentas{
+		cuentas:           cuentaaplicacion.NuevasCuentas(puertos, rand.Reader, time.Now),
+		proxiesConfiables: cuentas.proxiesConfiables,
 	}, nil
 }
 

@@ -51,6 +51,24 @@ resource "aws_s3_object" "emitir_comprobante" {
   source = "${var.carpeta_funciones}/emitir-comprobante.zip"
 }
 
+resource "aws_s3_object" "recibir_aviso_pago" {
+  bucket = aws_s3_bucket.artefactos.id
+  key    = "lambdas/recibir-aviso-pago/${filemd5("${var.carpeta_funciones}/recibir-aviso-pago.zip")}.zip"
+  source = "${var.carpeta_funciones}/recibir-aviso-pago.zip"
+}
+
+resource "aws_s3_object" "conciliar_pagos" {
+  bucket = aws_s3_bucket.artefactos.id
+  key    = "lambdas/conciliar-pagos/${filemd5("${var.carpeta_funciones}/conciliar-pagos.zip")}.zip"
+  source = "${var.carpeta_funciones}/conciliar-pagos.zip"
+}
+
+resource "aws_s3_object" "confirmar_cuenta" {
+  bucket = aws_s3_bucket.artefactos.id
+  key    = "lambdas/confirmar-cuenta/${filemd5("${var.carpeta_funciones}/confirmar-cuenta.zip")}.zip"
+  source = "${var.carpeta_funciones}/confirmar-cuenta.zip"
+}
+
 resource "aws_s3_object" "vincular_compras" {
   bucket = aws_s3_bucket.artefactos.id
   key    = "lambdas/vincular-compras/${filemd5("${var.carpeta_funciones}/vincular-compras.zip")}.zip"

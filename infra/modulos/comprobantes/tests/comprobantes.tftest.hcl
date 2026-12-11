@@ -5,21 +5,25 @@ mock_provider "aws" {
     }
   }
 
+  mock_data "aws_caller_identity" {
+    defaults = {
+      account_id = "123456789012"
+    }
+  }
+
+  mock_data "aws_region" {
+    defaults = {
+      region = "sa-east-1"
+    }
+  }
 }
 
 variables {
+  proyecto = "puriy-project"
+  entorno  = "dev"
   cola = {
     arn = "arn:aws:sqs:sa-east-1:123456789012:puriy-project-dev-ventas-emitir-comprobante.fifo"
     url = "https://sqs.sa-east-1.amazonaws.com/123456789012/puriy-project-dev-ventas-emitir-comprobante.fifo"
-  }
-  acceso_base_datos = {
-    permisos_json = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"EntrarALaBaseComoPuriyApi\",\"Effect\":\"Allow\",\"Action\":\"rds-db:connect\",\"Resource\":\"arn:aws:rds-db:sa-east-1:123456789012:dbuser:prx-0123456789abcdef0/puriy_api\"}]}"
-    variables_entorno = {
-      BASE_DATOS_HOST    = "puriy-project-dev.proxy-abc.sa-east-1.rds.amazonaws.com"
-      BASE_DATOS_NOMBRE  = "puriy"
-      BASE_DATOS_USUARIO = "puriy_api"
-      BASE_DATOS_TLS     = "true"
-    }
   }
   llave_datos = {
     alias = "alias/puriy-project-dev-datos-personales"
@@ -30,26 +34,27 @@ variables {
     secreto_proveedor_arn = "arn:aws:secretsmanager:sa-east-1:123456789012:secret:puriy-project-dev-proveedor-comprobantes-AbCdEf"
     permisos_emitir_json  = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"EscribirLosDocumentos\",\"Effect\":\"Allow\",\"Action\":\"s3:PutObject\",\"Resource\":\"arn:aws:s3:::puriy-project-dev-documentos-123456789012/ventas/*\"}]}"
   }
+  red = {
+    vpc_id = "vpc-0123456789abcdef0"
+  }
+  proxy_grupo_seguridad_id = "sg-0proxy0000000000"
 }
 
-run "la_lambda_recibe_el_proxy_su_cola_la_llave_y_los_documentos" {
+run "la_lambda_recibe_su_cola_la_llave_y_los_documentos" {
   command = apply
 
   assert {
     condition = alltrue([
-      output.variables_entorno["BASE_DATOS_HOST"] == var.acceso_base_datos.variables_entorno["BASE_DATOS_HOST"],
-      output.variables_entorno["BASE_DATOS_TLS"] == "true",
       output.variables_entorno["COLA_COMPROBANTES_URL"] == var.cola.url,
       output.variables_entorno["LLAVE_DATOS_PERSONALES"] == var.llave_datos.alias,
       output.variables_entorno["BUCKET_DOCUMENTOS"] == var.documentos.bucket_id,
       output.variables_entorno["PROVEEDOR_SECRETO"] == var.documentos.secreto_proveedor_arn,
-      !contains(keys(output.variables_entorno), "BASE_DATOS_CONTRASENA"),
     ])
-    error_message = "La Lambda debe recibir el proxy, su cola, la llave de los datos, el bucket y el secreto del proveedor, sin contraseña de la base."
+    error_message = "La Lambda debe recibir su cola, la llave de los datos, el bucket y el secreto del proveedor."
   }
 }
 
-run "solo_descifra_los_datos_y_suma_los_permisos_de_la_base_y_los_documentos" {
+run "solo_descifra_los_datos_y_usa_los_documentos" {
   command = apply
 
   assert {
@@ -61,8 +66,8 @@ run "solo_descifra_los_datos_y_suma_los_permisos_de_la_base_y_los_documentos" {
   }
 
   assert {
-    condition     = data.aws_iam_policy_document.permisos.source_policy_documents == tolist([var.documentos.permisos_emitir_json, var.acceso_base_datos.permisos_json])
-    error_message = "Los permisos de la Lambda deben sumar los que dan los módulos de documentos y de acceso a la base."
+    condition     = data.aws_iam_policy_document.permisos.source_policy_documents == tolist([var.documentos.permisos_emitir_json])
+    error_message = "Los permisos de la Lambda deben sumar los que da el módulo de documentos para emitir."
   }
 
   assert {
@@ -71,19 +76,41 @@ run "solo_descifra_los_datos_y_suma_los_permisos_de_la_base_y_los_documentos" {
   }
 }
 
-run "en_local_habla_con_localstack" {
+run "dentro_de_la_vpc_solo_sale_por_https_y_al_proxy" {
+  command = apply
+
+  assert {
+    condition     = aws_vpc_security_group_egress_rule.proxy[0].referenced_security_group_id == var.proxy_grupo_seguridad_id && aws_vpc_security_group_egress_rule.proxy[0].to_port == 5432
+    error_message = "La Lambda debe llegar a PostgreSQL solo en el proxy."
+  }
+
+  assert {
+    condition     = aws_vpc_security_group_egress_rule.https[0].to_port == 443
+    error_message = "La Lambda debe salir por HTTPS a los servicios de AWS."
+  }
+
+  assert {
+    condition     = output.grupo_seguridad_id == aws_security_group.this[0].id
+    error_message = "El grupo de la Lambda debe salir del módulo, para la red de la Lambda y para que el proxy la deje entrar."
+  }
+}
+
+run "en_local_no_entra_a_ninguna_vpc" {
   command = apply
 
   variables {
-    acceso_base_datos = {
-      permisos_json     = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
-      variables_entorno = { BASE_DATOS_HOST = "postgres", BASE_DATOS_TLS = "false", BASE_DATOS_CONTRASENA = "puriy_api" }
-    }
+    entorno         = "local"
+    red             = null
     variables_extra = { AWS_ENDPOINT_URL_S3 = "http://s3.localhost.localstack.cloud:4566" }
   }
 
   assert {
-    condition     = output.variables_entorno["BASE_DATOS_TLS"] == "false" && output.variables_entorno["BASE_DATOS_CONTRASENA"] == "puriy_api" && output.variables_entorno["AWS_ENDPOINT_URL_S3"] == "http://s3.localhost.localstack.cloud:4566"
-    error_message = "En local la Lambda recibe las variables de la base del contenedor y habla con LocalStack."
+    condition     = length(aws_security_group.this) == 0 && output.grupo_seguridad_id == null
+    error_message = "Sin red no hay grupo de seguridad."
+  }
+
+  assert {
+    condition     = output.variables_entorno["AWS_ENDPOINT_URL_S3"] == "http://s3.localhost.localstack.cloud:4566"
+    error_message = "En local la Lambda habla con el S3 de LocalStack."
   }
 }

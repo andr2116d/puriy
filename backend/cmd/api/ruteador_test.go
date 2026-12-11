@@ -59,13 +59,15 @@ func TestRuteador(t *testing.T) {
 		{nombre: "servicios de un viaje sin token", metodo: http.MethodGet, ruta: "/api/viajes/7/servicios?sube=1&baja=2", quiere: http.StatusNotFound},
 		{nombre: "ficha de un viaje sin token", metodo: http.MethodGet, ruta: "/api/viajes/7/ficha?sube=1&baja=2", quiere: http.StatusNotFound},
 		{nombre: "anular una venta sin token", metodo: http.MethodPost, ruta: "/api/ventas/v-1/anulacion", quiere: http.StatusUnauthorized},
+		{nombre: "crear una cuenta no pide sesión", metodo: http.MethodPost, ruta: "/api/cuentas", quiere: http.StatusBadRequest},
+		{nombre: "confirmar el correo no pide sesión", metodo: http.MethodPost, ruta: "/api/cuentas/confirmacion", quiere: http.StatusBadRequest},
 	}
 	autorizacion := aplicacion.NuevaAutorizacion(verificadorQueRechaza{})
 	for _, p := range pruebas {
 		t.Run(p.nombre, func(t *testing.T) {
 			respuesta := httptest.NewRecorder()
 
-			nuevoRuteador(autorizacion, programacionhttp.Servicios{}, busquedahttp.Servicios{Buscador: buscadorVacio{}, Eleccion: buscadorVacio{}, Ficha: buscadorVacio{}}, reservahttp.Servicios{}).ServeHTTP(respuesta, httptest.NewRequest(p.metodo, p.ruta, nil))
+			nuevoRuteador(autorizacion, programacionhttp.Servicios{}, busquedahttp.Servicios{Buscador: buscadorVacio{}, Eleccion: buscadorVacio{}, Ficha: buscadorVacio{}}, reservahttp.Servicios{}, rutasDeCuentas{}).ServeHTTP(respuesta, httptest.NewRequest(p.metodo, p.ruta, nil))
 
 			if respuesta.Code != p.quiere {
 				t.Errorf("%s %s = %d, quiere %d", p.metodo, p.ruta, respuesta.Code, p.quiere)

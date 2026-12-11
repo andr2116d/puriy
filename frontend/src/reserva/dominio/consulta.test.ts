@@ -16,8 +16,8 @@ describe('consulta de una compra', () => {
   it.each<[string, Partial<Consulta>, string, string]>([
     ['un código corto', { codigo: 'K7Q2' }, 'codigo', 'El código de reserva tiene 6 letras o números.'],
     ['un código con símbolos', { codigo: 'K7Q-MP' }, 'codigo', 'El código de reserva tiene 6 letras o números.'],
-    ['sin documento', { numeroDocumento: '' }, 'numeroDocumento', 'El DNI tiene 8 dígitos.'],
-    ['un carné corto', { tipoDocumento: 'CE', numeroDocumento: '1234' }, 'numeroDocumento', 'El carné de extranjería tiene de 9 a 12 letras o números.'],
+    ['sin documento', { numeroDocumento: '' }, 'numeroDocumento', 'El DNI debe tener 8 dígitos.'],
+    ['un carné corto', { tipoDocumento: 'CE', numeroDocumento: '1234' }, 'numeroDocumento', 'El carné de extranjería debe tener de 9 a 12 letras o números.'],
   ])('avisa %s', (_caso, cambio, campo, mensaje) => {
     expect(revisarConsulta({ ...valida(), ...cambio })).toEqual({ [campo]: mensaje })
   })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 
-import type { TipoDocumento } from '../dominio/viajeros'
+import type { TipoDocumento } from '@/persona/dominio/persona'
 import CampoDocumento from './CampoDocumento.vue'
 
 function montar(error = '') {
@@ -37,8 +37,8 @@ describe('CampoDocumento', () => {
   })
 
   it('muestra el error del número', () => {
-    const { vista } = montar('El DNI tiene 8 dígitos.')
+    const { vista } = montar('El DNI debe tener 8 dígitos.')
 
-    expect(vista.text()).toContain('El DNI tiene 8 dígitos.')
+    expect(vista.text()).toContain('El DNI debe tener 8 dígitos.')
   })
 })

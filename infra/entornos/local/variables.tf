@@ -18,3 +18,15 @@ variable "proveedor_caido" {
   default     = false
   nullable    = false
 }
+
+variable "pasarela_consulta" {
+  type        = string
+  description = "Lo que responde la pasarela simulada al consultar un cobro en revisión: aprobado, rechazado o sin_cobro. Sirve para ver en local cada camino de la conciliación."
+  default     = "aprobado"
+  nullable    = false
+
+  validation {
+    condition     = contains(["aprobado", "rechazado", "sin_cobro"], var.pasarela_consulta)
+    error_message = "La pasarela simulada solo responde aprobado, rechazado o sin_cobro."
+  }
+}

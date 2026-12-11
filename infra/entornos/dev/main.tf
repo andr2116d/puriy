@@ -35,8 +35,10 @@ module "base_datos" {
   subred_ids            = module.red.subred_datos_ids
   grupos_permitidos_ids = { api = module.api.grupo_seguridad_tareas_id }
   clientes_proxy_ids = {
-    emitir-comprobante = module.acceso_base_emitir_comprobante.grupo_seguridad_id
-    vincular-compras   = module.acceso_base_vincular_compras.grupo_seguridad_id
+    emitir-comprobante = module.comprobantes.grupo_seguridad_id
+    pagos-en-revision  = module.avisos_pago.grupo_seguridad_id
+    confirmar-cuenta   = module.identidad.grupo_seguridad_confirmacion_id
+    vincular-compras   = module.vinculacion.grupo_seguridad_id
   }
   clase_instancia               = "db.t4g.micro"
   almacenamiento_gb             = 20
@@ -65,6 +67,16 @@ module "identidad" {
   entorno                       = local.entorno
   duracion_sesion_horas         = 12
   proteccion_borrado_habilitada = false
+  rol_api_name                  = module.api.rol_tarea_name
+  funcion_confirmacion_arn      = module.confirmar_cuenta.lambda_function_arn
+  llave_datos_arn               = module.datos_personales.llave_cifrado_arn
+  red                           = { vpc_id = module.red.vpc_id }
+  proxy_grupo_seguridad_id      = module.base_datos.proxy.grupo_seguridad_id
+
+  correo = {
+    email_identity_arn = module.correo.email_identity_arn
+    remitente          = module.correo.remitente
+  }
 }
 
 module "proteccion" {
@@ -115,6 +127,11 @@ module "api" {
     ORIGEN_FOTOS              = module.medios.origen_fotos
     LLAVE_DATOS_PERSONALES    = module.datos_personales.llave_cifrado_alias
     LLAVE_HUELLA_DOCUMENTOS   = module.datos_personales.llave_huella_alias
+    COGNITO_GRUPO_PASAJEROS   = module.identidad.user_pool_ids["pasajeros"]
+    CORREO_REMITENTE          = module.correo.remitente
+    # CloudFront y el balanceador agregan cada uno una IP al final de X-Forwarded-For; la de la
+    # persona es la que queda antes de esas dos.
+    PROXIES_CONFIABLES = "2"
     # Prod no la tiene: ahí nadie puede cargar las rutas de ejemplo.
     DATOS_DE_EJEMPLO = "true"
   }
@@ -131,6 +148,7 @@ module "api" {
     salidas  = { tema_arn = module.salidas.tema_arn, llave_arn = module.salidas.llave_arn }
     asientos = { tema_arn = module.asientos.tema_arn, llave_arn = module.asientos.llave_arn }
     ventas   = { tema_arn = module.ventas.tema_arn, llave_arn = module.ventas.llave_arn }
+    cuentas  = { tema_arn = module.cuentas.tema_arn, llave_arn = module.cuentas.llave_arn }
   }
 }
 
@@ -227,14 +245,43 @@ module "observacion" {
   grupo_logs_api_name         = module.api.grupo_logs_name
   cola_comprobantes_arn       = module.ventas.colas["emitir-comprobante"].arn
 
+  conciliacion = {
+    grupo_logs_name         = module.conciliar_pagos.grupo_logs_name
+    cola_errores_avisos_arn = module.avisos_pago.cola_errores_arn
+  }
+
   funciones = {
     redimensionar-foto = {
       lambda_function_name = module.redimensionar_foto.lambda_function_name
       cola_errores_arn     = module.redimensionar_foto.cola_errores_arn
     }
+    emitir-comprobante = {
+      lambda_function_name = module.emitir_comprobante.lambda_function_name
+      cola_errores_arn     = module.emitir_comprobante.cola_errores_arn
+    }
+    publicar-asientos = {
+      lambda_function_name = module.publicar_asientos.lambda_function_name
+      cola_errores_arn     = module.publicar_asientos.cola_errores_arn
+    }
     vincular-compras = {
       lambda_function_name = module.vincular_compras.lambda_function_name
       cola_errores_arn     = module.cuentas.colas_errores_arn["vincular-compras"]
+    }
+    generar-manifiesto = {
+      lambda_function_name = module.generar_manifiesto.lambda_function_name
+      cola_errores_arn     = module.generar_manifiesto.cola_errores_arn
+    }
+    recibir-aviso-pago = {
+      lambda_function_name = module.recibir_aviso_pago.lambda_function_name
+      cola_errores_arn     = module.recibir_aviso_pago.cola_errores_arn
+    }
+    conciliar-pagos = {
+      lambda_function_name = module.conciliar_pagos.lambda_function_name
+      cola_errores_arn     = module.conciliar_pagos.cola_errores_arn
+    }
+    confirmar-cuenta = {
+      lambda_function_name = module.confirmar_cuenta.lambda_function_name
+      cola_errores_arn     = module.confirmar_cuenta.cola_errores_arn
     }
   }
 }
@@ -289,7 +336,10 @@ module "datos_personales" {
   entorno     = local.entorno
   rol_api_arn = "arn:aws:iam::${var.cuenta_id}:role/${module.api.rol_tarea_name}"
   # La Lambda de comprobantes lee el contacto y el primer pasajero de cada venta.
-  roles_descifrar_arns = ["arn:aws:iam::${var.cuenta_id}:role/${module.emitir_comprobante.rol_name}"]
+  roles_descifrar_arns = [
+    "arn:aws:iam::${var.cuenta_id}:role/${module.emitir_comprobante.rol_name}",
+    "arn:aws:iam::${var.cuenta_id}:role/${module.confirmar_cuenta.rol_name}",
+  ]
   # La Lambda de vinculación busca las compras por la huella del correo y del documento.
   roles_huella_arns = ["arn:aws:iam::${var.cuenta_id}:role/${module.vincular_compras.rol_name}"]
 }
@@ -330,30 +380,12 @@ module "documentos" {
   proteccion_borrado_habilitada = false
 }
 
-module "acceso_base_emitir_comprobante" {
-  source = "../../modulos/acceso-base-datos"
-
-  proyecto = local.proyecto
-  entorno  = local.entorno
-  funcion  = "emitir-comprobante"
-  base_datos = {
-    host               = module.base_datos.proxy.endpoint
-    resource_id        = module.base_datos.proxy.resource_id
-    grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
-  }
-  red = {
-    vpc_id = module.red.vpc_id
-  }
-}
-
 module "comprobantes" {
   source = "../../modulos/comprobantes"
 
-  cola = module.ventas.colas["emitir-comprobante"]
-  acceso_base_datos = {
-    permisos_json     = module.acceso_base_emitir_comprobante.permisos_json
-    variables_entorno = module.acceso_base_emitir_comprobante.variables_entorno
-  }
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  cola     = module.ventas.colas["emitir-comprobante"]
   llave_datos = {
     alias = module.datos_personales.llave_cifrado_alias
     arn   = module.datos_personales.llave_cifrado_arn
@@ -363,6 +395,10 @@ module "comprobantes" {
     secreto_proveedor_arn = module.documentos.secreto_proveedor_arn
     permisos_emitir_json  = module.documentos.permisos_emitir_json
   }
+  red = {
+    vpc_id = module.red.vpc_id
+  }
+  proxy_grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
 }
 
 module "emitir_comprobante" {
@@ -384,74 +420,13 @@ module "emitir_comprobante" {
   # el módulo sabe que debe crearla.
   permisos_json     = format("%s", module.comprobantes.permisos_json)
   variables_entorno = module.comprobantes.variables_entorno
-  red = {
-    subred_ids         = module.red.subred_privada_ids
-    grupo_seguridad_id = module.acceso_base_emitir_comprobante.grupo_seguridad_id
-  }
-}
-
-# CuentaConfirmada llega aquí cuando alguien crea su cuenta; la cola dispara la Lambda que le pasa
-# las compras que hizo antes sin cuenta con el mismo correo y documento.
-module "cuentas" {
-  source = "../../modulos/mensajeria"
-
-  proyecto = local.proyecto
-  entorno  = local.entorno
-  tema     = "cuentas"
-  colas = {
-    vincular-compras = { tipos_evento = ["CuentaConfirmada"], visibilidad_segundos = 180 }
-  }
-}
-
-module "acceso_base_vincular_compras" {
-  source = "../../modulos/acceso-base-datos"
-
-  proyecto = local.proyecto
-  entorno  = local.entorno
-  funcion  = "vincular-compras"
   base_datos = {
-    host               = module.base_datos.proxy.endpoint
-    resource_id        = module.base_datos.proxy.resource_id
-    grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
+    host        = module.base_datos.proxy.endpoint
+    resource_id = module.base_datos.proxy.resource_id
   }
-  red = {
-    vpc_id = module.red.vpc_id
-  }
-}
-
-module "vinculacion" {
-  source = "../../modulos/vinculacion"
-
-  acceso_base_datos = {
-    permisos_json     = module.acceso_base_vincular_compras.permisos_json
-    variables_entorno = module.acceso_base_vincular_compras.variables_entorno
-  }
-  llave_huella = {
-    alias = module.datos_personales.llave_huella_alias
-    arn   = module.datos_personales.llave_huella_arn
-  }
-}
-
-module "vincular_compras" {
-  source = "../../modulos/funcion"
-
-  proyecto               = local.proyecto
-  entorno                = local.entorno
-  nombre                 = "vincular-compras"
-  descripcion            = "Pasa a cada cuenta nueva las compras que su dueño hizo antes sin cuenta."
-  memoria_mb             = 128
-  tiempo_limite_segundos = 30
-  retencion_logs_dias    = 30
-  codigo = {
-    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
-    clave  = "lambdas/vincular-compras/${var.etiqueta_backend}.zip"
-  }
-  cola              = { arn = module.cuentas.colas["vincular-compras"].arn }
-  permisos_json     = format("%s", module.vinculacion.permisos_json)
-  variables_entorno = module.vinculacion.variables_entorno
   red = {
     subred_ids         = module.red.subred_privada_ids
-    grupo_seguridad_id = module.acceso_base_vincular_compras.grupo_seguridad_id
+    grupo_seguridad_id = module.comprobantes.grupo_seguridad_id
   }
 }
 
@@ -464,22 +439,6 @@ moved {
 moved {
   from = module.comprobantes.module.funcion
   to   = module.emitir_comprobante
-}
-
-# La salida a la base de la Lambda pasó al módulo que comparten las Lambdas que entran a PostgreSQL.
-moved {
-  from = module.comprobantes.aws_security_group.this
-  to   = module.acceso_base_emitir_comprobante.aws_security_group.this
-}
-
-moved {
-  from = module.comprobantes.aws_vpc_security_group_egress_rule.https
-  to   = module.acceso_base_emitir_comprobante.aws_vpc_security_group_egress_rule.https
-}
-
-moved {
-  from = module.comprobantes.aws_vpc_security_group_egress_rule.proxy
-  to   = module.acceso_base_emitir_comprobante.aws_vpc_security_group_egress_rule.proxy
 }
 
 # Cierra el embarque de cada salida 10 minutos después de que sale el bus. La función recibe el aviso del
@@ -505,4 +464,178 @@ module "embarque" {
   proyecto    = local.proyecto
   entorno     = local.entorno
   funcion_arn = module.generar_manifiesto.lambda_function_arn
+}
+
+module "avisos_pago" {
+  source = "../../modulos/avisos-pago"
+
+  proyecto              = local.proyecto
+  entorno               = local.entorno
+  funcion_conciliar_arn = module.conciliar_pagos.lambda_function_arn
+  waf = {
+    web_acl_arn = module.proteccion.web_acl_regional_arn
+  }
+  red = {
+    vpc_id = module.red.vpc_id
+  }
+  proxy_grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
+  retencion_logs_dias      = 30
+}
+
+module "recibir_aviso_pago" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "recibir-aviso-pago"
+  descripcion            = "Atiende los avisos de la pasarela de pagos consultando el cobro antes de creerle a cada uno."
+  tiempo_limite_segundos = 30
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/recibir-aviso-pago/${var.etiqueta_backend}.zip"
+  }
+  cola = { arn = module.avisos_pago.cola_avisos_arn }
+  base_datos = {
+    host        = module.base_datos.proxy.endpoint
+    resource_id = module.base_datos.proxy.resource_id
+  }
+  red = {
+    subred_ids         = module.red.subred_privada_ids
+    grupo_seguridad_id = module.avisos_pago.grupo_seguridad_id
+  }
+}
+
+module "conciliar_pagos" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "conciliar-pagos"
+  descripcion            = "Resuelve cada 5 minutos los pagos que siguen en curso o en revisión consultando su cobro."
+  tiempo_limite_segundos = 120
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/conciliar-pagos/${var.etiqueta_backend}.zip"
+  }
+  base_datos = {
+    host        = module.base_datos.proxy.endpoint
+    resource_id = module.base_datos.proxy.resource_id
+  }
+  red = {
+    subred_ids         = module.red.subred_privada_ids
+    grupo_seguridad_id = module.avisos_pago.grupo_seguridad_id
+  }
+}
+
+# Los códigos para confirmar el correo y los de Cognito salen del dominio del entorno. El configuration
+# set y los avisos de rebotes y quejas llegan con el correo de los boletos.
+module "correo" {
+  source = "../../modulos/correo"
+
+  proyecto     = local.proyecto
+  entorno      = local.entorno
+  dominio      = local.dominio
+  zona_id      = data.aws_route53_zone.puriy.zone_id
+  rol_api_name = module.api.rol_tarea_name
+}
+
+# El disparador guarda aquí CuentaConfirmada. La cola llega con quien pasa a la cuenta las compras
+# hechas como invitado; mientras tanto el tema ya existe, así el evento no queda trabado.
+module "cuentas" {
+  source = "../../modulos/mensajeria"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  tema     = "cuentas"
+  colas = {
+    # La visibilidad es seis veces el tiempo límite de la Lambda, como pide AWS para una cola que la
+    # dispara.
+    vincular-compras = { tipos_evento = ["CuentaConfirmada"], visibilidad_segundos = 180 }
+  }
+}
+
+module "vinculacion" {
+  source = "../../modulos/vinculacion"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  llave_huella = {
+    alias = module.datos_personales.llave_huella_alias
+    arn   = module.datos_personales.llave_huella_arn
+  }
+  red = {
+    vpc_id = module.red.vpc_id
+  }
+  proxy_grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
+}
+
+# Pasa a cada cuenta nueva las compras que su dueño hizo antes sin cuenta, con el mismo correo y
+# documento.
+module "vincular_compras" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "vincular-compras"
+  descripcion            = "Pasa a cada cuenta nueva las compras que su dueño hizo antes sin cuenta."
+  memoria_mb             = 128
+  tiempo_limite_segundos = 30
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/vincular-compras/${var.etiqueta_backend}.zip"
+  }
+  cola = { arn = module.cuentas.colas["vincular-compras"].arn }
+  # La política nombra la llave de huellas; format la marca como texto desde el plan, así el módulo
+  # sabe que debe crearla.
+  permisos_json     = format("%s", module.vinculacion.permisos_json)
+  variables_entorno = module.vinculacion.variables_entorno
+  base_datos = {
+    host        = module.base_datos.proxy.endpoint
+    resource_id = module.base_datos.proxy.resource_id
+  }
+  red = {
+    subred_ids         = module.red.subred_privada_ids
+    grupo_seguridad_id = module.vinculacion.grupo_seguridad_id
+  }
+}
+
+# Cognito lo llama al confirmarse una cuenta de pasajero. Si la base no responde, falla y Cognito no da
+# la cuenta por confirmada, así la persona puede intentarlo de nuevo.
+module "confirmar_cuenta" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "confirmar-cuenta"
+  descripcion            = "Crea el perfil del pasajero al confirmarse su cuenta y avisa que se confirmó."
+  tiempo_limite_segundos = 5
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/confirmar-cuenta/${var.etiqueta_backend}.zip"
+  }
+  # La política nombra la llave nueva; format la marca como texto desde el plan, así el módulo sabe
+  # que debe crearla.
+  permisos_json = format("%s", module.identidad.permisos_confirmacion_json)
+
+  variables_entorno = {
+    LLAVE_DATOS_PERSONALES = module.datos_personales.llave_cifrado_alias
+  }
+  base_datos = {
+    host        = module.base_datos.proxy.endpoint
+    resource_id = module.base_datos.proxy.resource_id
+  }
+  red = {
+    subred_ids         = module.red.subred_privada_ids
+    grupo_seguridad_id = module.identidad.grupo_seguridad_confirmacion_id
+  }
+  invocadores = {
+    cognito = {
+      servicio   = "cognito-idp.amazonaws.com"
+      origen_arn = module.identidad.user_pool_arns["pasajeros"]
+    }
+  }
 }

@@ -3,12 +3,13 @@ package dominio
 import (
 	"errors"
 	"fmt"
-	"net/mail"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	persona "github.com/andr2116d/puriy/backend/internal/persona/dominio"
 )
 
 const maximoNombre = 50
@@ -24,19 +25,7 @@ var (
 	ErrRUCInvalido        = errors.New("RUC inválido")
 )
 
-var (
-	formatoCelular = regexp.MustCompile(`^9[0-9]{8}$`)
-	formatoRUC     = regexp.MustCompile(`^[0-9]{11}$`)
-)
-
-// formatosDeDocumento son los mismos que se piden al crear una cuenta.
-func formatosDeDocumento() map[string]*regexp.Regexp {
-	return map[string]*regexp.Regexp{
-		"DNI": regexp.MustCompile(`^[0-9]{8}$`),
-		"CE":  regexp.MustCompile(`^[A-Z0-9]{9,12}$`),
-		"PAS": regexp.MustCompile(`^[A-Z0-9]{6,12}$`),
-	}
-}
+var formatoRUC = regexp.MustCompile(`^[0-9]{11}$`)
 
 type Pasajero struct {
 	Asiento         int
@@ -93,7 +82,7 @@ func (v Viajeros) Revisar(asientos []int, ahora time.Time) error {
 		}
 		documento := p.TipoDocumento + " " + p.NumeroDocumento
 		switch {
-		case !documentoValido(p.TipoDocumento, p.NumeroDocumento):
+		case !persona.DocumentoValido(p.TipoDocumento, p.NumeroDocumento):
 			return campo("numeroDocumento", ErrDocumentoInvalido)
 		case vistos[documento]:
 			return campo("numeroDocumento", ErrDocumentoRepetido)
@@ -110,23 +99,17 @@ func (v Viajeros) Revisar(asientos []int, ahora time.Time) error {
 }
 
 func (v Viajeros) revisarCompra() error {
-	direccion, err := mail.ParseAddress(v.Contacto.Correo)
 	switch {
-	case err != nil || direccion.Address != v.Contacto.Correo:
+	case !persona.CorreoValido(v.Contacto.Correo):
 		return DatoInvalido{Campo: "contacto.correo", Regla: ErrCorreoInvalido}
-	case !formatoCelular.MatchString(v.Contacto.Celular):
+	case !persona.CelularValido(v.Contacto.Celular):
 		return DatoInvalido{Campo: "contacto.celular", Regla: ErrCelularInvalido}
-	case !documentoValido(v.Contacto.TipoDocumento, v.Contacto.NumeroDocumento):
+	case !persona.DocumentoValido(v.Contacto.TipoDocumento, v.Contacto.NumeroDocumento):
 		return DatoInvalido{Campo: "contacto.numeroDocumento", Regla: ErrDocumentoInvalido}
 	case v.RUC != "" && !formatoRUC.MatchString(v.RUC):
 		return DatoInvalido{Campo: "ruc", Regla: ErrRUCInvalido}
 	}
 	return nil
-}
-
-func documentoValido(tipo, numero string) bool {
-	formato, conocido := formatosDeDocumento()[tipo]
-	return conocido && formato.MatchString(numero)
 }
 
 func nombreValido(nombre string) bool {

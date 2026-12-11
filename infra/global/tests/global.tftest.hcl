@@ -277,10 +277,10 @@ run "cada_despliegue_solo_crea_y_cambia_la_red_de_su_entorno" {
         anytrue([
           for condicion in declaracion.condition :
           endswith(condicion.variable, "/Entorno") && condicion.values == tolist([entorno])
-        ]) if startswith(declaracion.sid, "Ec2")
+        ]) if startswith(declaracion.sid, "Ec2") && !contains(["Ec2SoltarIpsAlDestruirElEntorno", "Ec2BorrarInterfacesDeLambdaAlDestruirElEntorno"], declaracion.sid)
       ]
     ]))
-    error_message = "Cada cambio de EC2 debe exigir la etiqueta Entorno del propio entorno."
+    error_message = "Cada cambio de EC2 debe exigir la etiqueta Entorno del propio entorno, salvo soltar las IP y borrar las interfaces de Lambda al destruir dev o qa, que no llevan esa etiqueta."
   }
 
   assert {
@@ -867,11 +867,11 @@ run "cada_despliegue_solo_toca_la_api_de_su_entorno" {
     condition = alltrue([
       for entorno in ["dev", "qa", "prod"] : alltrue([
         for declaracion in data.aws_iam_policy_document.escritura_api[entorno].statement :
-        anytrue([for condicion in declaracion.condition : condicion.variable == "route53:ChangeResourceRecordSetsRecordTypes" && toset(condicion.values) == toset(["A", "AAAA", "CNAME"])])
+        anytrue([for condicion in declaracion.condition : condicion.variable == "route53:ChangeResourceRecordSetsRecordTypes" && toset(condicion.values) == toset(["A", "AAAA", "CNAME", "MX", "TXT"])])
         if contains(declaracion.actions, "route53:ChangeResourceRecordSets")
       ])
     ])
-    error_message = "Los entornos solo deben crear registros A, AAAA y CNAME; nunca NS, que delegaría parte de la zona."
+    error_message = "Los entornos solo deben crear registros A, AAAA, CNAME y los MX y TXT del correo; nunca NS, que delegaría parte de la zona."
   }
 
   assert {
@@ -1197,7 +1197,7 @@ run "las_lecturas_van_juntas_en_pocas_politicas_y_las_tiene_cada_rol" {
       for documentos in [
         [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion],
         [data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria],
-        [data.aws_iam_policy_document.lectura_almacenamiento, data.aws_iam_policy_document.lectura_cache, data.aws_iam_policy_document.lectura_tiempo_real, data.aws_iam_policy_document.lectura_operacion],
+        [data.aws_iam_policy_document.lectura_almacenamiento, data.aws_iam_policy_document.lectura_cache, data.aws_iam_policy_document.lectura_tiempo_real, data.aws_iam_policy_document.lectura_operacion, data.aws_iam_policy_document.lectura_correo],
       ] : length(distinct(flatten([for documento in documentos : [for declaracion in documento.statement : declaracion.sid]]))) == length(flatten([for documento in documentos : [for declaracion in documento.statement : declaracion.sid]]))
     ])
     error_message = "Las declaraciones que van en una misma lectura deben tener Sids distintos."
@@ -1631,5 +1631,213 @@ run "el_proxy_de_la_base_se_crea_y_cambia_solo_con_la_etiqueta_de_su_entorno" {
       ])
     ])
     error_message = "El proxy solo debe apuntar a la base de su propio entorno."
+  }
+}
+
+run "el_plan_solo_lee_las_apis_y_el_waf_regional" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_apis.statement : [
+        for accion in declaracion.actions :
+        accion == "apigateway:GET" || length(regexall("^wafv2:(Get|List)", accion)) > 0
+      ]
+    ]))
+    error_message = "La lectura de las APIs solo debe pedir GET a API Gateway y leer el WAF."
+  }
+}
+
+run "cada_despliegue_solo_toca_las_apis_de_su_entorno" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_apis[entorno].statement :
+        declaracion.actions == toset(["apigateway:POST"])
+        && declaracion.resources == toset(["arn:aws:apigateway:sa-east-1::/restapis"])
+        && anytrue([for c in declaracion.condition : c.variable == "aws:RequestTag/Entorno" && c.values == tolist([entorno])])
+      ])
+    ])
+    error_message = "Una API nueva solo se crea con la etiqueta de su entorno."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : alltrue([
+        for declaracion in data.aws_iam_policy_document.escritura_apis[entorno].statement :
+        anytrue([for c in declaracion.condition : c.variable == "aws:ResourceTag/Entorno" && c.values == tolist([entorno])])
+        if anytrue([for recurso in declaracion.resources : strcontains(recurso, "/restapis/")])
+      ])
+    ])
+    error_message = "Una API y sus partes solo se cambian con la etiqueta de su entorno, que heredan de la API."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_apis[entorno].statement :
+        declaracion.actions == toset(["iam:PassRole"])
+        && anytrue([for c in declaracion.condition : c.variable == "iam:PassedToService" && c.values == tolist(["apigateway.amazonaws.com"])])
+      ])
+    ])
+    error_message = "El despliegue solo debe pasarle a API Gateway los roles del entorno."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : alltrue(flatten([
+        for declaracion in data.aws_iam_policy_document.escritura_apis[entorno].statement : [
+          for recurso in declaracion.resources : strcontains(recurso, "regional/webacl/puriy-project-${entorno}-") || strcontains(recurso, "regional/managedruleset/")
+        ] if anytrue([for recurso in declaracion.resources : strcontains(recurso, ":wafv2:")])
+      ]))
+    ])
+    error_message = "El WAF regional solo se toca con el nombre del propio entorno."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_apis) == 3
+    error_message = "Cada rol de despliegue debe recibir la escritura de las APIs de su entorno."
+  }
+}
+
+run "api_gateway_escribe_sus_logs_con_un_rol_propio" {
+  command = apply
+
+  assert {
+    condition     = aws_api_gateway_account.this.cloudwatch_role_arn == aws_iam_role.api_gateway_logs.arn
+    error_message = "La cuenta debe darle a API Gateway su rol para escribir logs, o los logs de acceso no se crean."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.api_gateway_logs.statement : [
+        for accion in declaracion.actions : startswith(accion, "logs:") && !strcontains(accion, "*")
+      ]
+    ]))
+    error_message = "El rol de logs de API Gateway solo debe tener acciones de logs, sin comodines."
+  }
+}
+
+run "dev_y_qa_pueden_vaciar_sus_buckets_al_destruirse" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_almacenamiento[entorno].statement :
+        contains(declaracion.actions, "s3:DeleteObjectVersion") && declaracion.resources == toset(["arn:aws:s3:::puriy-project-${entorno}-*/*"])
+      ])
+    ])
+    error_message = "Dev y qa se destruyen y vuelven a crear: su despliegue debe poder vaciar sus buckets con versiones."
+  }
+
+  assert {
+    condition = !anytrue([
+      for declaracion in data.aws_iam_policy_document.escritura_almacenamiento["prod"].statement :
+      contains(declaracion.actions, "s3:DeleteObjectVersion")
+    ])
+    error_message = "Prod guarda los comprobantes: su despliegue no debe poder vaciar sus buckets."
+  }
+}
+
+run "dev_y_qa_pueden_soltar_la_ip_del_nat_al_destruirse" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_red[entorno].statement :
+        declaracion.sid == "Ec2SoltarIpsAlDestruirElEntorno" && declaracion.actions == toset(["ec2:DisassociateAddress"])
+      ])
+    ])
+    error_message = "Dev y qa deben poder soltar la IP fija del NAT al destruirse, porque EC2 lo revisa sin recurso."
+  }
+
+  assert {
+    condition = !anytrue([
+      for declaracion in data.aws_iam_policy_document.escritura_red["prod"].statement :
+      declaracion.sid == "Ec2SoltarIpsAlDestruirElEntorno"
+    ])
+    error_message = "Prod no se destruye: su despliegue no debe poder soltar IP sin recurso, porque podría soltar la de otro entorno."
+  }
+}
+
+run "se_puede_esperar_que_se_borre_la_conexion_de_una_lambda" {
+  command = apply
+
+  assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.lectura_conexiones.statement :
+      declaracion.actions == toset(["lambda:GetEventSourceMapping"]) && declaracion.resources == toset(["*"])
+    ])
+    error_message = "Mientras espera que se borre la conexión de una Lambda con su cola, AWS revisa la lectura sobre *."
+  }
+}
+
+run "dev_y_qa_pueden_borrar_las_interfaces_que_lambda_deja_en_sus_subredes" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_red[entorno].statement :
+        declaracion.actions == toset(["ec2:DeleteNetworkInterface"]) && declaracion.resources == toset(["arn:aws:ec2:sa-east-1:123456789012:network-interface/*"])
+      ])
+    ])
+    error_message = "Dev y qa deben poder borrar las interfaces que Lambda dejó en sus subredes, o la subred no se borra."
+  }
+
+  assert {
+    condition = !anytrue([
+      for declaracion in data.aws_iam_policy_document.escritura_red["prod"].statement :
+      contains(declaracion.actions, "ec2:DeleteNetworkInterface")
+    ])
+    error_message = "Prod no se destruye: su despliegue no debe borrar interfaces sin etiqueta."
+  }
+}
+
+run "el_plan_solo_lee_el_correo" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_correo.statement : [
+        for accion in declaracion.actions :
+        !strcontains(accion, "*") && length(regexall("^[a-z0-9-]+:(Describe|Get|List)", accion)) > 0
+      ]
+    ]))
+    error_message = "La lectura del correo solo debe tener acciones Describe, Get o List, sin comodines."
+  }
+}
+
+run "cada_despliegue_solo_toca_el_correo_de_su_entorno" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for entorno, dominio in { dev = "dev.puriy.andr2116d.online", qa = "qa.puriy.andr2116d.online", prod = "puriy.andr2116d.online" } : alltrue([
+        for declaracion in data.aws_iam_policy_document.escritura_correo[entorno].statement :
+        declaracion.resources == toset(["arn:aws:ses:sa-east-1:123456789012:identity/${dominio}"])
+        if anytrue([for accion in declaracion.actions : startswith(accion, "ses:")])
+      ])
+    ])
+    error_message = "Cada despliegue solo debe tocar la identidad de SES de su propio dominio."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_correo[entorno].statement :
+        declaracion.actions == toset(["iam:CreateServiceLinkedRole"]) && anytrue([for condicion in declaracion.condition : condicion.variable == "iam:AWSServiceName" && condicion.values == tolist(["email.cognito-idp.amazonaws.com"])])
+      ])
+    ])
+    error_message = "El único rol que se puede crear es el que Cognito usa para mandar correos con SES."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_correo) == 3
+    error_message = "Cada despliegue debe tener la escritura del correo de su entorno."
   }
 }

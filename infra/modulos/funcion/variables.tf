@@ -143,3 +143,15 @@ variable "cola" {
     error_message = "La cola debe ser el ARN de una cola SQS, con lotes de 1 a 10 mensajes, el máximo de una cola FIFO."
   }
 }
+
+variable "base_datos" {
+  type = object({
+    host        = string
+    resource_id = string
+    nombre      = optional(string, "puriy")
+    usuario     = optional(string, "puriy_api")
+    contrasena  = optional(string, "")
+  })
+  description = "Dónde entra la Lambda a PostgreSQL. En AWS es el RDS Proxy, con su ID para el permiso de IAM, y se entra con un token sin contraseña. En local es el contenedor, con la contraseña de prueba y sin TLS. Sin base, null."
+  default     = null
+}

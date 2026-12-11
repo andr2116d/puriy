@@ -4,6 +4,8 @@ import (
 	"errors"
 	"regexp"
 	"time"
+
+	persona "github.com/andr2116d/puriy/backend/internal/persona/dominio"
 )
 
 // ErrCompraNoEncontrada no dice si falló el código o el documento, así nadie confirma uno de los dos
@@ -32,7 +34,7 @@ func (c Consulta) Normalizada() Consulta {
 
 // Valida revisa la forma antes de buscar, porque calcular una huella cuesta un pedido a KMS.
 func (c Consulta) Valida() bool {
-	return formatoCodigo.MatchString(c.Codigo) && documentoValido(c.TipoDocumento, c.NumeroDocumento)
+	return formatoCodigo.MatchString(c.Codigo) && persona.DocumentoValido(c.TipoDocumento, c.NumeroDocumento)
 }
 
 // CompraHecha es lo que se muestra de una venta en «Mis compras». No lleva datos personales: quien

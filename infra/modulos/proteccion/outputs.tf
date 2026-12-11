@@ -17,3 +17,8 @@ output "integracion_origen" {
   description = "Origen del SDK de WAF, sin la ruta, que la CSP de la web permite para cargar el script y pedir el token."
   value       = regex("^https://[^/]+", aws_wafv2_web_acl.this.application_integration_url)
 }
+
+output "web_acl_regional_arn" {
+  description = "ARN del WAF regional, que se asocia al stage de cada API de la región."
+  value       = aws_wafv2_web_acl.regional.arn
+}

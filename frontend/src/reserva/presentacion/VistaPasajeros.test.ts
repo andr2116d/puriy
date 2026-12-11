@@ -77,7 +77,7 @@ describe('VistaPasajeros', () => {
 
     await enviar(vista)
 
-    expect(texto(vista)).toContain('El DNI tiene 8 dígitos.')
+    expect(texto(vista)).toContain('El DNI debe tener 8 dígitos.')
     expect(reserva.guardarViajeros).not.toHaveBeenCalled()
   })
 
@@ -145,7 +145,7 @@ describe('VistaPasajeros', () => {
 
     await enviar(vista)
 
-    expect(texto(vista)).toContain('El pasaporte tiene de 6 a 12 letras o números.')
+    expect(texto(vista)).toContain('El pasaporte debe tener de 6 a 12 letras o números.')
     expect(reserva.guardarViajeros).not.toHaveBeenCalled()
   })
 

@@ -63,6 +63,16 @@ export function crearRuteador({ acceso, historial = createWebHistory(import.meta
         component: () => import('./acceso/presentacion/VistaInicioSesion.vue'),
       },
       {
+        path: '/crear-cuenta',
+        name: 'crear-cuenta',
+        component: () => import('./cuenta/presentacion/VistaCrearCuenta.vue'),
+      },
+      {
+        path: '/terminos',
+        name: 'terminos',
+        component: () => import('./cuenta/presentacion/VistaTerminos.vue'),
+      },
+      {
         path: '/recuperar-acceso',
         name: 'recuperar-acceso',
         component: () => import('./acceso/presentacion/VistaRecuperarAcceso.vue'),
@@ -113,7 +123,7 @@ export function crearRuteador({ acceso, historial = createWebHistory(import.meta
     const sesion = await acceso.sesionVigente()
     useSesionStore().rol = sesion?.rol ?? null
 
-    if (destino.name === 'iniciar-sesion') {
+    if (destino.name === 'iniciar-sesion' || destino.name === 'crear-cuenta') {
       return sesion ? { name: panelDe(sesion.rol) } : undefined
     }
     const roles = destino.meta.roles

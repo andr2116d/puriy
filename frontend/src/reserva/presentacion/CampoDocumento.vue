@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import BaseCampo from '../../ui/BaseCampo.vue'
-import { documentos, type TipoDocumento } from '../dominio/viajeros'
+import { documentos, type TipoDocumento } from '@/persona/dominio/persona'
 
 const { campo, error = '' } = defineProps<{
   // El comienzo del nombre de cada campo, como pasajeros.0 o contacto
