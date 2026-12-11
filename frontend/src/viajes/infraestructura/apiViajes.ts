@@ -1,5 +1,6 @@
 import { pedirConToken } from '../../acceso/infraestructura/pedirConToken'
 import { campo, fecha, numero, texto } from '../../compartido/leerJson'
+import { aDocumentos } from '../../reserva/infraestructura/leerDocumentos'
 import type { ApiViajes } from '../aplicacion/puertos'
 import type { EstadoDeViaje, Viaje } from '../dominio/viaje'
 
@@ -23,7 +24,9 @@ function aViaje(cuerpo: unknown): Viaje {
   const asientos = numeros(campo(cuerpo, 'asientos'))
   const totalCentimos = numero(cuerpo, 'totalCentimos')
   const estado = texto(cuerpo, 'estado')
+  const documentos = aDocumentos(campo(cuerpo, 'documentos'))
   if (
+    documentos === undefined ||
     codigo === undefined ||
     origen === undefined ||
     destino === undefined ||
@@ -34,7 +37,7 @@ function aViaje(cuerpo: unknown): Viaje {
   ) {
     throw new Error('la API devolvió un viaje incompleto')
   }
-  return { codigo, origen, destino, saleEn, asientos, totalCentimos, estado }
+  return { codigo, origen, destino, saleEn, asientos, totalCentimos, estado, documentos }
 }
 
 export function crearApiViajes(): ApiViajes {

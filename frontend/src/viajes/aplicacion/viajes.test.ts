@@ -15,6 +15,7 @@ const pagina: PaginaDeViajes = {
       asientos: [2, 3],
       totalCentimos: 9000,
       estado: 'pagado',
+      documentos: { boletosListos: [], comprobanteListo: false },
     },
   ],
   hayMas: false,

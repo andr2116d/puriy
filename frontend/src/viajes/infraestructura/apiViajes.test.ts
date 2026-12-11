@@ -11,6 +11,7 @@ const viajeDeLaApi = {
   asientos: [2, 3],
   totalCentimos: 9000,
   estado: 'pagado',
+  documentos: { boletosListos: [2], comprobanteListo: true },
 }
 
 function responderCon(estado: number, cuerpo: unknown = {}) {
@@ -49,6 +50,7 @@ describe('apiViajes.misViajes', () => {
     ['no dice si hay más', { viajes: [] }, 'la lista de viajes'],
     ['trae un viaje sin origen', { viajes: [{ ...viajeDeLaApi, origen: undefined }], hayMas: false }, 'viaje incompleto'],
     ['trae un estado desconocido', { viajes: [{ ...viajeDeLaApi, estado: 'raro' }], hayMas: false }, 'viaje incompleto'],
+    ['no dice qué archivos están listos', { viajes: [{ ...viajeDeLaApi, documentos: undefined }], hayMas: false }, 'viaje incompleto'],
     ['trae asientos que no son números', { viajes: [{ ...viajeDeLaApi, asientos: ['2'] }], hayMas: false }, 'viaje incompleto'],
   ])('rechaza una respuesta que %s', async (_caso, cuerpo, mensaje) => {
     responderCon(200, cuerpo)

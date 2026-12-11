@@ -21,6 +21,7 @@ function viaje(codigo: string): Viaje {
     asientos: [1],
     totalCentimos: 5000,
     estado: 'pagado',
+    documentos: { boletosListos: [], comprobanteListo: false },
   }
 }
 
