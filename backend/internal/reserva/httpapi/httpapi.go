@@ -40,6 +40,7 @@ type Servicios struct {
 	Datos       Datos
 	Pagos       Pagos
 	Anulaciones Anulaciones
+	Escaneos    Escaneos
 }
 
 type manejador struct {
@@ -48,10 +49,11 @@ type manejador struct {
 	pagos       Pagos
 	ahora       func() time.Time
 	anulaciones Anulaciones
+	escaneos    Escaneos
 }
 
 func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servicios Servicios, ahora func() time.Time) {
-	m := manejador{apartados: servicios.Apartados, datos: servicios.Datos, pagos: servicios.Pagos, anulaciones: servicios.Anulaciones, ahora: ahora}
+	m := manejador{apartados: servicios.Apartados, datos: servicios.Datos, pagos: servicios.Pagos, anulaciones: servicios.Anulaciones, escaneos: servicios.Escaneos, ahora: ahora}
 	admitir := accesohttp.Admitir(autorizacion)
 	for ruta, funcion := range map[string]http.HandlerFunc{
 		"GET /api/salidas/{salida}/asientos":              m.mapa,
@@ -67,6 +69,9 @@ func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servi
 
 	// Anular una venta es solo del supervisor; el 2FA de su grupo lo exige Cognito, no esta ruta.
 	ruteador.Handle("POST /api/ventas/{venta}/anulacion", accesohttp.Exigir(autorizacion, accesodominio.Supervisor)(http.HandlerFunc(m.anular)))
+
+	// Embarcar es solo del agente de embarque; escanea a nombre de quien tiene la sesión.
+	ruteador.Handle("POST /api/salidas/{salida}/embarques", accesohttp.Exigir(autorizacion, accesodominio.AgenteEmbarque)(http.HandlerFunc(m.embarcar)))
 }
 
 type asiento struct {
@@ -224,6 +229,11 @@ func rechazos() []rechazo {
 		{dominio.ErrYaEmbarco, http.StatusConflict, "ya-embarco", "El pasajero ya embarcó."},
 		{dominio.ErrVentaAnulada, http.StatusConflict, "venta-anulada", "La venta ya está anulada."},
 		{dominio.ErrVentaNoExiste, http.StatusNotFound, "venta-no-existe", "La venta no existe."},
+		{dominio.ErrCodigoInvalido, http.StatusBadRequest, "codigo-invalido", "El código del boleto no es válido."},
+		{dominio.ErrBoletoNoExiste, http.StatusNotFound, "boleto-no-existe", "No encontramos ese boleto."},
+		{dominio.ErrOtraSalida, http.StatusConflict, "otra-salida", "Este boleto es de otra salida."},
+		{dominio.ErrBoletoAnulado, http.StatusConflict, "boleto-anulado", "Este boleto fue anulado."},
+		{dominio.ErrBoletoYaUsado, http.StatusConflict, "boleto-usado", "Este boleto ya se usó."},
 	}
 }
 
