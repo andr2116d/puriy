@@ -162,6 +162,20 @@ Cada venta confirmada tiene su boleta o su factura, y cada venta anulada su nota
 
 En AWS la Lambda entra a la base por el RDS Proxy, con IAM y TLS, como `puriy_api`. El proxy usa a lo sumo la mitad de las conexiones de la base, para que la API siempre tenga las suyas.
 
+## Pagos en revisión
+
+Cuando la pasarela no responde a tiempo, el pago queda «en revisión»: no se confirma ni se rechaza por suposición. Se resuelve por dos caminos, que usan el mismo caso de uso y nunca le creen a un aviso sin consultar el cobro a la pasarela:
+
+- **Avisos**: la pasarela manda cada cambio a `POST /avisos` de la API `avisos-pago`, que responde al instante y deja en la cola FIFO solo el ID del aviso y el del pago, agrupados por compra. La Lambda `recibir-aviso-pago` consulta el cobro y vende, cancela o espera. Un aviso falso, repetido o desordenado no cambia nada, y tras cinco fallos pasa a la cola de errores, que tiene alarma.
+- **Conciliación**: cada 5 minutos, la Lambda `conciliar-pagos` revisa los pagos en curso o en revisión con más de 2 minutos. Si alguno pasa de 15 minutos sin resolverse, suena la alarma `pagos-atrasados` para el supervisor.
+- **Asientos perdidos**: si el cobro se aprobó pero los asientos ya son de otra persona, se devuelve el dinero y queda el evento `PagoDevuelto` para el correo.
+
+La pasarela es simulada y no guarda los cobros, así que lo que responde al consultar uno se elige al levantar la infra local con `PASARELA_CONSULTA` (`aprobado`, `rechazado` o `sin_cobro`). Un pago queda en revisión pagando con el token `tkn_prueba_lenta`. En local, LocalStack atiende los avisos en `http://localhost:4566/restapis/<id>/v1/_user_request_/avisos`, con el ID de la API que aparece en la salida `url_avisos_pago`, y el aviso lleva el pago y la compra en `data.metadata.pago_id` y `data.metadata.compra_id`:
+
+```powershell
+$env:PASARELA_CONSULTA = "rechazado"; docker compose up infra-local
+```
+
 ## Respaldos
 
 AWS Backup copia la base de prod todos los días y la guarda 35 días, y la de los domingos 185 días. Cada copia va también a us-east-1, para recuperar la base si São Paulo cae. Dev hace lo mismo con copias diarias por 7 días, así cada noche prueba también la copia a us-east-1, y qa no tiene, porque se rehace.

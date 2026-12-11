@@ -58,3 +58,68 @@ resource "aws_cloudwatch_metric_alarm" "comprobantes_atrasados" {
     Name = "${local.nombre}-comprobantes-atrasados"
   }
 }
+# Cada conciliación registra cuántos pagos siguen sin resolver pasados 15 minutos. Uno solo ya es una
+# venta que nadie sabe si se cobró, y el supervisor debe resolverla a mano.
+resource "aws_cloudwatch_log_metric_filter" "pagos_atrasados" {
+  count = var.conciliacion == null ? 0 : 1
+
+  name           = "${local.nombre}-pagos-atrasados"
+  log_group_name = var.conciliacion.grupo_logs_name
+  pattern        = "{ $.msg = \"conciliación terminada\" }"
+
+  metric_transformation {
+    name      = "PagosAtrasados"
+    namespace = "${local.nombre}/ventas"
+    value     = "$.atrasados"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "pagos_atrasados" {
+  count = var.conciliacion == null ? 0 : 1
+
+  alarm_name          = "${local.nombre}-pagos-atrasados"
+  alarm_description   = "Un pago lleva más de 15 minutos sin resolver: la conciliación no logró saber si se cobró y el supervisor debe revisarlo."
+  namespace           = aws_cloudwatch_log_metric_filter.pagos_atrasados[0].metric_transformation[0].namespace
+  metric_name         = aws_cloudwatch_log_metric_filter.pagos_atrasados[0].metric_transformation[0].name
+  statistic           = "Maximum"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = 1
+  period              = 300
+  evaluation_periods  = 1
+  treat_missing_data  = "notBreaching"
+  actions_enabled     = true
+  alarm_actions       = [aws_sns_topic.this.arn]
+  ok_actions          = [aws_sns_topic.this.arn]
+
+  tags = {
+    Name = "${local.nombre}-pagos-atrasados"
+  }
+}
+
+# Un aviso que falló cinco veces ya no se atiende solo; la conciliación igual resuelve su pago, pero
+# algo en la Lambda de avisos está fallando.
+resource "aws_cloudwatch_metric_alarm" "avisos_con_errores" {
+  count = var.conciliacion == null ? 0 : 1
+
+  alarm_name          = "${local.nombre}-avisos-pago-errores"
+  alarm_description   = "La cola de errores de los avisos de pago tiene mensajes: la Lambda que los atiende falló cinco veces con alguno."
+  namespace           = "AWS/SQS"
+  metric_name         = "ApproximateNumberOfMessagesVisible"
+  statistic           = "Maximum"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = 1
+  period              = 300
+  evaluation_periods  = 1
+  treat_missing_data  = "notBreaching"
+  actions_enabled     = true
+  alarm_actions       = [aws_sns_topic.this.arn]
+  ok_actions          = [aws_sns_topic.this.arn]
+
+  dimensions = {
+    QueueName = element(split(":", var.conciliacion.cola_errores_avisos_arn), 5)
+  }
+
+  tags = {
+    Name = "${local.nombre}-avisos-pago-errores"
+  }
+}

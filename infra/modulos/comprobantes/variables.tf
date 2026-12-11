@@ -19,19 +19,6 @@ variable "cola" {
   nullable    = false
 }
 
-variable "base_datos" {
-  type = object({
-    host               = string
-    resource_id        = string
-    nombre             = optional(string, "puriy")
-    usuario            = optional(string, "puriy_api")
-    contrasena         = optional(string, "")
-    grupo_seguridad_id = optional(string)
-  })
-  description = "Dónde entra la Lambda a PostgreSQL. En AWS es el RDS Proxy, con su ID para el permiso de IAM y su grupo de seguridad. En local es el contenedor, con la contraseña de prueba y sin TLS."
-  nullable    = false
-}
-
 variable "llave_datos" {
   type = object({
     alias = string
@@ -69,6 +56,12 @@ variable "red" {
   type = object({
     vpc_id = string
   })
-  description = "VPC donde corre la Lambda para llegar al proxy. Es un objeto y no el ID suelto porque Terraform debe saber desde el plan si hay red, aunque el ID de la VPC todavía no exista. En local, null, y la Lambda no tiene grupo de seguridad."
+  description = "VPC donde corre la Lambda. Es un objeto y no el ID suelto porque Terraform debe saber desde el plan si hay red, aunque el ID de la VPC todavía no exista. En local, null, y la Lambda no tiene grupo de seguridad."
+  default     = null
+}
+
+variable "proxy_grupo_seguridad_id" {
+  type        = string
+  description = "Grupo de seguridad del RDS Proxy, el único lugar de la VPC al que llega la Lambda. Va aparte de la red porque el proxy también deja entrar al grupo de la Lambda. En local, null."
   default     = null
 }

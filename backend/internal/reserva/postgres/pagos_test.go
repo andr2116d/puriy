@@ -14,7 +14,10 @@ import (
 	"github.com/andr2116d/puriy/backend/internal/reserva/postgres"
 )
 
-var _ aplicacion.Cobros = (*postgres.Repositorio)(nil)
+var (
+	_ aplicacion.Cobros           = (*postgres.Repositorio)(nil)
+	_ aplicacion.PagosSinResolver = (*postgres.Repositorio)(nil)
+)
 
 // conPasajero deja una compra con un asiento apartado y sus datos guardados.
 func conPasajero(t *testing.T, r *postgres.Repositorio, salida int64, titular string, asiento int, huella string, en time.Time) dominio.Compra {
@@ -227,4 +230,116 @@ func TestConfirmarVenta(t *testing.T) {
 			t.Errorf("apartados del asiento que se cobra = %d, quiere 1: soltarlo deja que otra persona lo tome y obliga a devolver el cobro", n)
 		}
 	})
+}
+
+// enRevision deja un pago en revisión, como cuando la pasarela no respondió a tiempo.
+func enRevision(t *testing.T, r *postgres.Repositorio, salida int64, titular string, asiento int, en time.Time) dominio.Pago {
+	t.Helper()
+	compra := conPasajero(t, r, salida, titular, asiento, "dni-"+titular, en)
+	pago, _, err := r.Iniciar(t.Context(), compra.ID, titular, en)
+	if err != nil {
+		t.Fatalf("Iniciar() = %v", err)
+	}
+	if err := r.Revisar(t.Context(), pago, "", en); err != nil {
+		t.Fatalf("Revisar() = %v", err)
+	}
+	pago.Estado = dominio.EnRevision
+	return pago
+}
+
+func TestLeerPagosSinResolver(t *testing.T) {
+	_, repositorio, salida := conSalida(t)
+	pago := enRevision(t, repositorio, salida, "ana", 1, ahora)
+
+	t.Run("lee el pago con lo que se cobra", func(t *testing.T) {
+		leido, err := repositorio.Pago(t.Context(), pago.ID)
+		if err != nil {
+			t.Fatalf("Pago() = %v", err)
+		}
+		if leido.Estado != dominio.EnRevision || leido.CompraID != pago.CompraID || leido.MontoCentimos != pago.MontoCentimos || len(leido.Asientos) != 1 {
+			t.Errorf("Pago() = %+v, quiere el pago en revisión con su compra, su monto y su asiento", leido)
+		}
+	})
+
+	for _, id := range []string{"no-es-un-uuid", "00000000-0000-0000-0000-000000000000"} {
+		t.Run("un pago que no existe: "+id, func(t *testing.T) {
+			if _, err := repositorio.Pago(t.Context(), id); !errors.Is(err, dominio.ErrPagoNoExiste) {
+				t.Errorf("Pago(%q) = %v, quiere %v", id, err, dominio.ErrPagoNoExiste)
+			}
+		})
+	}
+
+	t.Run("los sin resolver salen solo si empezaron hasta ese momento", func(t *testing.T) {
+		antes, err := repositorio.SinResolver(t.Context(), ahora.Add(-time.Minute))
+		if err != nil || len(antes) != 0 {
+			t.Errorf("SinResolver(antes del pago) = %v, %v; quiere ninguno", antes, err)
+		}
+		despues, err := repositorio.SinResolver(t.Context(), ahora.Add(time.Minute))
+		if err != nil || len(despues) != 1 || despues[0].ID != pago.ID {
+			t.Errorf("SinResolver(después del pago) = %v, %v; quiere el pago en revisión", despues, err)
+		}
+	})
+}
+
+func TestCancelarUnPagoSinResolver(t *testing.T) {
+	pool, repositorio, salida := conSalida(t)
+
+	t.Run("rechazado libera los asientos y borra la compra", func(t *testing.T) {
+		pago := enRevision(t, repositorio, salida, "ana", 1, ahora)
+
+		if err := repositorio.Cancelar(t.Context(), pago, dominio.Rechazado, "Fondos insuficientes", "chr_1"); err != nil {
+			t.Fatalf("Cancelar() = %v", err)
+		}
+		for sql, quiere := range map[string]int{
+			"SELECT count(*) FROM pagos WHERE estado = 'rechazado' AND motivo = 'Fondos insuficientes'": 1,
+			"SELECT count(*) FROM apartados WHERE asiento = 1":                                          0,
+			"SELECT count(*) FROM compras WHERE titular = 'ana'":                                        0,
+			"SELECT count(*) FROM eventos WHERE tipo = 'AsientoLiberado'":                               1,
+		} {
+			if n := contar(t, pool, sql); n != quiere {
+				t.Errorf("%s = %d, quiere %d", sql, n, quiere)
+			}
+		}
+	})
+
+	t.Run("devuelto avisa la devolución para que llegue el correo", func(t *testing.T) {
+		pago := enRevision(t, repositorio, salida, "leo", 2, ahora)
+
+		if err := repositorio.Cancelar(t.Context(), pago, dominio.Devuelto, "Los asientos ya no estaban apartados", "chr_2"); err != nil {
+			t.Fatalf("Cancelar() = %v", err)
+		}
+		if n := contar(t, pool, "SELECT count(*) FROM eventos WHERE tipo = 'PagoDevuelto' AND tema = 'ventas'"); n != 1 {
+			t.Errorf("eventos PagoDevuelto = %d, quiere 1", n)
+		}
+	})
+
+	t.Run("un pago ya resuelto no cambia", func(t *testing.T) {
+		pago := enRevision(t, repositorio, salida, "eva", 3, ahora)
+		if err := repositorio.Cancelar(t.Context(), pago, dominio.Rechazado, "", ""); err != nil {
+			t.Fatalf("Cancelar() = %v", err)
+		}
+
+		if err := repositorio.Cancelar(t.Context(), pago, dominio.Devuelto, "", ""); !errors.Is(err, dominio.ErrPagoResuelto) {
+			t.Errorf("Cancelar() otra vez = %v, quiere %v", err, dominio.ErrPagoResuelto)
+		}
+		if _, err := repositorio.Confirmar(t.Context(), pago, "chr_3", ahora); !errors.Is(err, dominio.ErrPagoResuelto) {
+			t.Errorf("Confirmar() de un pago rechazado = %v, quiere %v", err, dominio.ErrPagoResuelto)
+		}
+	})
+}
+
+func TestConfirmarUnPagoEnRevision(t *testing.T) {
+	pool, repositorio, salida := conSalida(t)
+	pago := enRevision(t, repositorio, salida, "ana", 1, ahora)
+	despues := ahora.Add(5 * time.Minute)
+
+	if _, err := repositorio.Confirmar(t.Context(), pago, "chr_1", despues); err != nil {
+		t.Fatalf("Confirmar() = %v", err)
+	}
+	if _, err := repositorio.Confirmar(t.Context(), pago, "chr_1", despues); !errors.Is(err, dominio.ErrPagoResuelto) {
+		t.Errorf("Confirmar() otra vez = %v, quiere %v: un aviso repetido no vende dos veces", err, dominio.ErrPagoResuelto)
+	}
+	if n := contar(t, pool, "SELECT count(*) FROM ventas"); n != 1 {
+		t.Errorf("ventas = %d, quiere 1", n)
+	}
 }

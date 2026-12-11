@@ -1,8 +1,19 @@
 locals {
   nombre = "${var.proyecto}-${var.entorno}-${var.nombre}"
+  # La base va después de las variables propias, así ninguna de ellas la cambia. La contraseña solo
+  # existe en local: en AWS se entra con un token de IAM.
+  base_datos = var.base_datos == null ? {} : merge({
+    BASE_DATOS_HOST    = var.base_datos.host
+    BASE_DATOS_NOMBRE  = var.base_datos.nombre
+    BASE_DATOS_USUARIO = var.base_datos.usuario
+    BASE_DATOS_TLS     = var.base_datos.contrasena == "" ? "true" : "false"
+  }, var.base_datos.contrasena == "" ? {} : { BASE_DATOS_CONTRASENA = var.base_datos.contrasena })
+  variables_entorno = merge(var.variables_entorno, local.base_datos)
 }
 
 data "aws_caller_identity" "this" {}
+
+data "aws_region" "this" {}
 
 data "aws_iam_policy_document" "confianza" {
   statement {
@@ -37,6 +48,22 @@ resource "aws_iam_role_policy" "permisos" {
   name   = "permisos-propios"
   role   = aws_iam_role.this.id
   policy = var.permisos_json
+}
+
+data "aws_iam_policy_document" "base_datos" {
+  statement {
+    sid       = "EntrarALaBase"
+    actions   = ["rds-db:connect"]
+    resources = ["arn:aws:rds-db:${data.aws_region.this.region}:${data.aws_caller_identity.this.account_id}:dbuser:${try(var.base_datos.resource_id, "")}/${try(var.base_datos.usuario, "")}"]
+  }
+}
+
+resource "aws_iam_role_policy" "base_datos" {
+  count = var.base_datos == null ? 0 : 1
+
+  name   = "entrar-a-la-base"
+  role   = aws_iam_role.this.id
+  policy = data.aws_iam_policy_document.base_datos.json
 }
 
 #trivy:ignore:AWS-0017 los logs no llevan datos personales ni secretos y CloudWatch ya los cifra; una llave por función no agrega protección
@@ -126,10 +153,10 @@ resource "aws_lambda_function" "this" {
   reserved_concurrent_executions = var.concurrencia_maxima
 
   dynamic "environment" {
-    for_each = length(var.variables_entorno) > 0 ? [true] : []
+    for_each = length(local.variables_entorno) > 0 ? [true] : []
 
     content {
-      variables = var.variables_entorno
+      variables = local.variables_entorno
     }
   }
 
@@ -161,7 +188,7 @@ resource "aws_lambda_function" "this" {
 
   # Los permisos propios van antes, porque quien lea la salida de la función puede conectarla de
   # inmediato a una cola, y AWS revisa que el rol ya pueda leerla.
-  depends_on = [aws_iam_role_policy.logs, aws_iam_role_policy.red, aws_iam_role_policy.permisos]
+  depends_on = [aws_iam_role_policy.logs, aws_iam_role_policy.red, aws_iam_role_policy.permisos, aws_iam_role_policy.base_datos]
 }
 
 resource "aws_lambda_permission" "invocador" {

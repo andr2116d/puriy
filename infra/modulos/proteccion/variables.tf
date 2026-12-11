@@ -27,6 +27,18 @@ variable "limite_api_por_ip" {
   }
 }
 
+variable "limite_regional_por_ip" {
+  type        = number
+  description = "Pedidos que una misma IP puede hacer cada 5 minutos a las APIs de la región antes de quedar bloqueada. La pasarela manda sus avisos desde pocas IP, por eso el límite deja pasar un feriado entero."
+  default     = 2000
+  nullable    = false
+
+  validation {
+    condition     = var.limite_regional_por_ip >= 10 && floor(var.limite_regional_por_ip) == var.limite_regional_por_ip
+    error_message = "El límite debe ser un número entero de al menos 10, el mínimo que acepta WAF."
+  }
+}
+
 variable "retencion_logs_dias" {
   type        = number
   description = "Días que se guardan los pedidos que revisa el WAF."
