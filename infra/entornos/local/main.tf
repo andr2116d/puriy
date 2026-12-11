@@ -175,11 +175,6 @@ module "comprobantes" {
   proyecto = local.proyecto
   entorno  = local.entorno
   cola     = module.ventas.colas["emitir-comprobante"]
-  base_datos = {
-    host        = "postgres"
-    resource_id = "local"
-    contrasena  = "puriy_api"
-  }
   llave_datos = {
     alias = module.datos_personales.llave_cifrado_alias
     arn   = module.datos_personales.llave_cifrado_arn
@@ -215,6 +210,11 @@ module "emitir_comprobante" {
   # el módulo sabe que debe crearla.
   permisos_json     = format("%s", module.comprobantes.permisos_json)
   variables_entorno = module.comprobantes.variables_entorno
+  base_datos = {
+    host        = "postgres"
+    resource_id = "local"
+    contrasena  = "puriy_api"
+  }
 }
 
 # Los documentos y la Lambda vivían dentro del módulo comprobantes; se mueven sin volver a crearlos.
@@ -226,4 +226,56 @@ moved {
 moved {
   from = module.comprobantes.module.funcion
   to   = module.emitir_comprobante
+}
+
+module "avisos_pago" {
+  source = "../../modulos/avisos-pago"
+
+  proyecto              = local.proyecto
+  entorno               = local.entorno
+  funcion_conciliar_arn = module.conciliar_pagos.lambda_function_arn
+  retencion_logs_dias   = 30
+}
+
+module "recibir_aviso_pago" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "recibir-aviso-pago"
+  descripcion            = "Atiende los avisos de la pasarela de pagos consultando el cobro antes de creerle a cada uno."
+  tiempo_limite_segundos = 30
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = aws_s3_object.recibir_aviso_pago.bucket
+    clave  = aws_s3_object.recibir_aviso_pago.key
+  }
+  cola              = { arn = module.avisos_pago.cola_avisos_arn }
+  variables_entorno = { PASARELA_CONSULTA = var.pasarela_consulta }
+  base_datos = {
+    host        = "postgres"
+    resource_id = "local"
+    contrasena  = "puriy_api"
+  }
+}
+
+module "conciliar_pagos" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "conciliar-pagos"
+  descripcion            = "Resuelve cada 5 minutos los pagos que siguen en curso o en revisión consultando su cobro."
+  tiempo_limite_segundos = 120
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = aws_s3_object.conciliar_pagos.bucket
+    clave  = aws_s3_object.conciliar_pagos.key
+  }
+  variables_entorno = { PASARELA_CONSULTA = var.pasarela_consulta }
+  base_datos = {
+    host        = "postgres"
+    resource_id = "local"
+    contrasena  = "puriy_api"
+  }
 }

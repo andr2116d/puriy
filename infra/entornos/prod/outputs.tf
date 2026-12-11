@@ -57,3 +57,8 @@ output "tema_alarmas_arn" {
   description = "Tema donde avisan las alarmas del entorno. Se le suscribe a mano un correo o un chat para recibirlas."
   value       = module.observacion.tema_alarmas_arn
 }
+
+output "url_avisos_pago" {
+  description = "Dirección donde la pasarela manda sus avisos de pago, con POST."
+  value       = module.avisos_pago.url_avisos
+}

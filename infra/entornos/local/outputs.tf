@@ -30,3 +30,8 @@ output "tiempo_real_dominios" {
     tiempo_real = module.tiempo_real.dominio_tiempo_real
   }
 }
+
+output "url_avisos_pago" {
+  description = "Dirección de LocalStack donde se mandan los avisos de pago simulados, con POST."
+  value       = module.avisos_pago.url_avisos
+}

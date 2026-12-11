@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	eventos "github.com/andr2116d/puriy/backend/internal/eventos/dominio"
 	eventospostgres "github.com/andr2116d/puriy/backend/internal/eventos/postgres"
@@ -57,25 +58,38 @@ func leerAsientos(ctx context.Context, db consultor, compraID string) ([]dominio
 	return asientos, total, err
 }
 
+const columnasDePago = `p.id, p.compra_id::text, p.titular, p.salida_id, p.origen, p.destino, p.monto_centimos,
+	p.estado, p.detalle, COALESCE(v.codigo, '')
+	FROM pagos p LEFT JOIN ventas v ON v.pago_id = p.id`
+
+func leerPago(fila pgx.Row) (dominio.Pago, error) {
+	var (
+		pago     dominio.Pago
+		guardado []byte
+		copia    detalle
+	)
+	err := fila.Scan(&pago.ID, &pago.CompraID, &pago.Titular, &pago.SalidaID, &pago.Tramo.Origen, &pago.Tramo.Destino,
+		&pago.MontoCentimos, &pago.Estado, &guardado, &pago.Codigo)
+	if err != nil {
+		return dominio.Pago{}, err
+	}
+	if err := json.Unmarshal(guardado, &copia); err != nil {
+		return dominio.Pago{}, err
+	}
+	pago.Asientos, pago.Contacto = copia.Asientos, copia.Contacto
+	return pago, nil
+}
+
 // ultimoPago devuelve falso si la compra nunca tuvo un cobro de ese titular.
 func ultimoPago(ctx context.Context, db consultor, compraID, titular string) (dominio.Pago, bool, error) {
-	pago := dominio.Pago{CompraID: compraID, Titular: titular}
-	var guardado []byte
-	err := db.QueryRow(ctx, `SELECT p.id, p.salida_id, p.origen, p.destino, p.monto_centimos, p.estado, p.motivo, p.detalle, COALESCE(v.codigo, '')
-		FROM pagos p LEFT JOIN ventas v ON v.pago_id = p.id
-		WHERE p.compra_id::text = $1 AND p.titular = $2 ORDER BY p.creado_en DESC, p.id DESC LIMIT 1`, compraID, titular).
-		Scan(&pago.ID, &pago.SalidaID, &pago.Tramo.Origen, &pago.Tramo.Destino, &pago.MontoCentimos, &pago.Estado, new(string), &guardado, &pago.Codigo)
+	pago, err := leerPago(db.QueryRow(ctx, "SELECT "+columnasDePago+`
+		WHERE p.compra_id::text = $1 AND p.titular = $2 ORDER BY p.creado_en DESC, p.id DESC LIMIT 1`, compraID, titular))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return dominio.Pago{}, false, nil
 	}
 	if err != nil {
 		return dominio.Pago{}, false, err
 	}
-	var copia detalle
-	if err := json.Unmarshal(guardado, &copia); err != nil {
-		return dominio.Pago{}, false, err
-	}
-	pago.Asientos, pago.Contacto = copia.Asientos, copia.Contacto
 	return pago, true, nil
 }
 
@@ -220,7 +234,11 @@ func (r *Repositorio) Confirmar(ctx context.Context, pago dominio.Pago, cargoID 
 }
 
 // vender hace toda la venta en una transacción: nunca queda un pago sin asientos ni asientos sin pago.
+// Solo avanza un pago que sigue sin resolver, así un aviso repetido no vende dos veces.
 func vender(ctx context.Context, tx pgx.Tx, pago dominio.Pago, cargoID, codigo string, ahora time.Time) error {
+	if err := bloquearSinResolver(ctx, tx, pago.ID); err != nil {
+		return err
+	}
 	for _, a := range pago.Asientos {
 		if err := bloquear(ctx, tx, fmt.Sprintf("asiento:%d:%d", pago.SalidaID, a.Numero)); err != nil {
 			return err
@@ -281,6 +299,93 @@ func avisarVenta(ctx context.Context, tx pgx.Tx, ventaID, codigo string, pago do
 		return err
 	}
 	evento, err := eventos.Nuevo(temaVentas, "VentaConfirmada", ventaID, datos)
+	if err != nil {
+		return err
+	}
+	return eventospostgres.Guardar(ctx, tx, evento)
+}
+
+// bloquearSinResolver toma el pago hasta el final de la transacción y falla con
+// dominio.ErrPagoResuelto si otro proceso ya lo llevó a su estado final.
+func bloquearSinResolver(ctx context.Context, tx pgx.Tx, pagoID string) error {
+	var estado dominio.EstadoDePago
+	if err := tx.QueryRow(ctx, "SELECT estado FROM pagos WHERE id::text = $1 FOR UPDATE", pagoID).Scan(&estado); err != nil {
+		return err
+	}
+	if !(dominio.Pago{Estado: estado}).SinResolver() {
+		return dominio.ErrPagoResuelto
+	}
+	return nil
+}
+
+func (r *Repositorio) Pago(ctx context.Context, pagoID string) (dominio.Pago, error) {
+	var uuid pgtype.UUID
+	if err := uuid.Scan(pagoID); err != nil {
+		return dominio.Pago{}, dominio.ErrPagoNoExiste
+	}
+	pago, err := leerPago(r.pool.QueryRow(ctx, "SELECT "+columnasDePago+" WHERE p.id = $1", uuid))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dominio.Pago{}, dominio.ErrPagoNoExiste
+	}
+	if err != nil {
+		return dominio.Pago{}, fmt.Errorf("leer el pago %s: %w", pagoID, err)
+	}
+	return pago, nil
+}
+
+func (r *Repositorio) SinResolver(ctx context.Context, hasta time.Time) ([]dominio.Pago, error) {
+	filas, err := r.pool.Query(ctx, "SELECT "+columnasDePago+`
+		WHERE p.estado IN ('en_curso', 'en_revision') AND p.creado_en <= $1 ORDER BY p.creado_en`, hasta)
+	if err != nil {
+		return nil, fmt.Errorf("leer los pagos sin resolver: %w", err)
+	}
+	pagos, err := pgx.CollectRows(filas, func(fila pgx.CollectableRow) (dominio.Pago, error) { return leerPago(fila) })
+	if err != nil {
+		return nil, fmt.Errorf("leer los pagos sin resolver: %w", err)
+	}
+	return pagos, nil
+}
+
+// Cancelar deja el pago en su estado final y suelta la compra con sus asientos, avisando cada uno.
+// Una devolución también se avisa como evento, para que el correo le cuente a quien compró.
+func (r *Repositorio) Cancelar(ctx context.Context, pago dominio.Pago, estado dominio.EstadoDePago, motivo, cargoID string) error {
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if err := bloquearSinResolver(ctx, tx, pago.ID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "UPDATE pagos SET estado = $2, motivo = $3, cargo_id = $4 WHERE id::text = $1", pago.ID, estado, motivo, cargoID)
+		if err != nil {
+			return err
+		}
+		err = liberar(ctx, tx, "DELETE FROM apartados WHERE compra_id::text = $1 RETURNING salida_id, asiento, origen, destino", pago.CompraID)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM compras WHERE id::text = $1", pago.CompraID); err != nil {
+			return err
+		}
+		if estado != dominio.Devuelto {
+			return nil
+		}
+		return avisarDevolucion(ctx, tx, pago)
+	})
+	if err != nil {
+		return fmt.Errorf("cancelar el pago %s: %w", pago.ID, err)
+	}
+	return nil
+}
+
+// avisarDevolucion guarda PagoDevuelto. No lleva datos de personas: el correo los lee de la base.
+func avisarDevolucion(ctx context.Context, tx pgx.Tx, pago dominio.Pago) error {
+	datos, err := json.Marshal(struct {
+		PagoID        string `json:"pagoId"`
+		CompraID      string `json:"compraId"`
+		MontoCentimos int64  `json:"montoCentimos"`
+	}{pago.ID, pago.CompraID, pago.MontoCentimos})
+	if err != nil {
+		return err
+	}
+	evento, err := eventos.Nuevo(temaVentas, "PagoDevuelto", pago.CompraID, datos)
 	if err != nil {
 		return err
 	}

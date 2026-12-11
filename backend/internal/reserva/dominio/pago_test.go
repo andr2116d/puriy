@@ -39,3 +39,44 @@ func TestPareceTarjeta(t *testing.T) {
 		}
 	}
 }
+
+func TestPagoResolverCon(t *testing.T) {
+	pruebas := []struct {
+		nombre string
+		cargo  dominio.Cargo
+		existe bool
+		quiere dominio.Resolucion
+	}{
+		{nombre: "la pasarela aprobó el cobro", cargo: dominio.Cargo{ID: "chr_1", Estado: dominio.CargoAprobado}, existe: true, quiere: dominio.Vender},
+		{nombre: "la pasarela rechazó el cobro", cargo: dominio.Cargo{ID: "chr_1", Estado: dominio.CargoRechazado}, existe: true, quiere: dominio.Cancelar},
+		{nombre: "la pasarela no tiene ningún cobro", existe: false, quiere: dominio.Cancelar},
+		{nombre: "la pasarela todavía no decide", cargo: dominio.Cargo{ID: "chr_1"}, existe: true, quiere: dominio.Esperar},
+	}
+	for _, p := range pruebas {
+		t.Run(p.nombre, func(t *testing.T) {
+			if obtenido := dominio.ResolverCon(p.cargo, p.existe); obtenido != p.quiere {
+				t.Errorf("ResolverCon(%+v, %v) = %v, quiere %v", p.cargo, p.existe, obtenido, p.quiere)
+			}
+		})
+	}
+}
+
+func TestPagoSinResolver(t *testing.T) {
+	pruebas := []struct {
+		estado dominio.EstadoDePago
+		quiere bool
+	}{
+		{estado: dominio.EnCurso, quiere: true},
+		{estado: dominio.EnRevision, quiere: true},
+		{estado: dominio.Aprobado},
+		{estado: dominio.Rechazado},
+		{estado: dominio.Devuelto},
+	}
+	for _, p := range pruebas {
+		t.Run(string(p.estado), func(t *testing.T) {
+			if obtenido := (dominio.Pago{Estado: p.estado}).SinResolver(); obtenido != p.quiere {
+				t.Errorf("Pago{%s}.SinResolver() = %v, quiere %v", p.estado, obtenido, p.quiere)
+			}
+		})
+	}
+}

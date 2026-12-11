@@ -37,7 +37,7 @@ resource "aws_vpc_security_group_egress_rule" "proxy" {
   ip_protocol                  = "tcp"
   from_port                    = 5432
   to_port                      = 5432
-  referenced_security_group_id = var.base_datos.grupo_seguridad_id
+  referenced_security_group_id = var.proxy_grupo_seguridad_id
 
   tags = {
     Name = "${local.nombre}-proxy"

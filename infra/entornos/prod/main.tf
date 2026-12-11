@@ -29,12 +29,15 @@ module "red" {
 module "base_datos" {
   source = "../../modulos/base-datos"
 
-  proyecto                      = local.proyecto
-  entorno                       = local.entorno
-  vpc_id                        = module.red.vpc_id
-  subred_ids                    = module.red.subred_datos_ids
-  grupos_permitidos_ids         = { api = module.api.grupo_seguridad_tareas_id }
-  clientes_proxy_ids            = { emitir-comprobante = module.comprobantes.grupo_seguridad_id }
+  proyecto              = local.proyecto
+  entorno               = local.entorno
+  vpc_id                = module.red.vpc_id
+  subred_ids            = module.red.subred_datos_ids
+  grupos_permitidos_ids = { api = module.api.grupo_seguridad_tareas_id }
+  clientes_proxy_ids = {
+    emitir-comprobante = module.comprobantes.grupo_seguridad_id
+    pagos-en-revision  = module.avisos_pago.grupo_seguridad_id
+  }
   clase_instancia               = "db.t4g.small"
   almacenamiento_gb             = 20
   retencion_respaldos_dias      = 35
@@ -219,6 +222,11 @@ module "observacion" {
   grupo_logs_api_name         = module.api.grupo_logs_name
   cola_comprobantes_arn       = module.ventas.colas["emitir-comprobante"].arn
 
+  conciliacion = {
+    grupo_logs_name         = module.conciliar_pagos.grupo_logs_name
+    cola_errores_avisos_arn = module.avisos_pago.cola_errores_arn
+  }
+
   funciones = {
     redimensionar-foto = {
       lambda_function_name = module.redimensionar_foto.lambda_function_name
@@ -235,6 +243,14 @@ module "observacion" {
     generar-manifiesto = {
       lambda_function_name = module.generar_manifiesto.lambda_function_name
       cola_errores_arn     = module.generar_manifiesto.cola_errores_arn
+    }
+    recibir-aviso-pago = {
+      lambda_function_name = module.recibir_aviso_pago.lambda_function_name
+      cola_errores_arn     = module.recibir_aviso_pago.cola_errores_arn
+    }
+    conciliar-pagos = {
+      lambda_function_name = module.conciliar_pagos.lambda_function_name
+      cola_errores_arn     = module.conciliar_pagos.cola_errores_arn
     }
   }
 }
@@ -334,11 +350,6 @@ module "comprobantes" {
   proyecto = local.proyecto
   entorno  = local.entorno
   cola     = module.ventas.colas["emitir-comprobante"]
-  base_datos = {
-    host               = module.base_datos.proxy.endpoint
-    resource_id        = module.base_datos.proxy.resource_id
-    grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
-  }
   llave_datos = {
     alias = module.datos_personales.llave_cifrado_alias
     arn   = module.datos_personales.llave_cifrado_arn
@@ -351,6 +362,7 @@ module "comprobantes" {
   red = {
     vpc_id = module.red.vpc_id
   }
+  proxy_grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
 }
 
 module "emitir_comprobante" {
@@ -372,6 +384,10 @@ module "emitir_comprobante" {
   # el módulo sabe que debe crearla.
   permisos_json     = format("%s", module.comprobantes.permisos_json)
   variables_entorno = module.comprobantes.variables_entorno
+  base_datos = {
+    host        = module.base_datos.proxy.endpoint
+    resource_id = module.base_datos.proxy.resource_id
+  }
   red = {
     subred_ids         = module.red.subred_privada_ids
     grupo_seguridad_id = module.comprobantes.grupo_seguridad_id
@@ -412,4 +428,67 @@ module "embarque" {
   proyecto    = local.proyecto
   entorno     = local.entorno
   funcion_arn = module.generar_manifiesto.lambda_function_arn
+}
+
+module "avisos_pago" {
+  source = "../../modulos/avisos-pago"
+
+  proyecto              = local.proyecto
+  entorno               = local.entorno
+  funcion_conciliar_arn = module.conciliar_pagos.lambda_function_arn
+  waf = {
+    web_acl_arn = module.proteccion.web_acl_regional_arn
+  }
+  red = {
+    vpc_id = module.red.vpc_id
+  }
+  proxy_grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
+  retencion_logs_dias      = 365
+}
+
+module "recibir_aviso_pago" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "recibir-aviso-pago"
+  descripcion            = "Atiende los avisos de la pasarela de pagos consultando el cobro antes de creerle a cada uno."
+  tiempo_limite_segundos = 30
+  retencion_logs_dias    = 365
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/recibir-aviso-pago/${var.etiqueta_backend}.zip"
+  }
+  cola = { arn = module.avisos_pago.cola_avisos_arn }
+  base_datos = {
+    host        = module.base_datos.proxy.endpoint
+    resource_id = module.base_datos.proxy.resource_id
+  }
+  red = {
+    subred_ids         = module.red.subred_privada_ids
+    grupo_seguridad_id = module.avisos_pago.grupo_seguridad_id
+  }
+}
+
+module "conciliar_pagos" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "conciliar-pagos"
+  descripcion            = "Resuelve cada 5 minutos los pagos que siguen en curso o en revisión consultando su cobro."
+  tiempo_limite_segundos = 120
+  retencion_logs_dias    = 365
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/conciliar-pagos/${var.etiqueta_backend}.zip"
+  }
+  base_datos = {
+    host        = module.base_datos.proxy.endpoint
+    resource_id = module.base_datos.proxy.resource_id
+  }
+  red = {
+    subred_ids         = module.red.subred_privada_ids
+    grupo_seguridad_id = module.avisos_pago.grupo_seguridad_id
+  }
 }
