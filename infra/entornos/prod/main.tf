@@ -36,6 +36,7 @@ module "base_datos" {
   grupos_permitidos_ids = { api = module.api.grupo_seguridad_tareas_id }
   clientes_proxy_ids = {
     emitir-comprobante = module.emitir_comprobante.grupo_seguridad_id
+    generar-boleto     = module.generar_boleto.grupo_seguridad_id
     recibir-aviso-pago = module.recibir_aviso_pago.grupo_seguridad_id
     conciliar-pagos    = module.conciliar_pagos.grupo_seguridad_id
     confirmar-cuenta   = module.confirmar_cuenta.grupo_seguridad_id
@@ -127,6 +128,7 @@ module "api" {
     ORIGEN_FOTOS              = module.medios.origen_fotos
     LLAVE_DATOS_PERSONALES    = module.datos_personales.llave_cifrado_alias
     LLAVE_HUELLA_DOCUMENTOS   = module.datos_personales.llave_huella_alias
+    LLAVE_FIRMA_BOLETOS       = module.documentos.llave_firma_alias
     COGNITO_GRUPO_PASAJEROS   = module.identidad.user_pool_ids["pasajeros"]
     CORREO_REMITENTE          = module.correo.remitente
     # CloudFront y el balanceador agregan cada uno una IP al final de X-Forwarded-For; la de la
@@ -254,6 +256,10 @@ module "observacion" {
       lambda_function_name = module.emitir_comprobante.lambda_function_name
       cola_errores_arn     = module.emitir_comprobante.cola_errores_arn
     }
+    generar-boleto = {
+      lambda_function_name = module.generar_boleto.lambda_function_name
+      cola_errores_arn     = module.generar_boleto.cola_errores_arn
+    }
     publicar-asientos = {
       lambda_function_name = module.publicar_asientos.lambda_function_name
       cola_errores_arn     = module.publicar_asientos.cola_errores_arn
@@ -330,9 +336,11 @@ module "datos_personales" {
   proyecto    = local.proyecto
   entorno     = local.entorno
   rol_api_arn = "arn:aws:iam::${var.cuenta_id}:role/${module.api.rol_tarea_name}"
-  # La Lambda de comprobantes lee el contacto y el primer pasajero de cada venta.
+  # La Lambda de comprobantes lee el contacto y el primer pasajero de cada venta, y la del boleto el
+  # nombre y el documento de cada pasajero.
   roles_descifrar_arns = [
     "arn:aws:iam::${var.cuenta_id}:role/${module.emitir_comprobante.rol_name}",
+    "arn:aws:iam::${var.cuenta_id}:role/${module.generar_boleto.rol_name}",
     "arn:aws:iam::${var.cuenta_id}:role/${module.confirmar_cuenta.rol_name}",
   ]
   # La Lambda de vinculación busca las compras por la huella del correo y del documento.
@@ -350,8 +358,8 @@ module "pagos" {
   rol_api_name                  = module.api.rol_tarea_name
 }
 
-# El trabajador publica aquí VentaConfirmada. Las colas llegan con quienes generan el boleto y el
-# comprobante; mientras tanto el tema ya existe, así el evento no queda trabado.
+# El trabajador publica aquí VentaConfirmada, y la cola de comprobantes y la de boletos disparan su
+# Lambda.
 module "ventas" {
   source = "../../modulos/mensajeria"
 
@@ -362,6 +370,7 @@ module "ventas" {
     # La visibilidad es seis veces el tiempo límite de la Lambda, como pide AWS para una cola que la
     # dispara.
     emitir-comprobante = { tipos_evento = ["VentaConfirmada", "VentaAnulada"], visibilidad_segundos = 360 }
+    generar-boleto     = { tipos_evento = ["VentaConfirmada"], visibilidad_segundos = 180 }
   }
 }
 
@@ -373,6 +382,9 @@ module "documentos" {
   proyecto                      = local.proyecto
   entorno                       = local.entorno
   proteccion_borrado_habilitada = true
+  llave_datos_arn               = module.datos_personales.llave_cifrado_arn
+  # Al embarcar, la API verifica con esta llave la firma del QR de cada boleto.
+  rol_api_arn = "arn:aws:iam::${var.cuenta_id}:role/${module.api.rol_tarea_name}"
 }
 
 module "comprobantes" {
@@ -409,6 +421,42 @@ module "emitir_comprobante" {
   # el módulo sabe que debe crearla.
   permisos_json     = format("%s", module.comprobantes.permisos_json)
   variables_entorno = module.comprobantes.variables_entorno
+  base_datos = {
+    host        = module.base_datos.proxy.endpoint
+    resource_id = module.base_datos.proxy.resource_id
+  }
+  red = {
+    vpc_id     = module.red.vpc_id
+    subred_ids = module.red.subred_privada_ids
+  }
+  proxy_grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
+}
+
+# Cada venta confirmada llega por su cola a la Lambda, que arma el boleto de cada pasajero con su QR
+# firmado y lo deja en el bucket de documentos, junto al comprobante.
+module "generar_boleto" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "generar-boleto"
+  descripcion            = "Arma el boleto de cada pasajero de una venta confirmada, con su QR firmado."
+  memoria_mb             = 256
+  tiempo_limite_segundos = 30
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/generar-boleto/${var.etiqueta_backend}.zip"
+  }
+  cola = { arn = module.ventas.colas["generar-boleto"].arn }
+  # La política nombra el bucket y las llaves nuevos; format la marca como texto desde el plan, así
+  # el módulo sabe que debe crearla.
+  permisos_json = format("%s", module.documentos.permisos_generar_boleto_json)
+  variables_entorno = {
+    BUCKET_DOCUMENTOS      = module.documentos.bucket_id
+    LLAVE_DATOS_PERSONALES = module.datos_personales.llave_cifrado_alias
+    LLAVE_FIRMA_BOLETOS    = module.documentos.llave_firma_alias
+  }
   base_datos = {
     host        = module.base_datos.proxy.endpoint
     resource_id = module.base_datos.proxy.resource_id
