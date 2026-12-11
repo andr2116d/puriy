@@ -1,14 +1,14 @@
-output "rol_name" {
-  description = "Rol de la Lambda, que la llave de los datos personales deja descifrar."
-  value       = module.funcion.rol_name
+output "permisos_json" {
+  description = "Política de la Lambda emitir-comprobante: escribir los documentos, leer la credencial del proveedor, descifrar los datos de la venta y entrar a la base."
+  value       = data.aws_iam_policy_document.permisos.json
+}
+
+output "variables_entorno" {
+  description = "Variables de entorno de la Lambda emitir-comprobante."
+  value       = local.variables_entorno
 }
 
 output "grupo_seguridad_id" {
-  description = "Grupo de seguridad de la Lambda, que el RDS Proxy deja entrar. Sin red, null."
+  description = "Grupo de seguridad de la Lambda, que va en su red y que el RDS Proxy deja entrar. Sin red, null."
   value       = one(aws_security_group.this[*].id)
-}
-
-output "bucket_documentos_id" {
-  description = "Bucket donde quedan el PDF, el XML y la constancia de cada venta."
-  value       = module.documentos.bucket_id
 }

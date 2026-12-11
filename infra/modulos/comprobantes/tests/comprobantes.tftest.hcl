@@ -16,63 +16,11 @@ mock_provider "aws" {
       region = "sa-east-1"
     }
   }
-
-  mock_resource "aws_kms_key" {
-    defaults = {
-      arn = "arn:aws:kms:sa-east-1:123456789012:key/00000000-0000-0000-0000-000000000000"
-    }
-  }
-
-  mock_resource "aws_s3_bucket" {
-    defaults = {
-      arn = "arn:aws:s3:::puriy-project-dev-documentos-123456789012"
-    }
-  }
-
-  mock_resource "aws_secretsmanager_secret" {
-    defaults = {
-      arn = "arn:aws:secretsmanager:sa-east-1:123456789012:secret:puriy-project-dev-proveedor-comprobantes-AbCdEf"
-    }
-  }
-
-  mock_resource "aws_iam_role" {
-    defaults = {
-      arn = "arn:aws:iam::123456789012:role/puriy-project-dev-emitir-comprobante"
-    }
-  }
-
-  mock_resource "aws_cloudwatch_log_group" {
-    defaults = {
-      arn = "arn:aws:logs:sa-east-1:123456789012:log-group:/puriy-project/dev/lambda/emitir-comprobante"
-    }
-  }
-
-  mock_resource "aws_sqs_queue" {
-    defaults = {
-      arn = "arn:aws:sqs:sa-east-1:123456789012:puriy-project-dev-emitir-comprobante-errores"
-    }
-  }
-
-  mock_resource "aws_lambda_function" {
-    defaults = {
-      arn = "arn:aws:lambda:sa-east-1:123456789012:function:puriy-project-dev-emitir-comprobante"
-    }
-  }
-
-  mock_ephemeral "aws_secretsmanager_random_password" {
-    defaults = {
-      random_password = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-    }
-  }
 }
 
 variables {
   proyecto = "puriy-project"
   entorno  = "dev"
-  codigo = {
-    bucket = "puriy-project-artefactos-123456789012"
-    clave  = "lambdas/emitir-comprobante/3f2a1b9c.zip"
-  }
   cola = {
     arn = "arn:aws:sqs:sa-east-1:123456789012:puriy-project-dev-ventas-emitir-comprobante.fifo"
     url = "https://sqs.sa-east-1.amazonaws.com/123456789012/puriy-project-dev-ventas-emitir-comprobante.fifo"
@@ -86,37 +34,35 @@ variables {
     alias = "alias/puriy-project-dev-datos-personales"
     arn   = "arn:aws:kms:sa-east-1:123456789012:key/11111111-1111-1111-1111-111111111111"
   }
-  red = {
-    vpc_id     = "vpc-0123456789abcdef0"
-    subred_ids = ["subnet-0123456789abcdef0", "subnet-0fedcba9876543210"]
+  documentos = {
+    bucket_id             = "puriy-project-dev-documentos-123456789012"
+    secreto_proveedor_arn = "arn:aws:secretsmanager:sa-east-1:123456789012:secret:puriy-project-dev-proveedor-comprobantes-AbCdEf"
+    permisos_emitir_json  = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"EscribirLosDocumentos\",\"Effect\":\"Allow\",\"Action\":\"s3:PutObject\",\"Resource\":\"arn:aws:s3:::puriy-project-dev-documentos-123456789012/ventas/*\"}]}"
   }
-  retencion_logs_dias           = 30
-  proteccion_borrado_habilitada = true
+  red = {
+    vpc_id = "vpc-0123456789abcdef0"
+  }
 }
 
-run "la_cola_dispara_la_lambda_que_lee_de_la_base_por_el_proxy" {
+run "la_lambda_recibe_el_proxy_su_cola_la_llave_y_los_documentos" {
   command = apply
 
   assert {
-    condition     = module.funcion.lambda_function_name == "puriy-project-dev-emitir-comprobante"
-    error_message = "La Lambda debe llamarse emitir-comprobante en su entorno."
-  }
-
-  assert {
     condition = alltrue([
-      local.variables_entorno["BASE_DATOS_HOST"] == var.base_datos.host,
-      local.variables_entorno["BASE_DATOS_TLS"] == "true",
-      local.variables_entorno["BASE_DATOS_USUARIO"] == "puriy_api",
-      local.variables_entorno["COLA_COMPROBANTES_URL"] == var.cola.url,
-      local.variables_entorno["LLAVE_DATOS_PERSONALES"] == var.llave_datos.alias,
-      local.variables_entorno["BUCKET_DOCUMENTOS"] == module.documentos.bucket_id,
-      local.variables_entorno["PROVEEDOR_SECRETO"] == module.documentos.secreto_proveedor_arn,
+      output.variables_entorno["BASE_DATOS_HOST"] == var.base_datos.host,
+      output.variables_entorno["BASE_DATOS_TLS"] == "true",
+      output.variables_entorno["BASE_DATOS_USUARIO"] == "puriy_api",
+      output.variables_entorno["COLA_COMPROBANTES_URL"] == var.cola.url,
+      output.variables_entorno["LLAVE_DATOS_PERSONALES"] == var.llave_datos.alias,
+      output.variables_entorno["BUCKET_DOCUMENTOS"] == var.documentos.bucket_id,
+      output.variables_entorno["PROVEEDOR_SECRETO"] == var.documentos.secreto_proveedor_arn,
+      !contains(keys(output.variables_entorno), "BASE_DATOS_CONTRASENA"),
     ])
-    error_message = "La Lambda debe recibir el proxy, su cola, la llave de los datos, el bucket y el secreto del proveedor."
+    error_message = "La Lambda debe recibir el proxy, su cola, la llave de los datos, el bucket y el secreto del proveedor, sin contraseña de la base."
   }
 }
 
-run "solo_descifra_los_datos_y_entra_a_la_base_como_puriy_api" {
+run "solo_descifra_los_datos_entra_a_la_base_como_puriy_api_y_usa_los_documentos" {
   command = apply
 
   assert {
@@ -133,6 +79,16 @@ run "solo_descifra_los_datos_y_entra_a_la_base_como_puriy_api" {
       sentencia.actions == toset(["rds-db:connect"]) && sentencia.resources == toset(["arn:aws:rds-db:sa-east-1:123456789012:dbuser:prx-0123456789abcdef0/puriy_api"])
     ])
     error_message = "La Lambda solo debe entrar por el proxy y como puriy_api."
+  }
+
+  assert {
+    condition     = data.aws_iam_policy_document.permisos.source_policy_documents == tolist([var.documentos.permisos_emitir_json])
+    error_message = "Los permisos de la Lambda deben sumar los que da el módulo de documentos para emitir."
+  }
+
+  assert {
+    condition     = output.permisos_json == data.aws_iam_policy_document.permisos.json
+    error_message = "El módulo debe entregar la política completa para la Lambda."
   }
 }
 
@@ -151,7 +107,7 @@ run "dentro_de_la_vpc_solo_sale_por_https_y_al_proxy" {
 
   assert {
     condition     = output.grupo_seguridad_id == aws_security_group.this[0].id
-    error_message = "El grupo de la Lambda debe salir del módulo para que el proxy la deje entrar."
+    error_message = "El grupo de la Lambda debe salir del módulo, para la red de la Lambda y para que el proxy la deje entrar."
   }
 }
 
@@ -175,7 +131,7 @@ run "en_local_no_entra_a_ninguna_vpc" {
   }
 
   assert {
-    condition     = local.variables_entorno["BASE_DATOS_TLS"] == "false" && local.variables_entorno["BASE_DATOS_CONTRASENA"] == "puriy_api" && local.variables_entorno["AWS_ENDPOINT_URL_S3"] == "http://s3.localhost.localstack.cloud:4566"
+    condition     = output.variables_entorno["BASE_DATOS_TLS"] == "false" && output.variables_entorno["BASE_DATOS_CONTRASENA"] == "puriy_api" && output.variables_entorno["AWS_ENDPOINT_URL_S3"] == "http://s3.localhost.localstack.cloud:4566"
     error_message = "En local la Lambda entra a PostgreSQL con contraseña y sin TLS, y habla con LocalStack."
   }
 }

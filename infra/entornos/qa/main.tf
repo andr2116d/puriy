@@ -278,7 +278,7 @@ module "datos_personales" {
   entorno     = local.entorno
   rol_api_arn = "arn:aws:iam::${var.cuenta_id}:role/${module.api.rol_tarea_name}"
   # La Lambda de comprobantes lee el contacto y el primer pasajero de cada venta.
-  roles_descifrar_arns = ["arn:aws:iam::${var.cuenta_id}:role/${module.comprobantes.rol_name}"]
+  roles_descifrar_arns = ["arn:aws:iam::${var.cuenta_id}:role/${module.emitir_comprobante.rol_name}"]
 }
 
 # La llave de la pasarela de pagos. La salida hacia Culqi ya la dan el firewall de DNS del módulo red
@@ -309,17 +309,20 @@ module "ventas" {
 
 # Cada venta confirmada llega por la cola de ventas a la Lambda, que emite su comprobante; si SUNAT o
 # el proveedor caen, las ventas siguen y los comprobantes esperan en la cola.
-module "comprobantes" {
-  source = "../../modulos/comprobantes"
+module "documentos" {
+  source = "../../modulos/documentos"
 
   proyecto                      = local.proyecto
   entorno                       = local.entorno
   proteccion_borrado_habilitada = false
-  codigo = {
-    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
-    clave  = "lambdas/emitir-comprobante/${var.etiqueta_backend}.zip"
-  }
-  cola = module.ventas.colas["emitir-comprobante"]
+}
+
+module "comprobantes" {
+  source = "../../modulos/comprobantes"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  cola     = module.ventas.colas["emitir-comprobante"]
   base_datos = {
     host               = module.base_datos.proxy.endpoint
     resource_id        = module.base_datos.proxy.resource_id
@@ -329,11 +332,50 @@ module "comprobantes" {
     alias = module.datos_personales.llave_cifrado_alias
     arn   = module.datos_personales.llave_cifrado_arn
   }
-  red = {
-    vpc_id     = module.red.vpc_id
-    subred_ids = module.red.subred_privada_ids
+  documentos = {
+    bucket_id             = module.documentos.bucket_id
+    secreto_proveedor_arn = module.documentos.secreto_proveedor_arn
+    permisos_emitir_json  = module.documentos.permisos_emitir_json
   }
-  retencion_logs_dias = 30
+  red = {
+    vpc_id = module.red.vpc_id
+  }
+}
+
+module "emitir_comprobante" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "emitir-comprobante"
+  descripcion            = "Emite la boleta o la factura de cada venta y la nota de crédito de cada anulación."
+  memoria_mb             = 256
+  tiempo_limite_segundos = 60
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/emitir-comprobante/${var.etiqueta_backend}.zip"
+  }
+  cola = { arn = module.ventas.colas["emitir-comprobante"].arn }
+  # La política nombra el bucket y la llave nuevos; format la marca como texto desde el plan, así
+  # el módulo sabe que debe crearla.
+  permisos_json     = format("%s", module.comprobantes.permisos_json)
+  variables_entorno = module.comprobantes.variables_entorno
+  red = {
+    subred_ids         = module.red.subred_privada_ids
+    grupo_seguridad_id = module.comprobantes.grupo_seguridad_id
+  }
+}
+
+# Los documentos y la Lambda vivían dentro del módulo comprobantes; se mueven sin volver a crearlos.
+moved {
+  from = module.comprobantes.module.documentos
+  to   = module.documentos
+}
+
+moved {
+  from = module.comprobantes.module.funcion
+  to   = module.emitir_comprobante
 }
 
 # Cierra el embarque de cada salida 10 minutos después de que sale el bus. La función recibe el aviso del
