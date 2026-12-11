@@ -455,3 +455,45 @@ run "sin_conciliacion_no_hay_alarmas_de_pagos_sin_resolver" {
     error_message = "Sin la conciliación no hay nada que vigilar."
   }
 }
+
+run "el_modulo_dice_que_lambdas_vigila" {
+  command = plan
+
+  assert {
+    condition     = length(output.funciones_vigiladas) == 1 && contains(output.funciones_vigiladas, "redimensionar-foto")
+    error_message = "El módulo debe devolver la clave de cada Lambda que vigila, para que el entorno compruebe que ninguna quedó sin alarmas."
+  }
+}
+
+run "una_devolucion_pendiente_se_cuenta_en_los_logs_de_la_api" {
+  command = plan
+
+  assert {
+    condition     = aws_cloudwatch_log_metric_filter.devolucion_pendiente.log_group_name == "/puriy-project/dev/api" && aws_cloudwatch_log_metric_filter.devolucion_pendiente.pattern == "{ $.msg = \"devolución pendiente\" }"
+    error_message = "El filtro debe contar los mensajes «devolución pendiente» del grupo de logs de la API."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_log_metric_filter.devolucion_pendiente.metric_transformation[0].name == "DevolucionesPendientes" && aws_cloudwatch_log_metric_filter.devolucion_pendiente.metric_transformation[0].namespace == "puriy-project-dev/ventas"
+    error_message = "La métrica debe llamarse DevolucionesPendientes y vivir en el espacio de ventas del entorno."
+  }
+}
+
+run "una_devolucion_pendiente_avisa_con_la_primera" {
+  command = apply
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.devolucion_pendiente.metric_name == "DevolucionesPendientes" && aws_cloudwatch_metric_alarm.devolucion_pendiente.namespace == "puriy-project-dev/ventas" && aws_cloudwatch_metric_alarm.devolucion_pendiente.threshold == 1
+    error_message = "Una sola devolución pendiente en 5 minutos debe sonar: hay un cliente al que no se le devolvió el dinero."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.devolucion_pendiente.treat_missing_data == "notBreaching" && aws_cloudwatch_metric_alarm.devolucion_pendiente.period == 300
+    error_message = "Sin devoluciones pendientes no hay datos, y eso es lo normal: un dato que falta no cuenta como alarma."
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.devolucion_pendiente.alarm_actions) == 1 && contains(aws_cloudwatch_metric_alarm.devolucion_pendiente.alarm_actions, aws_sns_topic.this.arn)
+    error_message = "La alarma debe avisar al tema de alarmas del entorno."
+  }
+}

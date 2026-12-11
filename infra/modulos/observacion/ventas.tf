@@ -123,3 +123,40 @@ resource "aws_cloudwatch_metric_alarm" "avisos_con_errores" {
     Name = "${local.nombre}-avisos-pago-errores"
   }
 }
+
+# Cuando anula una venta, la API devuelve el dinero por la pasarela. Si la pasarela falla, la venta
+# queda anulada y la devolución pendiente, y la API lo anota para que la conciliación lo reintente.
+# Aquí solo se cuenta ese aviso; la alarma que lo vigila va aparte.
+resource "aws_cloudwatch_log_metric_filter" "devolucion_pendiente" {
+  name           = "${local.nombre}-devolucion-pendiente"
+  log_group_name = var.grupo_logs_api_name
+  pattern        = "{ $.msg = \"devolución pendiente\" }"
+
+  metric_transformation {
+    name      = "DevolucionesPendientes"
+    namespace = "${local.nombre}/ventas"
+    value     = "1"
+  }
+}
+
+# Una sola devolución pendiente ya es un cliente esperando su dinero. Sin anulaciones fallidas no hay
+# datos, y eso es lo normal: un dato que falta no cuenta como alarma.
+resource "aws_cloudwatch_metric_alarm" "devolucion_pendiente" {
+  alarm_name          = "${local.nombre}-devolucion-pendiente"
+  alarm_description   = "Una anulación quedó con la devolución pendiente: la pasarela falló y hay que reintentar o devolver el dinero a mano."
+  namespace           = aws_cloudwatch_log_metric_filter.devolucion_pendiente.metric_transformation[0].namespace
+  metric_name         = aws_cloudwatch_log_metric_filter.devolucion_pendiente.metric_transformation[0].name
+  statistic           = "Sum"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = 1
+  period              = 300
+  evaluation_periods  = 1
+  treat_missing_data  = "notBreaching"
+  actions_enabled     = true
+  alarm_actions       = [aws_sns_topic.this.arn]
+  ok_actions          = [aws_sns_topic.this.arn]
+
+  tags = {
+    Name = "${local.nombre}-devolucion-pendiente"
+  }
+}
