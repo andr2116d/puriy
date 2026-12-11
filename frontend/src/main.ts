@@ -11,10 +11,12 @@ import { llaveAcceso } from './acceso/presentacion/llaveAcceso'
 import { crearBusqueda } from './busqueda/aplicacion/busqueda'
 import { crearApiBusqueda } from './busqueda/infraestructura/apiBusqueda'
 import { llaveBusqueda } from './busqueda/presentacion/llaveBusqueda'
+import { crearConsultas } from './reserva/aplicacion/consultas'
 import { crearReserva } from './reserva/aplicacion/reserva'
 import { crearAlmacenCompra } from './reserva/infraestructura/almacenCompra'
 import { crearApiReserva } from './reserva/infraestructura/apiReserva'
 import { crearAvisosAppSync } from './reserva/infraestructura/avisosAppSync'
+import { llaveConsultas } from './reserva/presentacion/llaveConsultas'
 import { llaveReserva } from './reserva/presentacion/llaveReserva'
 import { crearProgramacion } from './programacion/aplicacion/programacion'
 import { crearApiProgramacion } from './programacion/infraestructura/apiProgramacion'
@@ -38,18 +40,22 @@ const acceso = crearAcceso({
 
 const programacion = crearProgramacion({ api: crearApiProgramacion(), sesiones: acceso })
 const busqueda = crearBusqueda({ api: crearApiBusqueda(), ahora: () => new Date() })
+const apiReserva = crearApiReserva()
 const reserva = crearReserva({
-  api: crearApiReserva(),
+  api: apiReserva,
   almacen: crearAlmacenCompra(localStorage, () => crypto.randomUUID()),
   sesiones: acceso,
   ...(tiempoReal ? { avisos: crearAvisosAppSync(tiempoReal) } : {}),
 })
+
+const consultas = crearConsultas({ api: apiReserva })
 
 createApp(App)
   .provide(llaveAcceso, acceso)
   .provide(llaveProgramacion, programacion)
   .provide(llaveBusqueda, busqueda)
   .provide(llaveReserva, reserva)
+  .provide(llaveConsultas, consultas)
   .use(createPinia())
   .use(crearRuteador({ acceso }))
   .mount('#app')
