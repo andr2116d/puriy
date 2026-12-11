@@ -210,6 +210,11 @@ module "emitir_comprobante" {
   # el módulo sabe que debe crearla.
   permisos_json     = format("%s", module.comprobantes.permisos_json)
   variables_entorno = module.comprobantes.variables_entorno
+  base_datos = {
+    host        = "postgres"
+    resource_id = "local"
+    contrasena  = "puriy_api"
+  }
 }
 
 # Los documentos y la Lambda vivían dentro del módulo comprobantes; se mueven sin volver a crearlos.
