@@ -12,7 +12,8 @@ const (
 )
 
 var (
-	ErrFaltaMotivo  = errors.New("falta el motivo de la anulación")
-	ErrYaEmbarco    = errors.New("el pasajero ya embarcó")
-	ErrVentaAnulada = errors.New("la venta ya está anulada")
+	ErrFaltaMotivo   = errors.New("falta el motivo de la anulación")
+	ErrYaEmbarco     = errors.New("el pasajero ya embarcó")
+	ErrVentaAnulada  = errors.New("la venta ya está anulada")
+	ErrVentaNoExiste = errors.New("la venta no existe")
 )
