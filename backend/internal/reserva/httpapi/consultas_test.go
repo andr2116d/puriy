@@ -27,6 +27,7 @@ func (c *consultasEnMemoria) BuscarCompra(_ context.Context, conexion string, co
 	return dominio.CompraHecha{
 		Codigo: "K7Q2MP", Origen: "Lima", Destino: "Trujillo", SaleEn: time.Date(2027, 1, 10, 20, 0, 0, 0, time.FixedZone("", -5*60*60)),
 		Asientos: []int{12, 13}, TotalCentimos: 9000,
+		Documentos: dominio.Documentos{BoletosListos: []int{12}},
 	}, c.err
 }
 
@@ -49,6 +50,7 @@ func TestBuscarCompra(t *testing.T) {
 		quiere := map[string]any{
 			"codigo": "K7Q2MP", "origen": "Lima", "destino": "Trujillo", "saleEn": "2027-01-10T20:00:00-05:00",
 			"asientos": []any{float64(12), float64(13)}, "totalCentimos": float64(9000), "anulada": false,
+			"documentos": map[string]any{"boletosListos": []any{float64(12)}, "comprobanteListo": false},
 		}
 		if diff := cmp.Diff(any(quiere), cuerpoDe(t, respuesta)); diff != "" {
 			t.Errorf("cuerpo (-quiere +obtenido):\n%s", diff)

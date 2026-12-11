@@ -51,3 +51,10 @@ func (d Descarga) Nombre(codigo string) string {
 	}
 	return fmt.Sprintf("boleto-%s-asiento-%d.pdf", codigo, d.Asiento)
 }
+
+// Documentos dice qué archivos de una venta ya se pueden bajar: el boleto de cada asiento llega
+// unos segundos después del pago, y el comprobante cuando el proveedor lo acepta.
+type Documentos struct {
+	BoletosListos    []int
+	ComprobanteListo bool
+}

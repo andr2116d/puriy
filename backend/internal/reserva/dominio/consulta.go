@@ -57,4 +57,5 @@ type CompraHecha struct {
 	Asientos      []int
 	TotalCentimos int64
 	Anulada       bool
+	Documentos    Documentos
 }

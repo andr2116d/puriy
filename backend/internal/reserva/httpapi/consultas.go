@@ -21,13 +21,28 @@ type consulta struct {
 }
 
 type compraHecha struct {
-	Codigo        string    `json:"codigo"`
-	Origen        string    `json:"origen"`
-	Destino       string    `json:"destino"`
-	SaleEn        time.Time `json:"saleEn"`
-	Asientos      []int     `json:"asientos"`
-	TotalCentimos int64     `json:"totalCentimos"`
-	Anulada       bool      `json:"anulada"`
+	Codigo        string     `json:"codigo"`
+	Origen        string     `json:"origen"`
+	Destino       string     `json:"destino"`
+	SaleEn        time.Time  `json:"saleEn"`
+	Asientos      []int      `json:"asientos"`
+	TotalCentimos int64      `json:"totalCentimos"`
+	Anulada       bool       `json:"anulada"`
+	Documentos    documentos `json:"documentos"`
+}
+
+type documentos struct {
+	BoletosListos    []int `json:"boletosListos"`
+	ComprobanteListo bool  `json:"comprobanteListo"`
+}
+
+// documentosDe deja la lista vacía como [] y no como null, así la web la recorre sin revisarla.
+func documentosDe(d dominio.Documentos) documentos {
+	listos := d.BoletosListos
+	if listos == nil {
+		listos = []int{}
+	}
+	return documentos{BoletosListos: listos, ComprobanteListo: d.ComprobanteListo}
 }
 
 // buscarCompra recibe el código y el documento en el cuerpo y no en la dirección, para que no
@@ -43,5 +58,9 @@ func (m manejador) buscarCompra(w http.ResponseWriter, r *http.Request) {
 		responderError(w, r, err)
 		return
 	}
-	responder(w, r, http.StatusOK, compraHecha(encontrada))
+	responder(w, r, http.StatusOK, compraHecha{
+		Codigo: encontrada.Codigo, Origen: encontrada.Origen, Destino: encontrada.Destino, SaleEn: encontrada.SaleEn,
+		Asientos: encontrada.Asientos, TotalCentimos: encontrada.TotalCentimos, Anulada: encontrada.Anulada,
+		Documentos: documentosDe(encontrada.Documentos),
+	})
 }
