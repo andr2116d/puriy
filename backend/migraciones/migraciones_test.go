@@ -468,6 +468,16 @@ func TestPagosYVentas(t *testing.T) {
 		ejecutarSinError(t, pool, vender, "ABC234", pago, salida)
 	})
 
+	t.Run("guarda las huellas del contacto para encontrar la venta sin cuenta", func(t *testing.T) {
+		ejecutarSinError(t, pool, "UPDATE ventas SET huella_correo = $2, huella_documento = $3 WHERE codigo = $1", "ABC234", []byte("correo"), []byte("documento"))
+		var codigo string
+		err := pool.QueryRow(t.Context(), "SELECT codigo FROM ventas WHERE huella_correo = $1 AND huella_documento = $2", []byte("correo"), []byte("documento")).Scan(&codigo)
+		if err != nil || codigo != "ABC234" {
+			t.Fatalf("leído %q, %v", codigo, err)
+		}
+		quiereIndice(t, pool, "ventas", "huella_correo, huella_documento")
+	})
+
 	t.Run("un asiento se vende una sola vez en un tramo", func(t *testing.T) {
 		const asiento = "INSERT INTO asientos_vendidos (salida_id, asiento, origen, destino, huella) VALUES ($1, $2, $3, $4, $5)"
 		ejecutarSinError(t, pool, asiento, salida, 12, 1, 3, []byte("a"))
