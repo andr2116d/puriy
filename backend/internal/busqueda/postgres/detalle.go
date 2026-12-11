@@ -34,8 +34,7 @@ SELECT t.sube, t.ciudad_sube, ts.nombre, t.sube_en, t.baja, t.ciudad_baja, td.no
 	(SELECT count(*) FROM asientos a
 		JOIN pisos pi ON pi.bus_id = a.bus_id AND pi.numero = a.piso
 		WHERE a.bus_id = t.bus_id AND pi.tipo_asiento = f.tipo_asiento
-			AND NOT EXISTS (SELECT 1 FROM asientos_vendidos v
-				WHERE v.salida_id = t.salida_id AND v.asiento = a.numero AND v.origen < t.baja AND v.destino > t.sube))
+			AND NOT ` + asientoTomado + `)
 FROM tramo t
 JOIN buses b ON b.id = t.bus_id
 JOIN terminales ts ON ts.id = t.terminal_sube

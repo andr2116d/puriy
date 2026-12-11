@@ -17,6 +17,19 @@ func vender(t *testing.T, ruta norte, salida int64, asiento, origen, destino int
 		salida, asiento, origen, destino)
 }
 
+// apartar aparta un asiento con una compra que vence dentro de plazo, o que ya venció si es negativo.
+func apartar(t *testing.T, ruta norte, salida int64, asiento, origen, destino int, plazo time.Duration) {
+	t.Helper()
+	var compra string
+	err := ruta.pool.QueryRow(t.Context(), `INSERT INTO compras (salida_id, origen, destino, titular, vence_en)
+		VALUES ($1, $2, $3, 'pasajero', now() + $4::interval) RETURNING id::text`, salida, origen, destino, plazo).Scan(&compra)
+	if err != nil {
+		t.Fatalf("crear la compra: %v", err)
+	}
+	ejecutar(t, ruta.pool, "INSERT INTO apartados (compra_id, salida_id, asiento, origen, destino) VALUES ($1, $2, $3, $4, $5)",
+		compra, salida, asiento, origen, destino)
+}
+
 func TestDetalleDelTramo(t *testing.T) {
 	ruta := rutaDelNorte(t)
 	ejecutar(t, ruta.pool, "UPDATE buses SET comodidades = '{wifi,baño}' WHERE id = $1", ruta.bus)
@@ -47,6 +60,30 @@ func TestDetalleDelTramo(t *testing.T) {
 	}
 	if diff := cmp.Diff(quiere, detalle, cmp.Comparer(time.Time.Equal)); diff != "" {
 		t.Errorf("Detalle(%d, 2, 3) (-quiere +obtenido):\n%s", salida, diff)
+	}
+}
+
+func TestDetalleSinLosAsientosApartados(t *testing.T) {
+	ruta := rutaDelNorte(t)
+	salida := ruta.salida(t, enLima(t, "2026-12-10 20:00"))
+	apartar(t, ruta, salida, 4, 1, 5, 10*time.Minute)  // toda la ruta, con la compra en curso.
+	apartar(t, ruta, salida, 5, 1, 5, -time.Minute)    // la compra ya venció.
+	apartar(t, ruta, salida, 6, 3, 5, 10*time.Minute)  // Chiclayo - Tumbes: no se cruza.
+	apartar(t, ruta, salida, 13, 2, 3, 10*time.Minute) // el mismo tramo.
+	repositorio := postgres.NuevoRepositorio(ruta.pool)
+
+	detalle, err := repositorio.Detalle(t.Context(), salida, 2, 3)
+	if err != nil {
+		t.Fatalf("Detalle() = %v", err)
+	}
+
+	libres := map[string]int{}
+	for _, s := range detalle.Servicios {
+		libres[s.TipoAsiento] = s.AsientosLibres
+	}
+	quiere := map[string]int{"Cama 140°": 3, "Cama 160°": 11}
+	if diff := cmp.Diff(quiere, libres); diff != "" {
+		t.Errorf("asientos libres por servicio (-quiere +obtenido):\n%s", diff)
 	}
 }
 

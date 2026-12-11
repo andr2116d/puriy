@@ -217,6 +217,27 @@ func TestViajesAsientosLibres(t *testing.T) {
 	}
 }
 
+func TestViajesSinLosAsientosApartados(t *testing.T) {
+	ruta := rutaDelNorte(t)
+	repositorio := postgres.NuevoRepositorio(ruta.pool)
+	salida := ruta.salida(t, enLima(t, "2026-12-10 20:00"))
+	apartar(t, ruta, salida, 1, 1, 5, 10*time.Minute) // toda la ruta, con la compra en curso.
+	apartar(t, ruta, salida, 2, 1, 5, -time.Minute)   // la compra ya venció.
+	apartar(t, ruta, salida, 3, 3, 5, 10*time.Minute) // Chiclayo - Tumbes: no se cruza.
+	vender(t, ruta, salida, 4, 1, 3)
+	apartar(t, ruta, salida, 4, 3, 5, 10*time.Minute) // vendido antes y apartado después: cuenta una vez.
+
+	desde := enLima(t, "2026-12-11 00:00")
+	viajes, err := repositorio.Viajes(t.Context(), "Trujillo", "Chiclayo", desde, desde.AddDate(0, 0, 1))
+	if err != nil || len(viajes) != 1 {
+		t.Fatalf("Viajes() = %v, %v; quiere un viaje", viajes, err)
+	}
+
+	if libres := viajes[0].AsientosLibres; libres != 14 {
+		t.Errorf("AsientosLibres = %d, quiere 14: solo el asiento apartado 1 y el vendido 4 se cruzan con el tramo", libres)
+	}
+}
+
 func TestViajesConOtraTerminal(t *testing.T) {
 	ruta := rutaDelNorte(t)
 	repositorio := postgres.NuevoRepositorio(ruta.pool)

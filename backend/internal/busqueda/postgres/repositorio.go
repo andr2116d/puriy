@@ -30,8 +30,18 @@ horas AS (
 	JOIN terminales te ON te.id = p.terminal_id
 )`
 
-// Un asiento está ocupado en el tramo si su venta se cruza con él, aunque empiece o termine en otra
-// parada. Un origen o destino nulo vale cualquier ciudad, para armar las conexiones.
+// asientoTomado dice si el asiento a de la salida del tramo t ya no se puede ofrecer: está vendido o
+// apartado por una compra que no venció, en un tramo que se cruza con t aunque empiece o termine en
+// otra parada.
+const asientoTomado = `(
+	EXISTS (SELECT 1 FROM asientos_vendidos v
+		WHERE v.salida_id = t.salida_id AND v.asiento = a.numero AND v.origen < t.baja AND v.destino > t.sube)
+	OR EXISTS (SELECT 1 FROM apartados ap JOIN compras c ON c.id = ap.compra_id
+		WHERE ap.salida_id = t.salida_id AND ap.asiento = a.numero AND ap.origen < t.baja AND ap.destino > t.sube
+			AND c.vence_en > now())
+)`
+
+// Un origen o destino nulo vale cualquier ciudad, para armar las conexiones.
 const consultaViajes = `
 WITH ` + horas + `,
 tramos AS (
@@ -51,9 +61,7 @@ tramos AS (
 SELECT t.salida_id, t.sube, t.ciudad_sube, ts.nombre, t.sube_en, t.baja, t.ciudad_baja, td.nombre, t.baja_en,
 	array_agg(f.tipo_asiento ORDER BY f.precio_centimos, f.tipo_asiento),
 	array_agg(f.precio_centimos ORDER BY f.precio_centimos, f.tipo_asiento),
-	(SELECT count(*) FROM asientos a WHERE a.bus_id = t.bus_id)
-		- (SELECT count(DISTINCT v.asiento) FROM asientos_vendidos v
-			WHERE v.salida_id = t.salida_id AND v.origen < t.baja AND v.destino > t.sube)
+	(SELECT count(*) FROM asientos a WHERE a.bus_id = t.bus_id AND NOT ` + asientoTomado + `)
 FROM tramos t
 JOIN terminales ts ON ts.id = t.terminal_sube
 JOIN terminales td ON td.id = t.terminal_baja
