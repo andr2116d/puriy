@@ -154,7 +154,8 @@ module "pagos" {
   proteccion_borrado_habilitada = false
 }
 
-# El trabajador publica aquí VentaConfirmada y la cola de comprobantes dispara su Lambda.
+# El trabajador publica aquí VentaConfirmada, y la cola de comprobantes y la de boletos disparan su
+# Lambda.
 module "ventas" {
   source = "../../modulos/mensajeria"
 
@@ -163,6 +164,7 @@ module "ventas" {
   tema     = "ventas"
   colas = {
     emitir-comprobante = { tipos_evento = ["VentaConfirmada", "VentaAnulada"], visibilidad_segundos = 360 }
+    generar-boleto     = { tipos_evento = ["VentaConfirmada"], visibilidad_segundos = 180 }
   }
 }
 
@@ -174,6 +176,7 @@ module "documentos" {
   proyecto                      = local.proyecto
   entorno                       = local.entorno
   proteccion_borrado_habilitada = false
+  llave_datos_arn               = module.datos_personales.llave_cifrado_arn
 }
 
 module "comprobantes" {
@@ -215,6 +218,38 @@ module "emitir_comprobante" {
   # el módulo sabe que debe crearla.
   permisos_json     = format("%s", module.comprobantes.permisos_json)
   variables_entorno = module.comprobantes.variables_entorno
+  base_datos = {
+    host        = "postgres"
+    resource_id = "local"
+    contrasena  = "puriy_api"
+  }
+}
+
+# Cada venta confirmada llega por su cola a la Lambda, que arma el boleto de cada pasajero con su QR
+# firmado y lo deja en el bucket de documentos.
+module "generar_boleto" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "generar-boleto"
+  descripcion            = "Arma el boleto de cada pasajero de una venta confirmada, con su QR firmado."
+  memoria_mb             = 256
+  tiempo_limite_segundos = 30
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = aws_s3_object.generar_boleto.bucket
+    clave  = aws_s3_object.generar_boleto.key
+  }
+  cola          = { arn = module.ventas.colas["generar-boleto"].arn }
+  permisos_json = format("%s", module.documentos.permisos_generar_boleto_json)
+  variables_entorno = {
+    BUCKET_DOCUMENTOS      = module.documentos.bucket_id
+    LLAVE_DATOS_PERSONALES = module.datos_personales.llave_cifrado_alias
+    LLAVE_FIRMA_BOLETOS    = module.documentos.llave_firma_alias
+    # LocalStack solo reconoce el bucket en el nombre del servidor si empieza con s3.
+    AWS_ENDPOINT_URL_S3 = "http://s3.localhost.localstack.cloud:4566"
+  }
   base_datos = {
     host        = "postgres"
     resource_id = "local"
