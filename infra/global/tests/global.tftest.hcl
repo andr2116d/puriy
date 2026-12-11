@@ -1633,3 +1633,88 @@ run "el_proxy_de_la_base_se_crea_y_cambia_solo_con_la_etiqueta_de_su_entorno" {
     error_message = "El proxy solo debe apuntar a la base de su propio entorno."
   }
 }
+
+run "el_plan_solo_lee_las_apis_y_el_waf_regional" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_apis.statement : [
+        for accion in declaracion.actions :
+        accion == "apigateway:GET" || length(regexall("^wafv2:(Get|List)", accion)) > 0
+      ]
+    ]))
+    error_message = "La lectura de las APIs solo debe pedir GET a API Gateway y leer el WAF."
+  }
+}
+
+run "cada_despliegue_solo_toca_las_apis_de_su_entorno" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_apis[entorno].statement :
+        declaracion.actions == toset(["apigateway:POST"])
+        && declaracion.resources == toset(["arn:aws:apigateway:sa-east-1::/restapis"])
+        && anytrue([for c in declaracion.condition : c.variable == "aws:RequestTag/Entorno" && c.values == tolist([entorno])])
+      ])
+    ])
+    error_message = "Una API nueva solo se crea con la etiqueta de su entorno."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : alltrue([
+        for declaracion in data.aws_iam_policy_document.escritura_apis[entorno].statement :
+        anytrue([for c in declaracion.condition : c.variable == "aws:ResourceTag/Entorno" && c.values == tolist([entorno])])
+        if anytrue([for recurso in declaracion.resources : strcontains(recurso, "/restapis/")])
+      ])
+    ])
+    error_message = "Una API y sus partes solo se cambian con la etiqueta de su entorno, que heredan de la API."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_apis[entorno].statement :
+        declaracion.actions == toset(["iam:PassRole"])
+        && anytrue([for c in declaracion.condition : c.variable == "iam:PassedToService" && c.values == tolist(["apigateway.amazonaws.com"])])
+      ])
+    ])
+    error_message = "El despliegue solo debe pasarle a API Gateway los roles del entorno."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : alltrue(flatten([
+        for declaracion in data.aws_iam_policy_document.escritura_apis[entorno].statement : [
+          for recurso in declaracion.resources : strcontains(recurso, "regional/webacl/puriy-project-${entorno}-") || strcontains(recurso, "regional/managedruleset/")
+        ] if anytrue([for recurso in declaracion.resources : strcontains(recurso, ":wafv2:")])
+      ]))
+    ])
+    error_message = "El WAF regional solo se toca con el nombre del propio entorno."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_apis) == 3
+    error_message = "Cada rol de despliegue debe recibir la escritura de las APIs de su entorno."
+  }
+}
+
+run "api_gateway_escribe_sus_logs_con_un_rol_propio" {
+  command = apply
+
+  assert {
+    condition     = aws_api_gateway_account.this.cloudwatch_role_arn == aws_iam_role.api_gateway_logs.arn
+    error_message = "La cuenta debe darle a API Gateway su rol para escribir logs, o los logs de acceso no se crean."
+  }
+
+  assert {
+    condition = alltrue([
+      for declaracion in data.aws_iam_policy_document.api_gateway_logs.statement :
+      alltrue([for recurso in declaracion.resources : recurso != "*"])
+    ])
+    error_message = "El rol de logs de API Gateway solo debe escribir en sus grupos y en los de Puriy."
+  }
+}
