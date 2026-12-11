@@ -68,3 +68,29 @@ describe('cargarConfiguracion con tiempo real', () => {
     await expect(cargarConfiguracion()).rejects.toThrow('tiempo real')
   })
 })
+
+describe('cargarConfiguracion con desafío', () => {
+  const desafio = { url: 'https://abc123.edge.sdk.awswaf.com/abc123/def456/' }
+
+  it('lee la dirección del SDK del desafío', async () => {
+    responderCon(200, { ...enAWS, desafio })
+
+    expect((await cargarConfiguracion()).desafio).toEqual(desafio)
+  })
+
+  it('sin desafío no lo carga', async () => {
+    responderCon(200, enAWS)
+
+    expect((await cargarConfiguracion()).desafio).toBeUndefined()
+  })
+
+  it.each([
+    ['sin HTTPS', { url: 'http://abc123.edge.sdk.awswaf.com/abc123/def456/' }],
+    ['sin dirección', {}],
+    ['con un script en la dirección', { url: 'javascript:alert(1)' }],
+  ])('rechaza un desafío %s', async (_caso, desafioInvalido) => {
+    responderCon(200, { ...enAWS, desafio: desafioInvalido })
+
+    await expect(cargarConfiguracion()).rejects.toThrow('desafío')
+  })
+})
