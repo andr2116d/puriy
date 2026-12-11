@@ -9,9 +9,13 @@ export interface Persona {
   fechaNacimiento: string
 }
 
+// Contacto es quien compra, aunque no viaje. Con su correo y su documento encuentra la compra sin
+// cuenta, y la compra pasa a su cuenta si la crea después.
 export interface Contacto {
   correo: string
   celular: string
+  tipoDocumento: TipoDocumento
+  numeroDocumento: string
 }
 
 export interface Viajeros {
@@ -20,6 +24,8 @@ export interface Viajeros {
   factura: boolean
   ruc: string
 }
+
+export const contactoVacio = (): Contacto => ({ correo: '', celular: '', tipoDocumento: 'DNI', numeroDocumento: '' })
 
 export const personaVacia = (): Persona => ({
   tipoDocumento: 'DNI',
@@ -54,6 +60,8 @@ export function revisarViajeros({ pasajeros, contacto, factura, ruc }: Viajeros,
   })
   if (!correoValido(contacto.correo)) errores['contacto.correo'] = 'Revisa el correo.'
   if (!celularValido(contacto.celular)) errores['contacto.celular'] = reglaCelular
+  const reglaContacto = revisarDocumento(contacto.tipoDocumento, contacto.numeroDocumento)
+  if (reglaContacto) errores['contacto.numeroDocumento'] = reglaContacto
   if (factura && !/^\d{11}$/.test(ruc.trim())) errores.ruc = 'El RUC tiene 11 dígitos.'
   return errores
 }

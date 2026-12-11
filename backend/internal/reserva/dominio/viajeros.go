@@ -36,10 +36,13 @@ type Pasajero struct {
 	Nacimiento      time.Time
 }
 
-// Contacto es de quien compra, que puede no viajar.
+// Contacto es de quien compra, que puede no viajar. Su documento le deja encontrar la compra sin
+// cuenta y, al crear una, que sus compras pasen a ella.
 type Contacto struct {
-	Correo  string
-	Celular string
+	Correo          string
+	Celular         string
+	TipoDocumento   string
+	NumeroDocumento string
 }
 
 // Viajeros son los datos que se piden antes de pagar. Sin RUC el comprobante es una boleta.
@@ -101,6 +104,8 @@ func (v Viajeros) revisarCompra() error {
 		return DatoInvalido{Campo: "contacto.correo", Regla: ErrCorreoInvalido}
 	case !persona.CelularValido(v.Contacto.Celular):
 		return DatoInvalido{Campo: "contacto.celular", Regla: ErrCelularInvalido}
+	case !persona.DocumentoValido(v.Contacto.TipoDocumento, v.Contacto.NumeroDocumento):
+		return DatoInvalido{Campo: "contacto.numeroDocumento", Regla: ErrDocumentoInvalido}
 	case v.RUC != "" && !formatoRUC.MatchString(v.RUC):
 		return DatoInvalido{Campo: "ruc", Regla: ErrRUCInvalido}
 	}

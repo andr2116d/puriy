@@ -67,14 +67,27 @@ function cerrarSesion() {
           Cerrar sesión
         </button>
       </nav>
-      <RouterLink
+      <nav
         v-else
-        data-test="iniciar-sesion"
-        :to="{ name: 'iniciar-sesion', query: { volver: ruta.fullPath } }"
-        class="inline-flex min-h-11 items-center rounded-md border border-white/25 px-4 text-xs hover:bg-white/10"
+        aria-label="Tus compras"
+        class="flex items-center gap-2 text-xs sm:gap-4"
       >
-        Iniciar sesión
-      </RouterLink>
+        <RouterLink
+          data-test="mis-compras"
+          :to="{ name: 'mis-compras' }"
+          class="rounded-md px-3 py-3 text-arena/80 transition-colors hover:text-arena"
+          active-class="text-ambar"
+        >
+          Mis compras
+        </RouterLink>
+        <RouterLink
+          data-test="iniciar-sesion"
+          :to="{ name: 'iniciar-sesion', query: { volver: ruta.fullPath } }"
+          class="inline-flex min-h-11 items-center rounded-md border border-white/25 px-4 hover:bg-white/10"
+        >
+          Iniciar sesión
+        </RouterLink>
+      </nav>
     </div>
     <p
       v-if="error"

@@ -1,5 +1,6 @@
-import { campo, numero, texto } from '../../compartido/leerJson'
-import type { ApiReserva, Comprador } from '../aplicacion/puertos'
+import { campo, fecha, numero, texto } from '../../compartido/leerJson'
+import type { ApiConsultas, ApiReserva, Comprador } from '../aplicacion/puertos'
+import type { CompraHecha } from '../dominio/consulta'
 import { ReservaRechazadaError } from '../dominio/errores'
 import type { Asiento, Compra, EstadoAsiento } from '../dominio/mapa'
 import type { EstadoPago, Pago } from '../dominio/pago'
@@ -7,9 +8,11 @@ import type { EstadoPago, Pago } from '../dominio/pago'
 const estados: EstadoAsiento[] = ['libre', 'vendido', 'apartado', 'tuyo']
 const estadosDePago: EstadoPago[] = ['pendiente', 'aprobado', 'en_revision', 'en_curso', 'devuelto']
 
-async function pedir(ruta: string, comprador: Comprador, metodo = 'GET', enviado?: unknown): Promise<unknown> {
-  const headers: Record<string, string> = { 'X-Sesion-Compra': comprador.sesion }
-  if (comprador.token !== undefined) headers.Authorization = `Bearer ${comprador.token}`
+// Sin comprador el pedido no lleva la sesión del navegador, como la búsqueda de una compra ya hecha.
+async function pedir(ruta: string, comprador: Comprador | undefined, metodo = 'GET', enviado?: unknown): Promise<unknown> {
+  const headers: Record<string, string> = {}
+  if (comprador !== undefined) headers['X-Sesion-Compra'] = comprador.sesion
+  if (comprador?.token !== undefined) headers.Authorization = `Bearer ${comprador.token}`
   const opciones: RequestInit = { method: metodo, headers }
   if (enviado !== undefined) opciones.body = JSON.stringify(enviado)
   const respuesta = await fetch(ruta, opciones)
@@ -83,7 +86,28 @@ function aPago(cuerpo: unknown): Pago {
   }
 }
 
-export function crearApiReserva(): ApiReserva {
+function aCompraHecha(cuerpo: unknown): CompraHecha {
+  const [codigo, origen, destino] = ['codigo', 'origen', 'destino'].map((nombre) => texto(cuerpo, nombre))
+  const saleEn = fecha(cuerpo, 'saleEn')
+  const totalCentimos = numero(cuerpo, 'totalCentimos')
+  const anulada = campo(cuerpo, 'anulada')
+  const asientos = campo(cuerpo, 'asientos')
+  if (
+    codigo === undefined ||
+    origen === undefined ||
+    destino === undefined ||
+    saleEn === undefined ||
+    totalCentimos === undefined ||
+    typeof anulada !== 'boolean' ||
+    !Array.isArray(asientos) ||
+    !asientos.every((a) => typeof a === 'number')
+  ) {
+    throw new Error('la API devolvió datos incompletos de la compra')
+  }
+  return { codigo, origen, destino, saleEn, asientos, totalCentimos, anulada }
+}
+
+export function crearApiReserva(): ApiReserva & ApiConsultas {
   return {
     async mapa({ salidaId, origen, destino }, comprador, compra) {
       const consulta = new URLSearchParams({ origen: String(origen), destino: String(destino) })
@@ -117,6 +141,10 @@ export function crearApiReserva(): ApiReserva {
 
     async compra(compra, comprador) {
       return aCompra(await pedir(`/api/compras/${encodeURIComponent(compra)}`, comprador))
+    },
+
+    async buscarCompra(consulta) {
+      return aCompraHecha(await pedir('/api/mis-compras', undefined, 'POST', consulta))
     },
   }
 }

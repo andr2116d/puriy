@@ -53,6 +53,13 @@ type Compra struct {
 	Asientos []Apartado
 }
 
+// PrefijoNavegador marca a quien compra sin cuenta, para que al crear una sus ventas pasen a ella.
+const PrefijoNavegador = "navegador:"
+
+func TitularDeCuenta(usuarioID string) string { return "cuenta:" + usuarioID }
+
+func TitularDeNavegador(sesion string) string { return PrefijoNavegador + sesion }
+
 func NuevaCompra(salidaID int64, tramo programacion.Tramo, titular string, ahora time.Time) Compra {
 	return Compra{SalidaID: salidaID, Tramo: tramo, Titular: titular, VenceEn: ahora.Add(DuracionDelApartado)}
 }

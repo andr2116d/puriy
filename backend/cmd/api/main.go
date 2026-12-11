@@ -165,7 +165,8 @@ func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configur
 		// La anulación devuelve el dinero por la misma pasarela de prueba y mira en la base si el pasajero ya embarcó.
 		Anulaciones: reservaaplicacion.NuevasAnulaciones(repositorio, repositorio, pasarela.Simulador{}, time.Now),
 		// El agente de embarque escanea contra la misma base: cada boleto embarca una sola vez.
-		Escaneos: reservaaplicacion.NuevosEscaneos(repositorio, time.Now),
+		Escaneos:  reservaaplicacion.NuevosEscaneos(repositorio, time.Now),
+		Consultas: reservaaplicacion.NuevasConsultas(repositorio, llaves),
 	}, nil
 }
 

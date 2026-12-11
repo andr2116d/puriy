@@ -19,6 +19,13 @@ defineProps<{ codigo: string; titulo: string }>()
     <p class="mt-3 text-sm text-arena/80">
       Guárdalo: el boleto y el comprobante llegan después a tu correo.
     </p>
+    <RouterLink
+      data-test="ver-en-mis-compras"
+      :to="{ name: 'mis-compras' }"
+      class="mt-6 inline-flex min-h-11 items-center gap-2 rounded-md border border-white/25 px-5 text-sm font-medium transition-colors hover:bg-white/10"
+    >
+      Verla cuando quieras en Mis compras <span aria-hidden="true">→</span>
+    </RouterLink>
   </div>
 </template>
 

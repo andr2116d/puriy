@@ -68,3 +68,9 @@ resource "aws_s3_object" "confirmar_cuenta" {
   key    = "lambdas/confirmar-cuenta/${filemd5("${var.carpeta_funciones}/confirmar-cuenta.zip")}.zip"
   source = "${var.carpeta_funciones}/confirmar-cuenta.zip"
 }
+
+resource "aws_s3_object" "vincular_compras" {
+  bucket = aws_s3_bucket.artefactos.id
+  key    = "lambdas/vincular-compras/${filemd5("${var.carpeta_funciones}/vincular-compras.zip")}.zip"
+  source = "${var.carpeta_funciones}/vincular-compras.zip"
+}

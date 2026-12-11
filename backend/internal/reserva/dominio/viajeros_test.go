@@ -16,7 +16,7 @@ func TestViajerosRevisar(t *testing.T) {
 		}
 		return dominio.Viajeros{
 			Pasajeros: []dominio.Pasajero{persona(3, "45678912"), persona(4, "40000001")},
-			Contacto:  dominio.Contacto{Correo: "ana@correo.test", Celular: "987654321"},
+			Contacto:  dominio.Contacto{Correo: "ana@correo.test", Celular: "987654321", TipoDocumento: "DNI", NumeroDocumento: "70000001"},
 		}
 	}
 	pruebas := []struct {
@@ -42,6 +42,13 @@ func TestViajerosRevisar(t *testing.T) {
 		{nombre: "la misma persona dos veces", cambiar: func(v *dominio.Viajeros) { v.Pasajeros[1].NumeroDocumento = "45678912" }, campo: "pasajeros.1.numeroDocumento", regla: dominio.ErrDocumentoRepetido},
 		{nombre: "correo sin arroba", cambiar: func(v *dominio.Viajeros) { v.Contacto.Correo = "ana.correo.test" }, campo: "contacto.correo", regla: dominio.ErrCorreoInvalido},
 		{nombre: "celular que no empieza con 9", cambiar: func(v *dominio.Viajeros) { v.Contacto.Celular = "187654321" }, campo: "contacto.celular", regla: dominio.ErrCelularInvalido},
+		{nombre: "quien compra también viaja", cambiar: func(v *dominio.Viajeros) { v.Contacto.NumeroDocumento = "45678912" }},
+		{nombre: "quien compra con pasaporte", cambiar: func(v *dominio.Viajeros) {
+			v.Contacto.TipoDocumento, v.Contacto.NumeroDocumento = "PAS", "AB12345"
+		}},
+		{nombre: "quien compra sin documento", cambiar: func(v *dominio.Viajeros) { v.Contacto.NumeroDocumento = "" }, campo: "contacto.numeroDocumento", regla: dominio.ErrDocumentoInvalido},
+		{nombre: "quien compra con un DNI de 9 dígitos", cambiar: func(v *dominio.Viajeros) { v.Contacto.NumeroDocumento = "700000012" }, campo: "contacto.numeroDocumento", regla: dominio.ErrDocumentoInvalido},
+		{nombre: "quien compra con un tipo de documento desconocido", cambiar: func(v *dominio.Viajeros) { v.Contacto.TipoDocumento = "LIB" }, campo: "contacto.numeroDocumento", regla: dominio.ErrDocumentoInvalido},
 		{nombre: "RUC de 10 dígitos", cambiar: func(v *dominio.Viajeros) { v.RUC = "2012345678" }, campo: "ruc", regla: dominio.ErrRUCInvalido},
 	}
 	for _, p := range pruebas {

@@ -36,6 +36,7 @@ async function montar(reserva: ReturnType<typeof reservaFalsa>) {
       { path: '/viajes/:salida/asientos', name: 'asientos', component: vacia },
       { path: '/viajes/:salida/pasajeros', name: 'pasajeros', component: vacia },
       { path: '/viajes/:salida/pago', name: 'pago', component: vacia },
+      { path: '/mis-compras', name: 'mis-compras', component: vacia },
     ],
   })
   await ruteador.push('/viajes/7/pago?tramo=ida&sube=1&baja=2&elegido=Cama')
@@ -78,6 +79,7 @@ describe('VistaPago', () => {
 
     expect(reserva.pagar).toHaveBeenCalledWith({ salidaId: 7, origen: 1, destino: 2 }, 'tkn_prueba_aprobada')
     expect(vista.get('[data-test="codigo"]').text()).toBe('K7Q2MP')
+    expect(vista.get('[data-test="ver-en-mis-compras"]').attributes('href')).toBe('/mis-compras')
   })
 
   it('pulsar pagar dos veces cobra una sola', async () => {

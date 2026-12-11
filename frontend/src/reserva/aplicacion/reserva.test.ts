@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { ReservaRechazadaError } from '../dominio/errores'
+import { contactoVacio } from '../dominio/viajeros'
 import { crearReserva } from './reserva'
 import type { AlmacenCompra, ApiReserva, AvisosDeAsientos } from './puertos'
 
@@ -57,7 +58,7 @@ describe('reserva', () => {
 
   it('guarda los pasajeros en la compra del viaje', async () => {
     const { api, reserva } = preparar()
-    const viajeros = { pasajeros: [], contacto: { correo: '', celular: '' }, factura: false, ruc: '' }
+    const viajeros = { pasajeros: [], contacto: contactoVacio(), factura: false, ruc: '' }
     await expect(reserva.guardarViajeros(viaje, viajeros)).rejects.toMatchObject({ codigo: 'compra-vencida' })
 
     await reserva.apartar(viaje, 12, false)

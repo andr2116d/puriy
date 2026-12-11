@@ -32,3 +32,10 @@ variable "roles_descifrar_arns" {
   default     = []
   nullable    = false
 }
+
+variable "roles_huella_arns" {
+  type        = list(string)
+  description = "Roles que calculan la huella de un documento o de un correo sin leer datos cifrados, como el de la Lambda que pasa las compras sin cuenta a una cuenta nueva."
+  default     = []
+  nullable    = false
+}

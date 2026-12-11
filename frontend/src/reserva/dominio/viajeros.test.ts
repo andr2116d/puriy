@@ -5,7 +5,7 @@ import { esMenor, personaVacia, revisarViajeros, type Viajeros } from './viajero
 const hoy = '2027-01-10'
 const valido = (): Viajeros => ({
   pasajeros: [{ ...personaVacia(), numeroDocumento: '45678912', nombres: 'Ana', apellidos: 'Quispe', fechaNacimiento: '1990-03-02' }],
-  contacto: { correo: 'ana@correo.test', celular: '987654321' },
+  contacto: { correo: 'ana@correo.test', celular: '987654321', tipoDocumento: 'DNI', numeroDocumento: '45678912' },
   factura: false,
   ruc: '',
 })
@@ -22,12 +22,21 @@ describe('datos de los viajeros', () => {
     ['sin fecha', (v) => (v.pasajeros[0]!.fechaNacimiento = ''), 'pasajeros.0.fechaNacimiento', 'Revisa la fecha de nacimiento.'],
     ['un correo sin arroba', (v) => (v.contacto.correo = 'ana'), 'contacto.correo', 'Revisa el correo.'],
     ['un celular que no empieza con 9', (v) => (v.contacto.celular = '123456789'), 'contacto.celular', 'El celular debe tener 9 dígitos y empezar con 9.'],
+    ['sin el documento de quien compra', (v) => (v.contacto.numeroDocumento = ''), 'contacto.numeroDocumento', 'El DNI debe tener 8 dígitos.'],
+    ['un pasaporte corto de quien compra', (v) => Object.assign(v.contacto, { tipoDocumento: 'PAS', numeroDocumento: 'AB12' }), 'contacto.numeroDocumento', 'El pasaporte debe tener de 6 a 12 letras o números.'],
     ['un RUC de 10 dígitos', (v) => Object.assign(v, { factura: true, ruc: '2012345678' }), 'ruc', 'El RUC tiene 11 dígitos.'],
   ])('avisa %s', (_caso, cambiar, campo, mensaje) => {
     const viajeros = valido()
     cambiar(viajeros)
 
     expect(revisarViajeros(viajeros, hoy)).toEqual({ [campo]: mensaje })
+  })
+
+  it('acepta que quien compra también viaje', () => {
+    const viajeros = valido()
+    viajeros.contacto.numeroDocumento = ' 45678912 '
+
+    expect(revisarViajeros(viajeros, hoy)).toEqual({})
   })
 
   it('avisa el documento que se repite en la compra', () => {
