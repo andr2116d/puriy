@@ -7,6 +7,8 @@ import (
 	"log/slog"
 
 	"github.com/aws/aws-lambda-go/events"
+
+	"github.com/andr2116d/puriy/backend/internal/fifo"
 )
 
 type Conciliacion interface {
@@ -25,21 +27,7 @@ func NuevoManejador(conciliacion Conciliacion) *Manejador {
 // Tras un fallo, los siguientes de la misma compra esperan: un aviso nuevo no se adelanta a uno
 // que todavía no se atendió. Tras el quinto intento, la cola los pasa a su cola de errores.
 func (m *Manejador) Manejar(ctx context.Context, lote events.SQSEvent) (events.SQSEventResponse, error) {
-	var respuesta events.SQSEventResponse
-	detenidos := make(map[string]bool)
-	for _, mensaje := range lote.Records {
-		grupo := mensaje.Attributes["MessageGroupId"]
-		if !detenidos[grupo] {
-			err := m.atender(ctx, mensaje)
-			if err == nil {
-				continue
-			}
-			slog.ErrorContext(ctx, "falló un aviso de pago", "mensaje", mensaje.MessageId, "error", err)
-			detenidos[grupo] = true
-		}
-		respuesta.BatchItemFailures = append(respuesta.BatchItemFailures, events.SQSBatchItemFailure{ItemIdentifier: mensaje.MessageId})
-	}
-	return respuesta, nil
+	return fifo.Procesar(ctx, lote, m.atender), nil
 }
 
 // Un aviso sin pago se descarta: repetirlo no lo arregla, y si el pago existe la conciliación lo
