@@ -12,6 +12,8 @@ import type { Sesion } from '../dominio/sesion'
 import type { Cuentas } from '../../cuenta/aplicacion/cuentas'
 import { llaveCuentas } from '../../cuenta/presentacion/llaveCuentas'
 import { llaveAcceso } from './llaveAcceso'
+import type { Viajes } from '../../viajes/aplicacion/viajes'
+import { llaveViajes } from '../../viajes/presentacion/llaveViajes'
 
 const desafio: DesafioPendiente = { grupo: 'personal', sesion: 's', usuario: 'u' }
 
@@ -51,8 +53,14 @@ async function montarEn(ruta: string) {
     reenviarCodigo: vi.fn<Cuentas['reenviarCodigo']>(),
   }
   const app = mount(App, {
-    global: { plugins: [ruteador], provide: { [llaveAcceso as symbol]: acceso, [llaveCuentas as symbol]: cuentas } },
-  })
+        global: {
+      plugins: [ruteador],
+      provide: {
+        [llaveAcceso as symbol]: acceso,
+        [llaveCuentas as symbol]: cuentas,
+        [llaveViajes as symbol]: { misViajes: async () => ({ viajes: [], hayMas: false }) } as unknown as Viajes,
+      },
+    }, })
   await flushPromises()
   return { app, ruteador, iniciarSesion }
 }
