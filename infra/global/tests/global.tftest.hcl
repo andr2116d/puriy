@@ -1719,3 +1719,25 @@ run "api_gateway_escribe_sus_logs_con_un_rol_propio" {
     error_message = "El rol de logs de API Gateway solo debe tener acciones de logs, sin comodines."
   }
 }
+
+run "dev_y_qa_pueden_vaciar_sus_buckets_al_destruirse" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_almacenamiento[entorno].statement :
+        contains(declaracion.actions, "s3:DeleteObjectVersion") && declaracion.resources == toset(["arn:aws:s3:::puriy-project-${entorno}-*/*"])
+      ])
+    ])
+    error_message = "Dev y qa se destruyen y vuelven a crear: su despliegue debe poder vaciar sus buckets con versiones."
+  }
+
+  assert {
+    condition = !anytrue([
+      for declaracion in data.aws_iam_policy_document.escritura_almacenamiento["prod"].statement :
+      contains(declaracion.actions, "s3:DeleteObjectVersion")
+    ])
+    error_message = "Prod guarda los comprobantes: su despliegue no debe poder vaciar sus buckets."
+  }
+}
