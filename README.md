@@ -250,7 +250,7 @@ docker run --rm -v "$PWD:/repo" -w /repo bridgecrew/checkov:3.4.14 \
 
 ## Desplegar
 
-Cada merge a `dev`, `qa` o `main` despliega su entorno: dev, qa o prod. Antes de aplicar, Checkov revisa también el plan, con los valores que se conocen recién ahí. Una excepción con `#checkov:skip` vale también en el plan, pero solo para el recurso de su módulo.
+Cada merge a `dev`, `qa` o `main` despliega su entorno: dev, qa o prod. Antes de aplicar, Checkov revisa también el plan, con los valores que se conocen recién ahí. Infracost compara el costo con el último commit que de verdad llegó al entorno: si el aumento pasa de 20 USD al mes en dev o de 50 en qa, el despliegue espera una aprobación, y prod siempre la pide. Volver a encender dev no es un aumento; lo mergeado de noche, sí. Una excepción con `#checkov:skip` vale también en el plan, pero solo para el recurso de su módulo.
 
 Dev no se usa de noche, por eso se destruye entero a la medianoche de Lima y se vuelve a crear a las 7 con lo último que se mergeó. Un merge a dev entre la medianoche y las 7 no se despliega en ese momento: queda para las 7. Cada mañana dev amanece sin datos, así que hay que volver a crear las cuentas de prueba y cargar las rutas de ejemplo desde administración. Para usarlo de noche se lanza «Despliegue» a mano sobre dev desde Actions, y «Apagado nocturno» lo vuelve a apagar. GitHub puede atrasar o saltarse un horario cuando tiene mucha carga; si a la mañana dev no está, se lanza el despliegue a mano.
 
