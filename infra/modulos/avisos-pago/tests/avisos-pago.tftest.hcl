@@ -66,11 +66,7 @@ variables {
   waf = {
     web_acl_arn = "arn:aws:wafv2:sa-east-1:123456789012:regional/webacl/puriy-project-dev-regional/00000000-0000-0000-0000-000000000000"
   }
-  red = {
-    vpc_id = "vpc-0123456789abcdef0"
-  }
-  proxy_grupo_seguridad_id = "sg-0proxy0000000000"
-  retencion_logs_dias      = 30
+  retencion_logs_dias = 30
 }
 
 run "los_avisos_esperan_en_una_cola_fifo_por_compra_con_su_cola_de_errores" {
@@ -206,41 +202,17 @@ run "cada_5_minutos_se_concilian_los_pagos_en_revision" {
   }
 }
 
-run "las_lambdas_solo_salen_por_https_y_al_proxy" {
-  command = apply
-
-  assert {
-    condition     = aws_vpc_security_group_egress_rule.proxy[0].referenced_security_group_id == var.proxy_grupo_seguridad_id && aws_vpc_security_group_egress_rule.proxy[0].to_port == 5432
-    error_message = "Las Lambdas deben llegar a PostgreSQL solo en el proxy."
-  }
-
-  assert {
-    condition     = aws_vpc_security_group_egress_rule.https[0].to_port == 443 && output.grupo_seguridad_id == aws_security_group.this[0].id
-    error_message = "Las Lambdas deben salir por HTTPS a AWS y a la pasarela, y el módulo debe dar su grupo."
-  }
-
-  assert {
-    condition = alltrue([
-      for descripcion in [aws_security_group.this[0].description, aws_vpc_security_group_egress_rule.https[0].description, aws_vpc_security_group_egress_rule.proxy[0].description] :
-      can(regex("^[a-zA-Z0-9. _:/()#,@+=&;{}!$*-]*$", descripcion))
-    ])
-    error_message = "EC2 rechaza la descripción de un grupo o una regla con tildes u otros caracteres fuera de los que acepta."
-  }
-}
-
-run "en_local_no_hay_waf_ni_red" {
+run "en_local_no_hay_waf" {
   command = apply
 
   variables {
-    entorno                  = "local"
-    waf                      = null
-    red                      = null
-    proxy_grupo_seguridad_id = null
+    entorno = "local"
+    waf     = null
   }
 
   assert {
-    condition     = length(aws_wafv2_web_acl_association.this) == 0 && length(aws_security_group.this) == 0 && output.grupo_seguridad_id == null
-    error_message = "En local no hay WAF ni VPC."
+    condition     = length(aws_wafv2_web_acl_association.this) == 0
+    error_message = "En local no hay WAF."
   }
 }
 

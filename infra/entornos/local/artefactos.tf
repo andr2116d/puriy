@@ -51,6 +51,12 @@ resource "aws_s3_object" "emitir_comprobante" {
   source = "${var.carpeta_funciones}/emitir-comprobante.zip"
 }
 
+resource "aws_s3_object" "generar_boleto" {
+  bucket = aws_s3_bucket.artefactos.id
+  key    = "lambdas/generar-boleto/${filemd5("${var.carpeta_funciones}/generar-boleto.zip")}.zip"
+  source = "${var.carpeta_funciones}/generar-boleto.zip"
+}
+
 resource "aws_s3_object" "recibir_aviso_pago" {
   bucket = aws_s3_bucket.artefactos.id
   key    = "lambdas/recibir-aviso-pago/${filemd5("${var.carpeta_funciones}/recibir-aviso-pago.zip")}.zip"

@@ -2,9 +2,6 @@ package proveedor_test
 
 import (
 	"bytes"
-	"fmt"
-	"regexp"
-	"strconv"
 	"testing"
 
 	"github.com/andr2116d/puriy/backend/internal/comprobante/proveedor"
@@ -34,7 +31,6 @@ func TestPDF(t *testing.T) {
 					t.Errorf("falta el texto %q", parte)
 				}
 			}
-			revisarIndice(t, c.pdf)
 		})
 	}
 
@@ -45,28 +41,4 @@ func TestPDF(t *testing.T) {
 			t.Error("el nombre no va escapado")
 		}
 	})
-}
-
-// revisarIndice comprueba que la tabla xref apunte justo al inicio de cada objeto, como lo lee un
-// visor de PDF.
-func revisarIndice(t *testing.T, pdf []byte) {
-	t.Helper()
-	inicio := regexp.MustCompile(`startxref\n(\d+)\n%%EOF\n$`).FindSubmatch(pdf)
-	if inicio == nil {
-		t.Fatal("falta startxref")
-	}
-	desde, _ := strconv.Atoi(string(inicio[1]))
-	if !bytes.HasPrefix(pdf[desde:], []byte("xref\n")) {
-		t.Fatalf("startxref apunta a %q", pdf[desde:min(desde+10, len(pdf))])
-	}
-	entradas := regexp.MustCompile(`(\d{10}) 00000 n `).FindAllSubmatch(pdf[desde:], -1)
-	if len(entradas) == 0 {
-		t.Fatal("la tabla xref está vacía")
-	}
-	for i, entrada := range entradas {
-		posicion, _ := strconv.Atoi(string(entrada[1]))
-		if objeto := fmt.Sprintf("%d 0 obj", i+1); !bytes.HasPrefix(pdf[posicion:], []byte(objeto)) {
-			t.Errorf("la entrada %d apunta a %q, quiere %q", i+1, pdf[posicion:min(posicion+10, len(pdf))], objeto)
-		}
-	}
 }

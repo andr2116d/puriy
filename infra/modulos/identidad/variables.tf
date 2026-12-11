@@ -81,25 +81,6 @@ variable "rol_api_name" {
   default     = null
 }
 
-variable "red" {
-  type = object({
-    vpc_id = string
-  })
-  description = "VPC donde corre el disparador, que llega a la base por el RDS Proxy. En local corre en la red de compose y va en null."
-  default     = null
-}
-
-variable "proxy_grupo_seguridad_id" {
-  type        = string
-  description = "Grupo de seguridad del RDS Proxy, el único destino de PostgreSQL del disparador. Va junto con la red."
-  default     = null
-
-  validation {
-    condition     = (var.red == null) == (var.proxy_grupo_seguridad_id == null)
-    error_message = "La red y el grupo de seguridad del proxy van juntos."
-  }
-}
-
 variable "llave_datos_arn" {
   type        = string
   description = "Llave de KMS que cifra los datos de los pasajeros. El disparador solo la usa para descifrar el documento del registro. Sin disparador, null."

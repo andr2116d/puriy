@@ -22,3 +22,18 @@ output "permisos_emitir_json" {
   description = "Política de la Lambda emitir-comprobante: escribir bajo ventas/ y leer la credencial."
   value       = data.aws_iam_policy_document.emitir.json
 }
+
+output "llave_firma_alias" {
+  description = "Alias de la llave que firma el QR de los boletos, que reciben la Lambda que firma y la API que verifica."
+  value       = aws_kms_alias.firma.name
+}
+
+output "llave_firma_arn" {
+  description = "ARN de la llave que firma el QR de los boletos."
+  value       = aws_kms_key.firma.arn
+}
+
+output "permisos_generar_boleto_json" {
+  description = "Política de la Lambda generar-boleto: escribir bajo boletos/ y firmar el QR."
+  value       = data.aws_iam_policy_document.generar_boleto.json
+}

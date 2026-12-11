@@ -142,3 +142,93 @@ run "con_proteccion_el_secreto_se_puede_recuperar" {
     error_message = "Con protección, el secreto borrado debe poder recuperarse por 7 días y el bucket con archivos no debe borrarse."
   }
 }
+
+run "los_boletos_se_firman_con_una_llave_asimetrica_propia" {
+  command = apply
+
+  assert {
+    condition     = aws_kms_key.firma.customer_master_key_spec == "ECC_NIST_P256" && aws_kms_key.firma.key_usage == "SIGN_VERIFY"
+    error_message = "Los QR de los boletos se firman con una llave de curva elíptica que solo firma y verifica: es corta y no sirve para cifrar."
+  }
+
+  assert {
+    condition     = aws_kms_alias.firma.name == "alias/puriy-project-dev-documentos-firma" && output.llave_firma_alias == aws_kms_alias.firma.name
+    error_message = "La llave de firma debe tener su alias, que reciben la Lambda que firma y la API que verifica."
+  }
+}
+
+run "la_lambda_del_boleto_solo_escribe_boletos_y_firma" {
+  command = apply
+
+  assert {
+    condition = anytrue([
+      for sentencia in data.aws_iam_policy_document.generar_boleto.statement :
+      sentencia.actions == toset(["s3:PutObject"]) && sentencia.resources == toset(["arn:aws:s3:::puriy-project-dev-documentos-123456789012/boletos/*"])
+    ])
+    error_message = "La Lambda solo debe escribir bajo boletos/, no los comprobantes."
+  }
+
+  assert {
+    condition = anytrue([
+      for sentencia in data.aws_iam_policy_document.generar_boleto.statement :
+      sentencia.actions == toset(["kms:Sign"]) && sentencia.resources == toset([aws_kms_key.firma.arn])
+    ])
+    error_message = "La Lambda debe poder firmar solo con la llave de los boletos."
+  }
+
+  assert {
+    condition = !anytrue([
+      for sentencia in data.aws_iam_policy_document.generar_boleto.statement :
+      contains(sentencia.actions, "secretsmanager:GetSecretValue") || contains(sentencia.actions, "kms:Verify")
+    ])
+    error_message = "La Lambda del boleto no lee la credencial del proveedor ni verifica: solo firma."
+  }
+
+  assert {
+    condition     = output.permisos_generar_boleto_json == data.aws_iam_policy_document.generar_boleto.json
+    error_message = "El módulo debe entregar la política de la Lambda que genera los boletos."
+  }
+}
+
+run "la_lambda_del_boleto_descifra_los_datos_de_los_pasajeros" {
+  command = apply
+
+  variables {
+    llave_datos_arn = "arn:aws:kms:sa-east-1:123456789012:key/11111111-1111-1111-1111-111111111111"
+  }
+
+  assert {
+    condition = anytrue([
+      for sentencia in data.aws_iam_policy_document.generar_boleto.statement :
+      sentencia.actions == toset(["kms:Decrypt"]) && sentencia.resources == toset([var.llave_datos_arn])
+    ])
+    error_message = "El boleto lleva el nombre y el documento del pasajero, que se guardan cifrados."
+  }
+}
+
+run "la_api_solo_verifica_las_firmas" {
+  command = apply
+
+  variables {
+    rol_api_arn = "arn:aws:iam::123456789012:role/puriy-project-dev-api-tarea"
+  }
+
+  assert {
+    condition = anytrue([
+      for sentencia in data.aws_iam_policy_document.llave_firma.statement :
+      sentencia.actions == toset(["kms:Verify"]) && anytrue([for p in sentencia.principals : p.identifiers == toset([var.rol_api_arn])])
+    ])
+    error_message = "La API debe poder verificar la firma de un QR al embarcar, y nada más con esa llave."
+  }
+}
+
+run "sin_la_api_nadie_mas_verifica" {
+  command = apply
+
+  assert {
+    condition = !anytrue([
+      for sentencia in data.aws_iam_policy_document.llave_firma.statement : contains(sentencia.actions, "kms:Verify")
+    ])
+    error_message = "Sin la API, como en local, la llave no le da a nadie más el permiso de verificar."
+  }
+}

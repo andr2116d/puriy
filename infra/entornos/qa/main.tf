@@ -35,10 +35,12 @@ module "base_datos" {
   subred_ids            = module.red.subred_datos_ids
   grupos_permitidos_ids = { api = module.api.grupo_seguridad_tareas_id }
   clientes_proxy_ids = {
-    emitir-comprobante = module.comprobantes.grupo_seguridad_id
-    pagos-en-revision  = module.avisos_pago.grupo_seguridad_id
-    confirmar-cuenta   = module.identidad.grupo_seguridad_confirmacion_id
-    vincular-compras   = module.vinculacion.grupo_seguridad_id
+    emitir-comprobante = module.emitir_comprobante.grupo_seguridad_id
+    generar-boleto     = module.generar_boleto.grupo_seguridad_id
+    recibir-aviso-pago = module.recibir_aviso_pago.grupo_seguridad_id
+    conciliar-pagos    = module.conciliar_pagos.grupo_seguridad_id
+    confirmar-cuenta   = module.confirmar_cuenta.grupo_seguridad_id
+    vincular-compras   = module.vincular_compras.grupo_seguridad_id
   }
   clase_instancia               = "db.t4g.micro"
   almacenamiento_gb             = 20
@@ -70,8 +72,6 @@ module "identidad" {
   rol_api_name                  = module.api.rol_tarea_name
   funcion_confirmacion_arn      = module.confirmar_cuenta.lambda_function_arn
   llave_datos_arn               = module.datos_personales.llave_cifrado_arn
-  red                           = { vpc_id = module.red.vpc_id }
-  proxy_grupo_seguridad_id      = module.base_datos.proxy.grupo_seguridad_id
 
   correo = {
     email_identity_arn = module.correo.email_identity_arn
@@ -127,6 +127,7 @@ module "api" {
     ORIGEN_FOTOS              = module.medios.origen_fotos
     LLAVE_DATOS_PERSONALES    = module.datos_personales.llave_cifrado_alias
     LLAVE_HUELLA_DOCUMENTOS   = module.datos_personales.llave_huella_alias
+    LLAVE_FIRMA_BOLETOS       = module.documentos.llave_firma_alias
     COGNITO_GRUPO_PASAJEROS   = module.identidad.user_pool_ids["pasajeros"]
     CORREO_REMITENTE          = module.correo.remitente
     # CloudFront y el balanceador agregan cada uno una IP al final de X-Forwarded-For; la de la
@@ -256,6 +257,10 @@ module "observacion" {
       lambda_function_name = module.emitir_comprobante.lambda_function_name
       cola_errores_arn     = module.emitir_comprobante.cola_errores_arn
     }
+    generar-boleto = {
+      lambda_function_name = module.generar_boleto.lambda_function_name
+      cola_errores_arn     = module.generar_boleto.cola_errores_arn
+    }
     publicar-asientos = {
       lambda_function_name = module.publicar_asientos.lambda_function_name
       cola_errores_arn     = module.publicar_asientos.cola_errores_arn
@@ -332,9 +337,11 @@ module "datos_personales" {
   proyecto    = local.proyecto
   entorno     = local.entorno
   rol_api_arn = "arn:aws:iam::${var.cuenta_id}:role/${module.api.rol_tarea_name}"
-  # La Lambda de comprobantes lee el contacto y el primer pasajero de cada venta.
+  # La Lambda de comprobantes lee el contacto y el primer pasajero de cada venta, y la del boleto el
+  # nombre y el documento de cada pasajero.
   roles_descifrar_arns = [
     "arn:aws:iam::${var.cuenta_id}:role/${module.emitir_comprobante.rol_name}",
+    "arn:aws:iam::${var.cuenta_id}:role/${module.generar_boleto.rol_name}",
     "arn:aws:iam::${var.cuenta_id}:role/${module.confirmar_cuenta.rol_name}",
   ]
   # La Lambda de vinculación busca las compras por la huella del correo y del documento.
@@ -352,8 +359,8 @@ module "pagos" {
   rol_api_name                  = module.api.rol_tarea_name
 }
 
-# El trabajador publica aquí VentaConfirmada. Las colas llegan con quienes generan el boleto y el
-# comprobante; mientras tanto el tema ya existe, así el evento no queda trabado.
+# El trabajador publica aquí VentaConfirmada, y la cola de comprobantes y la de boletos disparan su
+# Lambda.
 module "ventas" {
   source = "../../modulos/mensajeria"
 
@@ -364,6 +371,7 @@ module "ventas" {
     # La visibilidad es seis veces el tiempo límite de la Lambda, como pide AWS para una cola que la
     # dispara.
     emitir-comprobante = { tipos_evento = ["VentaConfirmada", "VentaAnulada"], visibilidad_segundos = 360 }
+    generar-boleto     = { tipos_evento = ["VentaConfirmada"], visibilidad_segundos = 180 }
   }
 }
 
@@ -375,14 +383,15 @@ module "documentos" {
   proyecto                      = local.proyecto
   entorno                       = local.entorno
   proteccion_borrado_habilitada = false
+  llave_datos_arn               = module.datos_personales.llave_cifrado_arn
+  # Al embarcar, la API verifica con esta llave la firma del QR de cada boleto.
+  rol_api_arn = "arn:aws:iam::${var.cuenta_id}:role/${module.api.rol_tarea_name}"
 }
 
 module "comprobantes" {
   source = "../../modulos/comprobantes"
 
-  proyecto = local.proyecto
-  entorno  = local.entorno
-  cola     = module.ventas.colas["emitir-comprobante"]
+  cola = module.ventas.colas["emitir-comprobante"]
   llave_datos = {
     alias = module.datos_personales.llave_cifrado_alias
     arn   = module.datos_personales.llave_cifrado_arn
@@ -392,10 +401,6 @@ module "comprobantes" {
     secreto_proveedor_arn = module.documentos.secreto_proveedor_arn
     permisos_emitir_json  = module.documentos.permisos_emitir_json
   }
-  red = {
-    vpc_id = module.red.vpc_id
-  }
-  proxy_grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
 }
 
 module "emitir_comprobante" {
@@ -422,9 +427,46 @@ module "emitir_comprobante" {
     resource_id = module.base_datos.proxy.resource_id
   }
   red = {
-    subred_ids         = module.red.subred_privada_ids
-    grupo_seguridad_id = module.comprobantes.grupo_seguridad_id
+    vpc_id     = module.red.vpc_id
+    subred_ids = module.red.subred_privada_ids
   }
+  proxy_grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
+}
+
+# Cada venta confirmada llega por su cola a la Lambda, que arma el boleto de cada pasajero con su QR
+# firmado y lo deja en el bucket de documentos, junto al comprobante.
+module "generar_boleto" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "generar-boleto"
+  descripcion            = "Arma el boleto de cada pasajero de una venta confirmada, con su QR firmado."
+  memoria_mb             = 256
+  tiempo_limite_segundos = 30
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/generar-boleto/${var.etiqueta_backend}.zip"
+  }
+  cola = { arn = module.ventas.colas["generar-boleto"].arn }
+  # La política nombra el bucket y las llaves nuevos; format la marca como texto desde el plan, así
+  # el módulo sabe que debe crearla.
+  permisos_json = format("%s", module.documentos.permisos_generar_boleto_json)
+  variables_entorno = {
+    BUCKET_DOCUMENTOS      = module.documentos.bucket_id
+    LLAVE_DATOS_PERSONALES = module.datos_personales.llave_cifrado_alias
+    LLAVE_FIRMA_BOLETOS    = module.documentos.llave_firma_alias
+  }
+  base_datos = {
+    host        = module.base_datos.proxy.endpoint
+    resource_id = module.base_datos.proxy.resource_id
+  }
+  red = {
+    vpc_id     = module.red.vpc_id
+    subred_ids = module.red.subred_privada_ids
+  }
+  proxy_grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
 }
 
 # Los documentos y la Lambda vivían dentro del módulo comprobantes; se mueven sin volver a crearlos.
@@ -472,11 +514,7 @@ module "avisos_pago" {
   waf = {
     web_acl_arn = module.proteccion.web_acl_regional_arn
   }
-  red = {
-    vpc_id = module.red.vpc_id
-  }
-  proxy_grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
-  retencion_logs_dias      = 30
+  retencion_logs_dias = 30
 }
 
 module "recibir_aviso_pago" {
@@ -498,9 +536,10 @@ module "recibir_aviso_pago" {
     resource_id = module.base_datos.proxy.resource_id
   }
   red = {
-    subred_ids         = module.red.subred_privada_ids
-    grupo_seguridad_id = module.avisos_pago.grupo_seguridad_id
+    vpc_id     = module.red.vpc_id
+    subred_ids = module.red.subred_privada_ids
   }
+  proxy_grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
 }
 
 module "conciliar_pagos" {
@@ -521,9 +560,10 @@ module "conciliar_pagos" {
     resource_id = module.base_datos.proxy.resource_id
   }
   red = {
-    subred_ids         = module.red.subred_privada_ids
-    grupo_seguridad_id = module.avisos_pago.grupo_seguridad_id
+    vpc_id     = module.red.vpc_id
+    subred_ids = module.red.subred_privada_ids
   }
+  proxy_grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
 }
 
 # Los códigos para confirmar el correo y los de Cognito salen del dominio del entorno. El configuration
@@ -556,16 +596,10 @@ module "cuentas" {
 module "vinculacion" {
   source = "../../modulos/vinculacion"
 
-  proyecto = local.proyecto
-  entorno  = local.entorno
   llave_huella = {
     alias = module.datos_personales.llave_huella_alias
     arn   = module.datos_personales.llave_huella_arn
   }
-  red = {
-    vpc_id = module.red.vpc_id
-  }
-  proxy_grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
 }
 
 # Pasa a cada cuenta nueva las compras que su dueño hizo antes sin cuenta, con el mismo correo y
@@ -594,9 +628,10 @@ module "vincular_compras" {
     resource_id = module.base_datos.proxy.resource_id
   }
   red = {
-    subred_ids         = module.red.subred_privada_ids
-    grupo_seguridad_id = module.vinculacion.grupo_seguridad_id
+    vpc_id     = module.red.vpc_id
+    subred_ids = module.red.subred_privada_ids
   }
+  proxy_grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
 }
 
 # Cognito lo llama al confirmarse una cuenta de pasajero. Si la base no responde, falla y Cognito no da
@@ -626,13 +661,76 @@ module "confirmar_cuenta" {
     resource_id = module.base_datos.proxy.resource_id
   }
   red = {
-    subred_ids         = module.red.subred_privada_ids
-    grupo_seguridad_id = module.identidad.grupo_seguridad_confirmacion_id
+    vpc_id     = module.red.vpc_id
+    subred_ids = module.red.subred_privada_ids
   }
+  proxy_grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
   invocadores = {
     cognito = {
       servicio   = "cognito-idp.amazonaws.com"
       origen_arn = module.identidad.user_pool_arns["pasajeros"]
     }
   }
+}
+
+# Cada Lambda que entra a la base tiene ahora su propio grupo, que crea el módulo funcion; los que
+# existían pasan a su Lambda sin volver a crearse.
+moved {
+  from = module.comprobantes.aws_security_group.this[0]
+  to   = module.emitir_comprobante.aws_security_group.this[0]
+}
+
+moved {
+  from = module.comprobantes.aws_vpc_security_group_egress_rule.https[0]
+  to   = module.emitir_comprobante.aws_vpc_security_group_egress_rule.https[0]
+}
+
+moved {
+  from = module.comprobantes.aws_vpc_security_group_egress_rule.proxy[0]
+  to   = module.emitir_comprobante.aws_vpc_security_group_egress_rule.proxy[0]
+}
+
+moved {
+  from = module.vinculacion.aws_security_group.this[0]
+  to   = module.vincular_compras.aws_security_group.this[0]
+}
+
+moved {
+  from = module.vinculacion.aws_vpc_security_group_egress_rule.https[0]
+  to   = module.vincular_compras.aws_vpc_security_group_egress_rule.https[0]
+}
+
+moved {
+  from = module.vinculacion.aws_vpc_security_group_egress_rule.proxy[0]
+  to   = module.vincular_compras.aws_vpc_security_group_egress_rule.proxy[0]
+}
+
+moved {
+  from = module.identidad.aws_security_group.confirmacion[0]
+  to   = module.confirmar_cuenta.aws_security_group.this[0]
+}
+
+moved {
+  from = module.identidad.aws_vpc_security_group_egress_rule.confirmacion_https[0]
+  to   = module.confirmar_cuenta.aws_vpc_security_group_egress_rule.https[0]
+}
+
+moved {
+  from = module.identidad.aws_vpc_security_group_egress_rule.confirmacion_proxy[0]
+  to   = module.confirmar_cuenta.aws_vpc_security_group_egress_rule.proxy[0]
+}
+
+moved {
+  from = module.avisos_pago.aws_security_group.this[0]
+  to   = module.recibir_aviso_pago.aws_security_group.this[0]
+}
+
+moved {
+  from = module.avisos_pago.aws_vpc_security_group_egress_rule.https[0]
+  to   = module.recibir_aviso_pago.aws_vpc_security_group_egress_rule.https[0]
+}
+
+moved {
+  from = module.avisos_pago.aws_vpc_security_group_egress_rule.proxy[0]
+  to   = module.recibir_aviso_pago.aws_vpc_security_group_egress_rule.proxy[0]
 }

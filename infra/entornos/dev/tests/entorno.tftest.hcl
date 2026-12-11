@@ -64,6 +64,15 @@ run "la_lambda_emitir_comprobante_se_vigila_desde_el_entorno" {
   }
 }
 
+run "la_lambda_generar_boleto_se_vigila_desde_el_entorno" {
+  command = plan
+
+  assert {
+    condition     = contains(module.observacion.funciones_vigiladas, "generar-boleto")
+    error_message = "El entorno debe vigilar la Lambda generar-boleto: sin sus alarmas, un pasajero sin boleto pasaría sin aviso."
+  }
+}
+
 run "la_lambda_publicar_asientos_se_vigila_desde_el_entorno" {
   command = plan
 

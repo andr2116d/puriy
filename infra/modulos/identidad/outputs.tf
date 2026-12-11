@@ -23,11 +23,6 @@ output "cliente_ids" {
   value       = { for nombre, cliente in aws_cognito_user_pool_client.this : nombre => cliente.id }
 }
 
-output "grupo_seguridad_confirmacion_id" {
-  description = "Grupo de seguridad del disparador que confirma las cuentas. El proxy de la base lo deja entrar. Sin red, null."
-  value       = one(aws_security_group.confirmacion[*].id)
-}
-
 output "permisos_confirmacion_json" {
   description = "Política del disparador que confirma las cuentas: descifrar el registro con la llave de los datos personales. Sin llave, null."
   value       = var.llave_datos_arn == null ? null : data.aws_iam_policy_document.confirmacion.json

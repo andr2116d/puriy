@@ -1,5 +1,11 @@
 # Con el provider simulado, apply no crea nada en AWS: solo inventa los ID para poder compararlos.
 mock_provider "aws" {
+  mock_resource "aws_security_group" {
+    defaults = {
+      id = "sg-0lambda000000000"
+    }
+  }
+
   mock_data "aws_region" {
     defaults = {
       region = "sa-east-1"
@@ -164,19 +170,38 @@ run "sin_permisos_propios_no_hay_politica_extra" {
   }
 }
 
-run "dentro_de_la_vpc_usa_las_subredes_privadas" {
+run "dentro_de_la_vpc_usa_las_subredes_privadas_con_su_propio_grupo" {
   command = apply
 
   variables {
     red = {
-      subred_ids         = ["subnet-0123456789abcdef0", "subnet-0fedcba9876543210"]
-      grupo_seguridad_id = "sg-0lambda000000000"
+      vpc_id     = "vpc-0123456789abcdef0"
+      subred_ids = ["subnet-0123456789abcdef0", "subnet-0fedcba9876543210"]
     }
+    proxy_grupo_seguridad_id = "sg-0proxy0000000000"
   }
 
   assert {
-    condition     = toset(one(aws_lambda_function.this.vpc_config).subnet_ids) == toset(["subnet-0123456789abcdef0", "subnet-0fedcba9876543210"]) && one(aws_lambda_function.this.vpc_config).security_group_ids == toset(["sg-0lambda000000000"])
-    error_message = "Una Lambda que llega a la base debe correr en las subredes privadas con su grupo de seguridad."
+    condition     = toset(one(aws_lambda_function.this.vpc_config).subnet_ids) == toset(["subnet-0123456789abcdef0", "subnet-0fedcba9876543210"]) && one(aws_lambda_function.this.vpc_config).security_group_ids == toset([aws_security_group.this[0].id])
+    error_message = "Una Lambda que llega a la base debe correr en las subredes privadas con su propio grupo de seguridad."
+  }
+
+  assert {
+    condition     = aws_security_group.this[0].name == "puriy-project-dev-redimensionar-foto" && aws_security_group.this[0].vpc_id == "vpc-0123456789abcdef0" && output.grupo_seguridad_id == aws_security_group.this[0].id
+    error_message = "El grupo debe llamarse como la Lambda, vivir en su VPC y salir del módulo para que el proxy la deje entrar."
+  }
+
+  assert {
+    condition     = aws_vpc_security_group_egress_rule.https[0].to_port == 443 && aws_vpc_security_group_egress_rule.proxy[0].to_port == 5432 && aws_vpc_security_group_egress_rule.proxy[0].referenced_security_group_id == "sg-0proxy0000000000"
+    error_message = "La Lambda solo debe salir por HTTPS a AWS y a PostgreSQL en el proxy."
+  }
+
+  assert {
+    condition = alltrue([
+      for descripcion in [aws_security_group.this[0].description, aws_vpc_security_group_egress_rule.https[0].description, aws_vpc_security_group_egress_rule.proxy[0].description] :
+      can(regex("^[a-zA-Z0-9. _:/()#,@+=&;{}!$*-]*$", descripcion))
+    ])
+    error_message = "EC2 rechaza la descripción de un grupo o una regla con tildes u otros caracteres fuera de los que acepta."
   }
 
   assert {
@@ -192,8 +217,8 @@ run "fuera_de_la_vpc_no_tiene_permisos_de_red" {
   command = apply
 
   assert {
-    condition     = length(aws_lambda_function.this.vpc_config) == 0 && length(aws_iam_role_policy.red) == 0
-    error_message = "Una Lambda fuera de la VPC no debe tener interfaz de red ni permisos para crearla."
+    condition     = length(aws_lambda_function.this.vpc_config) == 0 && length(aws_iam_role_policy.red) == 0 && length(aws_security_group.this) == 0 && output.grupo_seguridad_id == null
+    error_message = "Una Lambda fuera de la VPC no debe tener interfaz de red, ni permisos para crearla, ni grupo de seguridad."
   }
 }
 

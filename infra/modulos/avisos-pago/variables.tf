@@ -34,20 +34,6 @@ variable "waf" {
   default     = null
 }
 
-variable "red" {
-  type = object({
-    vpc_id = string
-  })
-  description = "VPC donde corren las Lambdas que atienden los avisos y concilian. Es un objeto por la misma razón que el WAF. En local, null, y las Lambdas no tienen grupo de seguridad."
-  default     = null
-}
-
-variable "proxy_grupo_seguridad_id" {
-  type        = string
-  description = "Grupo de seguridad del RDS Proxy, el único lugar de la VPC al que llegan las Lambdas. Va aparte de la red porque el proxy también deja entrar al grupo de las Lambdas. En local, null."
-  default     = null
-}
-
 variable "avisos_por_segundo" {
   type        = number
   description = "Avisos por segundo que la API acepta en promedio; una ráfaga puede llegar al doble. Pasado eso responde 429 y la pasarela vuelve a mandar el aviso más tarde."

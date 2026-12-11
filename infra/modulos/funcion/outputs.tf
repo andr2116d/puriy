@@ -22,3 +22,8 @@ output "grupo_logs_name" {
   description = "Grupo de logs de la Lambda, donde un filtro puede contar lo que registra."
   value       = aws_cloudwatch_log_group.this.name
 }
+
+output "grupo_seguridad_id" {
+  description = "Grupo de seguridad de la Lambda, que el RDS Proxy deja entrar. Sin red, null."
+  value       = one(aws_security_group.this[*].id)
+}

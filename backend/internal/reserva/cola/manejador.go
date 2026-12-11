@@ -5,9 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 
 	"github.com/aws/aws-lambda-go/events"
+
+	"github.com/andr2116d/puriy/backend/internal/fifo"
 )
 
 type Publicador interface {
@@ -25,25 +26,11 @@ func NuevoManejador(publicador Publicador) *Manejador {
 // Manejar publica cada cambio y devuelve solo los que fallaron, para que SQS repita esos. Publicar
 // dos veces el mismo cambio no hace daño, porque quien mira el mapa vuelve a consultarlo.
 func (m *Manejador) Manejar(ctx context.Context, lote events.SQSEvent) (events.SQSEventResponse, error) {
-	var respuesta events.SQSEventResponse
-	detenidos := make(map[string]bool)
-	for _, mensaje := range lote.Records {
-		grupo := mensaje.Attributes["MessageGroupId"]
-		// Tras un fallo, los siguientes de la misma salida esperan para no llegar en desorden.
-		if !detenidos[grupo] {
-			err := m.publicar(ctx, []byte(mensaje.Body))
-			if err == nil {
-				continue
-			}
-			slog.ErrorContext(ctx, "falló el aviso de un asiento", "mensaje", mensaje.MessageId, "error", err)
-			detenidos[grupo] = true
-		}
-		respuesta.BatchItemFailures = append(respuesta.BatchItemFailures, events.SQSBatchItemFailure{ItemIdentifier: mensaje.MessageId})
-	}
-	return respuesta, nil
+	return fifo.Procesar(ctx, lote, m.publicar), nil
 }
 
-func (m *Manejador) publicar(ctx context.Context, datos []byte) error {
+func (m *Manejador) publicar(ctx context.Context, mensaje events.SQSMessage) error {
+	datos := []byte(mensaje.Body)
 	var cambio struct {
 		SalidaID int64 `json:"salidaId"`
 	}

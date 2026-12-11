@@ -361,25 +361,6 @@ run "la_api_solo_registra_y_confirma_pasajeros" {
   }
 }
 
-run "el_disparador_solo_sale_a_https_y_al_proxy" {
-  command = plan
-
-  variables {
-    red                      = { vpc_id = "vpc-0123456789abcdef0" }
-    proxy_grupo_seguridad_id = "sg-0123456789abcdef0"
-  }
-
-  assert {
-    condition     = aws_vpc_security_group_egress_rule.confirmacion_https[0].from_port == 443 && aws_vpc_security_group_egress_rule.confirmacion_https[0].to_port == 443
-    error_message = "El disparador solo debe salir por HTTPS a KMS."
-  }
-
-  assert {
-    condition     = aws_vpc_security_group_egress_rule.confirmacion_proxy[0].referenced_security_group_id == "sg-0123456789abcdef0" && aws_vpc_security_group_egress_rule.confirmacion_proxy[0].from_port == 5432
-    error_message = "El disparador solo debe entrar a PostgreSQL por el RDS Proxy."
-  }
-}
-
 run "el_disparador_solo_descifra_con_la_llave_de_los_datos" {
   command = plan
 

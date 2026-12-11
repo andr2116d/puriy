@@ -1,5 +1,4 @@
 locals {
-  nombre = "${var.proyecto}-${var.entorno}-emitir-comprobante"
   variables_entorno = merge({
     BUCKET_DOCUMENTOS      = var.documentos.bucket_id
     COLA_COMPROBANTES_URL  = var.cola.url
