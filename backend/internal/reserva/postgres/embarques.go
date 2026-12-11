@@ -67,3 +67,14 @@ func motivoDeNoVendido(ctx context.Context, tx pgx.Tx, ventaID string, asiento i
 	}
 	return dominio.ErrBoletoNoExiste
 }
+
+// Abordo dice si algún pasajero de la venta ya embarcó.
+func (r *Repositorio) Abordo(ctx context.Context, ventaID string) (bool, error) {
+	var abordo bool
+	// El id se compara como texto: uno que no es uuid da «nadie a bordo» y no un error de la base.
+	err := r.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM embarques WHERE venta_id::text = $1)", ventaID).Scan(&abordo)
+	if err != nil {
+		return false, fmt.Errorf("leer los embarques de la venta: %w", err)
+	}
+	return abordo, nil
+}
