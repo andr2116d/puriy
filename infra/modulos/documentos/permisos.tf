@@ -1,6 +1,8 @@
 locals {
-  # Los archivos de cada venta van juntos, bajo ventas/<venta>/.
-  prefijo_ventas = "ventas/"
+  # Los archivos de cada venta van juntos, bajo ventas/<venta>/, y los boletos aparte, bajo
+  # boletos/<venta>/, porque los escribe otra Lambda.
+  prefijo_ventas  = "ventas/"
+  prefijo_boletos = "boletos/"
 }
 
 data "aws_region" "this" {}
@@ -42,5 +44,32 @@ data "aws_iam_policy_document" "emitir" {
       variable = "kms:ViaService"
       values   = ["secretsmanager.${data.aws_region.this.region}.amazonaws.com"]
     }
+  }
+}
+
+# Lo que necesita la Lambda generar-boleto: subir el PDF de cada pasajero y firmar su QR.
+data "aws_iam_policy_document" "generar_boleto" {
+  statement {
+    sid       = "SubirLosBoletosDeCadaVenta"
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.this.arn}/${local.prefijo_boletos}*"]
+  }
+
+  statement {
+    sid       = "CifrarLosBoletosConLaLlave"
+    actions   = ["kms:GenerateDataKey"]
+    resources = [aws_kms_key.this.arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["s3.${data.aws_region.this.region}.amazonaws.com"]
+    }
+  }
+
+  statement {
+    sid       = "FirmarElQrDeCadaBoleto"
+    actions   = ["kms:Sign"]
+    resources = [aws_kms_key.firma.arn]
   }
 }
