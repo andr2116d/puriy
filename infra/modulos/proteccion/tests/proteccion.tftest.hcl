@@ -59,7 +59,10 @@ run "la_descripcion_cumple_lo_que_acepta_waf" {
   command = plan
 
   assert {
-    condition     = can(regex("^[\\w+=:#@/\\-,.][\\w+=:#@/\\-,.\\s]+[\\w+=:#@/\\-,.]$", aws_wafv2_web_acl.this.description))
+    condition = alltrue([
+      for descripcion in [aws_wafv2_web_acl.this.description, aws_wafv2_web_acl.regional.description] :
+      can(regex("^[\\w+=:#@/\\-,.][\\w+=:#@/\\-,.\\s]+[\\w+=:#@/\\-,.]$", descripcion))
+    ])
     error_message = "WAF solo acepta letras sin tilde, números, espacios y algunos signos en la descripción; con una tilde rechaza crear el WAF."
   }
 }
@@ -174,4 +177,36 @@ run "rechaza_un_limite_menor_al_de_waf" {
   }
 
   expect_failures = [var.limite_api_por_ip]
+}
+
+run "el_waf_regional_protege_las_apis_de_sao_paulo" {
+  command = apply
+
+  assert {
+    condition     = aws_wafv2_web_acl.regional.scope == "REGIONAL" && aws_wafv2_web_acl.regional.name == "puriy-project-dev-regional"
+    error_message = "El WAF regional debe vivir en la región del entorno, la de las APIs que protege."
+  }
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.regional.rule :
+      one(regla.statement).managed_rule_group_statement[0].name == "AWSManagedRulesKnownBadInputsRuleSet"
+      if length(one(regla.statement).managed_rule_group_statement) > 0
+    ])
+    error_message = "El WAF regional debe bloquear las entradas maliciosas conocidas, como Log4j."
+  }
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.regional.rule :
+      one(regla.statement).rate_based_statement[0].limit == 2000 && length(regla.action[0].block) == 1
+      if length(one(regla.statement).rate_based_statement) > 0
+    ])
+    error_message = "El WAF regional debe bloquear a una IP que manda más pedidos de los esperados en 5 minutos."
+  }
+
+  assert {
+    condition     = output.web_acl_regional_arn == aws_wafv2_web_acl.regional.arn
+    error_message = "El módulo debe dar el ARN del WAF regional para asociarlo a cada API."
+  }
 }
