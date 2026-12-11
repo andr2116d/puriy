@@ -134,6 +134,7 @@ El pipeline de cada entorno ya tiene permiso para crear lo que piden las histori
 | Application Auto Scaling | el autoescalado del servicio de la API | solo servicios de ECS |
 | Lambda, SQS y SNS | con los módulos `funcion` y `mensajeria` | por nombre |
 | RDS Proxy | el proxy por donde las Lambdas entran a la base | por etiqueta |
+| SES | la identidad del subdominio del entorno, con su DKIM y su MAIL FROM | por dominio |
 
 El valor de un secreto no pasa por Terraform: lo pone una persona en la consola o con `aws secretsmanager put-secret-value`, o se escribe con un argumento de solo escritura (`secret_string_wo`). Así no queda en el estado ni en el plan.
 
@@ -230,6 +231,23 @@ $cognito set-user-pool-mfa-config --user-pool-id sa-east-1_PersonalLocal   --sof
 ```
 
 Desde ahí la cuenta entra en `http://localhost:5173/iniciar-sesion` con su contraseña y el código de la aplicación, igual que en AWS.
+
+## Crear una cuenta de pasajero
+
+Cualquier persona crea su cuenta en `/crear-cuenta`. La API revisa los datos, crea la cuenta en el grupo de pasajeros de Cognito y manda un código de 6 dígitos desde `no-reply@<dominio del entorno>`. El código vence en 15 minutos y no lo manda Cognito, porque el suyo dura 24 horas y no se puede acortar: la API guarda su huella en Valkey y, si coincide, confirma la cuenta en Cognito.
+
+- **Perfil**: al confirmar, Cognito llama a la Lambda `confirmar-cuenta`, que pasa el registro a `perfiles` y guarda `CuentaConfirmada` con el correo y el documento en la misma transacción. La huella del documento es única, así que un aviso repetido no duplica nada. Si la base no responde, la Lambda falla y Cognito no da la cuenta por confirmada.
+- **Duplicados**: un documento o un correo que ya tiene cuenta se rechaza con 409, diciendo cuál de los dos. Una cuenta que nunca se confirmó se puede volver a crear.
+- **Intentos**: el WAF corta a la IP que pasa de 10 registros en 10 minutos, y la API lleva la cuenta exacta de 10 por hora en Valkey. La IP sale de `X-Forwarded-For`, contando desde el final los saltos de `PROXIES_CONFIABLES`, porque lo que queda a la izquierda lo puede escribir cualquiera.
+- **Sin confirmar**: quien no confirma no puede entrar con la cuenta, pero sí comprar como invitado.
+
+En local los correos no salen: el SES de LocalStack los guarda y se leen así, con el código en el asunto:
+
+```powershell
+(Invoke-RestMethod http://localhost:4566/_aws/ses).messages | Select-Object Destination, Subject
+```
+
+Para que el correo salga de verdad en AWS, la cuenta tiene que salir del sandbox de SES, que solo deja mandar a direcciones verificadas.
 
 ## Verificar
 
