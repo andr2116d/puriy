@@ -277,10 +277,10 @@ run "cada_despliegue_solo_crea_y_cambia_la_red_de_su_entorno" {
         anytrue([
           for condicion in declaracion.condition :
           endswith(condicion.variable, "/Entorno") && condicion.values == tolist([entorno])
-        ]) if startswith(declaracion.sid, "Ec2")
+        ]) if startswith(declaracion.sid, "Ec2") && declaracion.sid != "Ec2SoltarIpsAlDestruirElEntorno"
       ]
     ]))
-    error_message = "Cada cambio de EC2 debe exigir la etiqueta Entorno del propio entorno."
+    error_message = "Cada cambio de EC2 debe exigir la etiqueta Entorno del propio entorno, salvo soltar las IP al destruir dev o qa, que EC2 revisa sin recurso."
   }
 
   assert {
@@ -1739,5 +1739,27 @@ run "dev_y_qa_pueden_vaciar_sus_buckets_al_destruirse" {
       contains(declaracion.actions, "s3:DeleteObjectVersion")
     ])
     error_message = "Prod guarda los comprobantes: su despliegue no debe poder vaciar sus buckets."
+  }
+}
+
+run "dev_y_qa_pueden_soltar_la_ip_del_nat_al_destruirse" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_red[entorno].statement :
+        declaracion.sid == "Ec2SoltarIpsAlDestruirElEntorno" && declaracion.actions == toset(["ec2:DisassociateAddress"])
+      ])
+    ])
+    error_message = "Dev y qa deben poder soltar la IP fija del NAT al destruirse, porque EC2 lo revisa sin recurso."
+  }
+
+  assert {
+    condition = !anytrue([
+      for declaracion in data.aws_iam_policy_document.escritura_red["prod"].statement :
+      declaracion.sid == "Ec2SoltarIpsAlDestruirElEntorno"
+    ])
+    error_message = "Prod no se destruye: su despliegue no debe poder soltar IP sin recurso, porque podría soltar la de otro entorno."
   }
 }
