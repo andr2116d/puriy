@@ -126,11 +126,13 @@ module "api" {
     COGNITO_CLIENTE_PERSONAL  = module.identidad.cliente_ids["personal"]
     BUCKET_MEDIOS             = module.medios.bucket_id
     ORIGEN_FOTOS              = module.medios.origen_fotos
-    LLAVE_DATOS_PERSONALES    = module.datos_personales.llave_cifrado_alias
-    LLAVE_HUELLA_DOCUMENTOS   = module.datos_personales.llave_huella_alias
-    LLAVE_FIRMA_BOLETOS       = module.documentos.llave_firma_alias
-    COGNITO_GRUPO_PASAJEROS   = module.identidad.user_pool_ids["pasajeros"]
-    CORREO_REMITENTE          = module.correo.remitente
+    # La API firma con su rol los enlaces para bajar los boletos y los comprobantes de este bucket.
+    BUCKET_DOCUMENTOS       = module.documentos.bucket_id
+    LLAVE_DATOS_PERSONALES  = module.datos_personales.llave_cifrado_alias
+    LLAVE_HUELLA_DOCUMENTOS = module.datos_personales.llave_huella_alias
+    LLAVE_FIRMA_BOLETOS     = module.documentos.llave_firma_alias
+    COGNITO_GRUPO_PASAJEROS = module.identidad.user_pool_ids["pasajeros"]
+    CORREO_REMITENTE        = module.correo.remitente
     # CloudFront y el balanceador agregan cada uno una IP al final de X-Forwarded-For; la de la
     # persona es la que queda antes de esas dos.
     PROXIES_CONFIABLES = "2"
