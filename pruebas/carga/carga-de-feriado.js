@@ -2,6 +2,9 @@
 // vive una persona real, que primero busca viajes y luego entra a uno.
 //
 // Corre en qa, con los tamaños de prod, porque LocalStack no simula el rendimiento de AWS.
+//   k6 run -e PURIY_URL=https://qa.puriy.example pruebas/carga/carga-de-feriado.js
+// Para revisarlo contra la API local, con menos gente y menos tiempo:
+//   k6 run -e PURIY_URL=http://localhost:8080 -e PERSONAS=20 -e SUBIDA=10s -e PICO=30s -e BAJADA=10s pruebas/carga/carga-de-feriado.js
 import http from 'k6/http'
 import { check, sleep } from 'k6'
 
@@ -9,17 +12,20 @@ import { alAzar, consultaDeFeriado, leerCiudades } from './comun.js'
 
 const url = __ENV.PURIY_URL
 const personas = Number(__ENV.PERSONAS || 1800)
+const subida = __ENV.SUBIDA || '5m'
+const pico = __ENV.PICO || '20m'
+const bajada = __ENV.BAJADA || '5m'
 
 export const options = {
   scenarios: {
     feriado: {
       executor: 'ramping-vus',
       startVUs: 0,
-      // 5 min de subida + 20 min de pico + 5 min de bajada = 30 minutos.
+      // Por defecto: 5 min de subida + 20 min de pico + 5 min de bajada = 30 minutos.
       stages: [
-        { duration: '5m', target: personas },
-        { duration: '20m', target: personas },
-        { duration: '5m', target: 0 },
+        { duration: subida, target: personas },
+        { duration: pico, target: personas },
+        { duration: bajada, target: 0 },
       ],
       gracefulRampDown: '30s',
     },
