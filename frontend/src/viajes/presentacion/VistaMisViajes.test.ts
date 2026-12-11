@@ -100,6 +100,7 @@ describe('VistaMisViajes', () => {
     expect(servicio.misViajes).toHaveBeenCalledWith('proximos', 1)
     expect(app.findAll('[data-test="viaje"]')).toHaveLength(2)
     expect(app.text()).toContain('ABC123')
+    expect(app.get('[data-test="viaje"]').text()).toContain('Tu boleto se está preparando')
     expect(app.text()).not.toContain('El próximo recuerdo empieza aquí.')
     expect(app.find('[data-test="cargar-mas"]').exists()).toBe(false)
   })

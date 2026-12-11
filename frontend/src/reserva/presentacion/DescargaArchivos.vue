@@ -128,7 +128,7 @@ function enPreparacion(archivo: ArchivoDescargable): string {
       v-if="dejoDeRevisar"
       class="text-xs leading-relaxed text-noche/60"
     >
-      Está tardando más de lo normal. Vuelve a buscar tu compra en unos minutos.
+      Está tardando más de lo normal. Vuelve a revisar en unos minutos.
     </p>
     <p
       v-if="aviso"
