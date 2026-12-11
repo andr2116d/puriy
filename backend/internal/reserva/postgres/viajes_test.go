@@ -1,0 +1,112 @@
+package postgres_test
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
+)
+
+// aNombreDe deja la venta a nombre del titular, como queda al comprar con sesión.
+func aNombreDe(t *testing.T, pool *pgxpool.Pool, venta, titular string) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), "UPDATE ventas SET titular = $1 WHERE id = $2", titular, venta); err != nil {
+		t.Fatalf("pasar la venta a %s: %v", titular, err)
+	}
+}
+
+func codigoDeLaVenta(t *testing.T, pool *pgxpool.Pool, venta string) (codigo string) {
+	t.Helper()
+	if err := pool.QueryRow(t.Context(), "SELECT codigo FROM ventas WHERE id = $1", venta).Scan(&codigo); err != nil {
+		t.Fatalf("leer el código de la venta: %v", err)
+	}
+	return codigo
+}
+
+func TestMisViajes(t *testing.T) {
+	pool, repositorio, salida := conSalida(t)
+	cuenta := dominio.TitularDeCuenta("cuenta-ana")
+	pagada := conVenta(t, pool, repositorio, salida, "ana", 1, "chr_1")
+	anulada := conVenta(t, pool, repositorio, salida, "luis", 2, "chr_2")
+	embarcada := conVenta(t, pool, repositorio, salida, "rosa", 3, "chr_3")
+	ajena := conVenta(t, pool, repositorio, salida, "marco", 4, "chr_4")
+	for _, venta := range []string{pagada, anulada, embarcada} {
+		aNombreDe(t, pool, venta, cuenta)
+	}
+	aNombreDe(t, pool, ajena, dominio.TitularDeCuenta("cuenta-otra"))
+	if _, err := repositorio.Anular(t.Context(), anulada, "no viaja", "supervisor-1", ahora); err != nil {
+		t.Fatalf("Anular() = %v", err)
+	}
+	if err := repositorio.Embarcar(t.Context(), salida, embarcada, 3, "agente-1", ahora); err != nil {
+		t.Fatalf("Embarcar() = %v", err)
+	}
+	codigoPagada := codigoDeLaVenta(t, pool, pagada)
+
+	leer := func(t *testing.T, cuales dominio.CualesViajes, en time.Time, limite, saltar int) map[string]dominio.Viaje {
+		t.Helper()
+		viajes, err := repositorio.MisViajes(t.Context(), cuenta, en, cuales, limite, saltar)
+		if err != nil {
+			t.Fatalf("MisViajes() = %v", err)
+		}
+		porCodigo := map[string]dominio.Viaje{}
+		for _, viaje := range viajes {
+			porCodigo[viaje.Codigo] = viaje
+		}
+		return porCodigo
+	}
+
+	t.Run("muestra el viaje con su ruta, su hora, sus asientos y su total", func(t *testing.T) {
+		viaje, hay := leer(t, dominio.ViajesProximos, ahora, 10, 0)[codigoPagada]
+		salidaEsperada := time.Date(2027, 1, 11, 1, 0, 0, 0, time.UTC)
+		if !hay || viaje.Origen != "Lima" || viaje.Destino != "Trujillo" || !viaje.SaleEn.Equal(salidaEsperada) ||
+			!slices.Equal(viaje.Asientos, []int{1}) || viaje.TotalCentimos != 4500 {
+			t.Errorf("viaje = %+v (hay = %v)", viaje, hay)
+		}
+	})
+
+	t.Run("dice si el viaje está pagado, anulado o embarcado", func(t *testing.T) {
+		viajes := leer(t, dominio.ViajesProximos, ahora, 10, 0)
+		quiere := map[string]dominio.EstadoDeViaje{
+			codigoPagada:                        dominio.ViajePagado,
+			codigoDeLaVenta(t, pool, anulada):   dominio.ViajeAnulado,
+			codigoDeLaVenta(t, pool, embarcada): dominio.ViajeEmbarcado,
+		}
+		for codigo, estado := range quiere {
+			if viajes[codigo].Estado != estado {
+				t.Errorf("estado de %s = %q, quiere %q", codigo, viajes[codigo].Estado, estado)
+			}
+		}
+	})
+
+	t.Run("no muestra los viajes de otra cuenta", func(t *testing.T) {
+		viajes := leer(t, dominio.ViajesProximos, ahora, 10, 0)
+		if _, hay := viajes[codigoDeLaVenta(t, pool, ajena)]; hay || len(viajes) != 3 {
+			t.Errorf("viajes = %d, quiere los 3 de la cuenta y ninguno ajeno", len(viajes))
+		}
+	})
+
+	t.Run("lo que ya salió pasa a los anteriores y se queda 12 meses", func(t *testing.T) {
+		despues := ahora.AddDate(0, 0, 3)
+		if n := len(leer(t, dominio.ViajesProximos, despues, 10, 0)); n != 0 {
+			t.Errorf("próximos tres días después = %d, quiere 0", n)
+		}
+		if n := len(leer(t, dominio.ViajesAnteriores, despues, 10, 0)); n != 3 {
+			t.Errorf("anteriores tres días después = %d, quiere 3", n)
+		}
+		if n := len(leer(t, dominio.ViajesAnteriores, ahora.AddDate(1, 1, 0), 10, 0)); n != 0 {
+			t.Errorf("anteriores trece meses después = %d, quiere 0", n)
+		}
+	})
+
+	t.Run("se lee de a poco", func(t *testing.T) {
+		if n := len(leer(t, dominio.ViajesProximos, ahora, 2, 0)); n != 2 {
+			t.Errorf("primera página = %d, quiere 2", n)
+		}
+		if n := len(leer(t, dominio.ViajesProximos, ahora, 2, 2)); n != 1 {
+			t.Errorf("segunda página = %d, quiere 1", n)
+		}
+	})
+}
