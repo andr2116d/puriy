@@ -29,6 +29,7 @@ func completas() map[string]string {
 		"ORIGEN_FOTOS":              "https://d123.cloudfront.net",
 		"LLAVE_DATOS_PERSONALES":    "alias/puriy-project-dev-datos-personales",
 		"LLAVE_HUELLA_DOCUMENTOS":   "alias/puriy-project-dev-datos-personales-huella",
+		"LLAVE_FIRMA_BOLETOS":       "alias/puriy-project-dev-documentos-firma",
 		"COGNITO_GRUPO_PASAJEROS":   "sa-east-1_Pasajeros",
 		"CORREO_REMITENTE":          "no-reply@dev.puriy.pe",
 	}
@@ -66,6 +67,7 @@ func TestLeerConfiguracion(t *testing.T) {
 		origenFotos:  "https://d123.cloudfront.net",
 		llaveDatos:   "alias/puriy-project-dev-datos-personales",
 		llaveHuella:  "alias/puriy-project-dev-datos-personales-huella",
+		llaveFirma:   "alias/puriy-project-dev-documentos-firma",
 		cuentas: configuracionCuentas{
 			grupoPasajeros:   "sa-east-1_Pasajeros",
 			clientePasajeros: "cliente-pasajeros",

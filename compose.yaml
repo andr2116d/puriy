@@ -148,6 +148,7 @@ services:
       AWS_ENDPOINT_URL_KMS: http://localstack:4566
       LLAVE_DATOS_PERSONALES: alias/puriy-project-local-datos-personales
       LLAVE_HUELLA_DOCUMENTOS: alias/puriy-project-local-datos-personales-huella
+      LLAVE_FIRMA_BOLETOS: alias/puriy-project-local-documentos-firma
       # Las cuentas se crean en el grupo de pasajeros de LocalStack y el código sale por su SES, que
       # guarda los correos en http://localhost:4566/_aws/ses en lugar de mandarlos.
       COGNITO_GRUPO_PASAJEROS: sa-east-1_PasajerosLocal

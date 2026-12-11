@@ -2,10 +2,12 @@ package aplicacion
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
+	boletodominio "github.com/andr2116d/puriy/backend/internal/boleto/dominio"
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
 )
 
@@ -15,23 +17,36 @@ type Embarcador interface {
 	Embarcar(ctx context.Context, salidaID int64, ventaID string, asiento int, hechoPor string, ahora time.Time) error
 }
 
-// largoMaximoDelCodigo corta lo que no puede ser un código antes de buscarlo en la base.
-const largoMaximoDelCodigo = 64
+// Verificador comprueba que la firma de un QR la hizo la llave de Puriy para ese mensaje.
+type Verificador interface {
+	Verificar(ctx context.Context, mensaje, firma []byte) (valida bool, err error)
+}
 
 type Escaneos struct {
-	embarcador Embarcador
-	ahora      func() time.Time
+	embarcador  Embarcador
+	verificador Verificador
+	ahora       func() time.Time
 }
 
-func NuevosEscaneos(embarcador Embarcador, ahora func() time.Time) *Escaneos {
-	return &Escaneos{embarcador: embarcador, ahora: ahora}
+func NuevosEscaneos(embarcador Embarcador, verificador Verificador, ahora func() time.Time) *Escaneos {
+	return &Escaneos{embarcador: embarcador, verificador: verificador, ahora: ahora}
 }
 
-// Escanear lee el código de un boleto y lo embarca en la salida abierta. Por ahora el código es
-// «<venta>:<asiento>»; cuando el boleto traiga su QR firmado (HU10), la firma se verifica aquí, antes
-// de tocar la base, y un QR alterado se rechaza igual que uno mal escrito.
+// Escanear lee el QR de un boleto, verifica su firma y lo embarca en la salida abierta. La firma se
+// verifica antes de tocar la base: un QR alterado se rechaza igual que uno mal escrito.
 func (e *Escaneos) Escanear(ctx context.Context, salidaID int64, codigo, hechoPor string) error {
-	ventaID, asiento, err := leerCodigo(codigo)
+	identificador, firma, err := boletodominio.LeerQR(codigo)
+	if err != nil {
+		return dominio.ErrCodigoInvalido
+	}
+	valida, err := e.verificador.Verificar(ctx, []byte(identificador), firma)
+	if err != nil {
+		return fmt.Errorf("verificar la firma del boleto: %w", err)
+	}
+	if !valida {
+		return dominio.ErrCodigoInvalido
+	}
+	ventaID, asiento, err := leerCodigo(identificador)
 	if err != nil {
 		return err
 	}
@@ -39,9 +54,8 @@ func (e *Escaneos) Escanear(ctx context.Context, salidaID int64, codigo, hechoPo
 }
 
 func leerCodigo(codigo string) (ventaID string, asiento int, err error) {
-	codigo = strings.TrimSpace(codigo)
 	ventaID, numero, hay := strings.Cut(codigo, ":")
-	if !hay || ventaID == "" || len(codigo) > largoMaximoDelCodigo {
+	if !hay || ventaID == "" {
 		return "", 0, dominio.ErrCodigoInvalido
 	}
 	asiento, err = strconv.Atoi(numero)

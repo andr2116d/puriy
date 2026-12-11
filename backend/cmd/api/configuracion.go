@@ -25,6 +25,8 @@ type configuracion struct {
 	// llaveDatos cifra los datos de los pasajeros y llaveHuella calcula la huella de sus documentos.
 	llaveDatos  string
 	llaveHuella string
+	// llaveFirma verifica el QR de cada boleto al embarcar.
+	llaveFirma string
 	// datosDeEjemplo deja cargar las 50 rutas de ejemplo. Solo se prende en dev, qa y local.
 	datosDeEjemplo bool
 	// cache es el Valkey donde se guardan las búsquedas unos segundos. Sin él, se busca directo en
@@ -91,6 +93,9 @@ func leerConfiguracion(variable func(string) string) (configuracion, error) {
 		return configuracion{}, err
 	}
 	if c.llaveHuella, err = requerida(variable, "LLAVE_HUELLA_DOCUMENTOS"); err != nil {
+		return configuracion{}, err
+	}
+	if c.llaveFirma, err = requerida(variable, "LLAVE_FIRMA_BOLETOS"); err != nil {
 		return configuracion{}, err
 	}
 	if texto := variable("DATOS_DE_EJEMPLO"); texto != "" {

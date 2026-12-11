@@ -24,6 +24,7 @@ import (
 	"github.com/andr2116d/puriy/backend/internal/acceso/aplicacion"
 	"github.com/andr2116d/puriy/backend/internal/acceso/cognito"
 	"github.com/andr2116d/puriy/backend/internal/basedatos"
+	boletokms "github.com/andr2116d/puriy/backend/internal/boleto/kms"
 	busquedaaplicacion "github.com/andr2116d/puriy/backend/internal/busqueda/aplicacion"
 	busquedahttp "github.com/andr2116d/puriy/backend/internal/busqueda/httpapi"
 	busquedapostgres "github.com/andr2116d/puriy/backend/internal/busqueda/postgres"
@@ -156,7 +157,8 @@ func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configur
 		return reservahttp.Servicios{}, fmt.Errorf("leer las credenciales de AWS: %w", err)
 	}
 	repositorio := reservapostgres.NuevoRepositorio(pool)
-	llaves := reservakms.NuevasLlaves(awskms.NewFromConfig(aws), config.llaveDatos, config.llaveHuella)
+	clienteKMS := awskms.NewFromConfig(aws)
+	llaves := reservakms.NuevasLlaves(clienteKMS, config.llaveDatos, config.llaveHuella)
 	return reservahttp.Servicios{
 		Apartados: reservaaplicacion.NuevosApartados(repositorio, time.Now),
 		Datos:     reservaaplicacion.NuevosDatos(repositorio, llaves, time.Now),
@@ -164,8 +166,9 @@ func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configur
 		Pagos: reservaaplicacion.NuevosPagos(repositorio, pasarela.Simulador{}, time.Now),
 		// La anulación devuelve el dinero por la misma pasarela de prueba y mira en la base si el pasajero ya embarcó.
 		Anulaciones: reservaaplicacion.NuevasAnulaciones(repositorio, repositorio, pasarela.Simulador{}, time.Now),
-		// El agente de embarque escanea contra la misma base: cada boleto embarca una sola vez.
-		Escaneos:  reservaaplicacion.NuevosEscaneos(repositorio, time.Now),
+		// El agente de embarque escanea contra la misma base: cada boleto embarca una sola vez, y
+		// antes la llave de los boletos verifica la firma de su QR.
+		Escaneos:  reservaaplicacion.NuevosEscaneos(repositorio, boletokms.NuevaFirma(clienteKMS, config.llaveFirma), time.Now),
 		Consultas: reservaaplicacion.NuevasConsultas(repositorio, llaves),
 		// «Mis viajes» lee de la misma base solo lo de quien tiene sesión.
 		Viajes: reservaaplicacion.NuevosMisViajes(repositorio, time.Now),
