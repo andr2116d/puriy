@@ -13,6 +13,7 @@ const hecha: CompraHecha = {
   asientos: [12],
   totalCentimos: 4500,
   anulada: false,
+  documentos: { boletosListos: [], comprobanteListo: false },
 }
 
 describe('consultas', () => {

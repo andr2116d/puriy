@@ -4,6 +4,7 @@ import type { CompraHecha } from '../dominio/consulta'
 import { ReservaRechazadaError } from '../dominio/errores'
 import type { Asiento, Compra, EstadoAsiento } from '../dominio/mapa'
 import type { EstadoPago, Pago } from '../dominio/pago'
+import { aDocumentos } from './leerDocumentos'
 
 const estados: EstadoAsiento[] = ['libre', 'vendido', 'apartado', 'tuyo']
 const estadosDePago: EstadoPago[] = ['pendiente', 'aprobado', 'en_revision', 'en_curso', 'devuelto']
@@ -92,7 +93,9 @@ function aCompraHecha(cuerpo: unknown): CompraHecha {
   const totalCentimos = numero(cuerpo, 'totalCentimos')
   const anulada = campo(cuerpo, 'anulada')
   const asientos = campo(cuerpo, 'asientos')
+  const documentos = aDocumentos(campo(cuerpo, 'documentos'))
   if (
+    documentos === undefined ||
     codigo === undefined ||
     origen === undefined ||
     destino === undefined ||
@@ -104,7 +107,7 @@ function aCompraHecha(cuerpo: unknown): CompraHecha {
   ) {
     throw new Error('la API devolvió datos incompletos de la compra')
   }
-  return { codigo, origen, destino, saleEn, asientos, totalCentimos, anulada }
+  return { codigo, origen, destino, saleEn, asientos, totalCentimos, anulada, documentos }
 }
 
 export function crearApiReserva(): ApiReserva & ApiConsultas {

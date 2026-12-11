@@ -17,6 +17,7 @@ const hecha: CompraHecha = {
   asientos: [12, 13],
   totalCentimos: 9000,
   anulada: false,
+  documentos: { boletosListos: [], comprobanteListo: false },
 }
 
 function consultasFalsas(respuesta: () => Promise<CompraHecha> = async () => hecha) {

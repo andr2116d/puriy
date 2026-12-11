@@ -112,6 +112,7 @@ describe('apiReserva pagos', () => {
       asientos: [12, 13],
       totalCentimos: 9000,
       anulada: false,
+      documentos: { boletosListos: [12], comprobanteListo: false },
     })
     const consulta = { codigo: 'K7Q2MP', tipoDocumento: 'DNI' as const, numeroDocumento: '45678912' }
 
@@ -125,6 +126,7 @@ describe('apiReserva pagos', () => {
       asientos: [12, 13],
       totalCentimos: 9000,
       anulada: false,
+      documentos: { boletosListos: [12], comprobanteListo: false },
     })
     expect(pedir.mock.calls[0]?.[0]).toBe('/api/mis-compras')
     expect(pedir.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', body: JSON.stringify(consulta) })
@@ -137,6 +139,21 @@ describe('apiReserva pagos', () => {
     await expect(crearApiReserva().buscarCompra({ codigo: 'K7Q2MP', tipoDocumento: 'DNI', numeroDocumento: '40000001' })).rejects.toMatchObject({
       codigo: 'compra-no-encontrada',
     })
+  })
+
+  it('rechaza una compra sin saber qué archivos están listos', async () => {
+    responder(200, {
+      codigo: 'K7Q2MP',
+      origen: 'Lima',
+      destino: 'Trujillo',
+      saleEn: '2027-01-10T20:00:00-05:00',
+      asientos: [12],
+      totalCentimos: 4500,
+      anulada: false,
+      documentos: { boletosListos: ['12'], comprobanteListo: false },
+    })
+
+    await expect(crearApiReserva().buscarCompra({ codigo: 'K7Q2MP', tipoDocumento: 'DNI', numeroDocumento: '45678912' })).rejects.toThrow('datos incompletos de la compra')
   })
 
   it('rechaza una compra con datos incompletos', async () => {
