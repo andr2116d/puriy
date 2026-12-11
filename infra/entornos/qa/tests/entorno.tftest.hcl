@@ -72,3 +72,12 @@ run "la_lambda_publicar_asientos_se_vigila_desde_el_entorno" {
     error_message = "El entorno debe vigilar la Lambda publicar-asientos: si falla, el mapa de asientos deja de enterarse de lo que se aparta o se libera."
   }
 }
+
+run "la_lambda_generar_manifiesto_se_vigila_desde_el_entorno" {
+  command = plan
+
+  assert {
+    condition     = contains(module.observacion.funciones_vigiladas, "generar-manifiesto")
+    error_message = "El entorno debe vigilar la Lambda generar-manifiesto: si falla, el embarque de una salida no se cierra y nadie se entera."
+  }
+}
