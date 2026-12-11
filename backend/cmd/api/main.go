@@ -44,6 +44,7 @@ import (
 	reservakms "github.com/andr2116d/puriy/backend/internal/reserva/kms"
 	"github.com/andr2116d/puriy/backend/internal/reserva/pasarela"
 	reservapostgres "github.com/andr2116d/puriy/backend/internal/reserva/postgres"
+	reservas3 "github.com/andr2116d/puriy/backend/internal/reserva/s3"
 	reservavalkey "github.com/andr2116d/puriy/backend/internal/reserva/valkey"
 )
 
@@ -161,6 +162,10 @@ func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configur
 	repositorio := reservapostgres.NuevoRepositorio(pool)
 	clienteKMS := awskms.NewFromConfig(aws)
 	llaves := reservakms.NuevasLlaves(clienteKMS, config.llaveDatos, config.llaveHuella)
+	// Valkey cuenta las búsquedas fallidas de cada conexión; sin él, «Mis compras» no busca.
+	consultas := reservaaplicacion.NuevasConsultas(repositorio, llaves, reservavalkey.NuevosIntentos(valkeyConectado))
+	// Los enlaces se firman con el rol de la tarea, que solo lee boletos y PDF de comprobantes.
+	firmador := reservas3.NuevoFirmador(awss3.NewFromConfig(aws), config.bucketDocumentos)
 	return reservahttp.Servicios{
 		Apartados: reservaaplicacion.NuevosApartados(repositorio, time.Now),
 		Datos:     reservaaplicacion.NuevosDatos(repositorio, llaves, time.Now),
@@ -170,11 +175,11 @@ func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configur
 		Anulaciones: reservaaplicacion.NuevasAnulaciones(repositorio, repositorio, pasarela.Simulador{}, time.Now),
 		// El agente de embarque escanea contra la misma base: cada boleto embarca una sola vez, y
 		// antes la llave de los boletos verifica la firma de su QR.
-		Escaneos: reservaaplicacion.NuevosEscaneos(repositorio, boletokms.NuevaFirma(clienteKMS, config.llaveFirma), time.Now),
-		// Valkey cuenta las búsquedas fallidas de cada conexión; sin él, «Mis compras» no busca.
-		Consultas: reservaaplicacion.NuevasConsultas(repositorio, llaves, reservavalkey.NuevosIntentos(valkeyConectado)),
+		Escaneos:  reservaaplicacion.NuevosEscaneos(repositorio, boletokms.NuevaFirma(clienteKMS, config.llaveFirma), time.Now),
+		Consultas: consultas,
 		// «Mis viajes» lee de la misma base solo lo de quien tiene sesión.
-		Viajes: reservaaplicacion.NuevosMisViajes(repositorio, time.Now),
+		Viajes:    reservaaplicacion.NuevosMisViajes(repositorio, time.Now),
+		Descargas: reservaaplicacion.NuevasDescargas(repositorio, firmador, consultas),
 	}, nil
 }
 

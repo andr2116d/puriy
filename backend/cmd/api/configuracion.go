@@ -19,6 +19,8 @@ type configuracion struct {
 	base     basedatos.Configuracion
 	// bucketMedios es donde se suben las fotos de los buses con un enlace firmado.
 	bucketMedios string
+	// bucketDocumentos guarda los boletos y los comprobantes, que se bajan con un enlace firmado.
+	bucketDocumentos string
 	// origenFotos es desde donde la web pide las fotos: la distribución de CloudFront de medios en
 	// AWS y el S3 de LocalStack en local. Las fotos nunca pasan por la API.
 	origenFotos string
@@ -83,6 +85,9 @@ func leerConfiguracion(variable func(string) string) (configuracion, error) {
 	c.base = base
 	c.bucketMedios, err = requerida(variable, "BUCKET_MEDIOS")
 	if err != nil {
+		return configuracion{}, err
+	}
+	if c.bucketDocumentos, err = requerida(variable, "BUCKET_DOCUMENTOS"); err != nil {
 		return configuracion{}, err
 	}
 	c.origenFotos, err = leerOrigen(variable, "ORIGEN_FOTOS")
