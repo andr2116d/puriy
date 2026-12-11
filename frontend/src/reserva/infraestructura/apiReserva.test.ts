@@ -102,4 +102,46 @@ describe('apiReserva pagos', () => {
 
     expect(await crearApiReserva().resumenPago('c-1', quien)).toEqual({ estado: 'pendiente', totalCentimos: 4500, asientos: respuesta.asientos })
   })
+
+  it('busca la compra con los datos en el cuerpo y sin la sesión del navegador', async () => {
+    const pedir = responder(200, {
+      codigo: 'K7Q2MP',
+      origen: 'Lima',
+      destino: 'Trujillo',
+      saleEn: '2027-01-10T20:00:00-05:00',
+      asientos: [12, 13],
+      totalCentimos: 9000,
+      anulada: false,
+    })
+    const consulta = { codigo: 'K7Q2MP', tipoDocumento: 'DNI' as const, numeroDocumento: '45678912' }
+
+    const compra = await crearApiReserva().buscarCompra(consulta)
+
+    expect(compra).toEqual({
+      codigo: 'K7Q2MP',
+      origen: 'Lima',
+      destino: 'Trujillo',
+      saleEn: new Date('2027-01-10T20:00:00-05:00'),
+      asientos: [12, 13],
+      totalCentimos: 9000,
+      anulada: false,
+    })
+    expect(pedir.mock.calls[0]?.[0]).toBe('/api/mis-compras')
+    expect(pedir.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', body: JSON.stringify(consulta) })
+    expect(pedir.mock.calls[0]?.[1]?.headers).not.toHaveProperty('X-Sesion-Compra')
+  })
+
+  it('avisa la compra que no se encontró', async () => {
+    responder(404, { codigo: 'compra-no-encontrada', error: 'No encontramos una compra con ese código y documento.' })
+
+    await expect(crearApiReserva().buscarCompra({ codigo: 'K7Q2MP', tipoDocumento: 'DNI', numeroDocumento: '40000001' })).rejects.toMatchObject({
+      codigo: 'compra-no-encontrada',
+    })
+  })
+
+  it('rechaza una compra con datos incompletos', async () => {
+    responder(200, { codigo: 'K7Q2MP', origen: 'Lima' })
+
+    await expect(crearApiReserva().buscarCompra({ codigo: 'K7Q2MP', tipoDocumento: 'DNI', numeroDocumento: '45678912' })).rejects.toThrow('datos incompletos de la compra')
+  })
 })
