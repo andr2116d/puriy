@@ -142,6 +142,13 @@ run "un_mensaje_en_la_cola_de_errores_dispara_una_alarma" {
     ])
     error_message = "La alarma debe avisar a quien se pide, y no sonar cuando la cola no informa nada."
   }
+
+  assert {
+    condition = alltrue([
+      for nombre, alarma in aws_cloudwatch_metric_alarm.errores : alarma.alarm_name == "puriy-project-dev-ventas-${nombre}-errores"
+    ])
+    error_message = "La alarma debe llevar el tema en su nombre: sin él se llama igual que la de errores de la Lambda que lee la cola, que pone observacion, y una pisa a la otra en cada despliegue."
+  }
 }
 
 run "solo_su_tema_escribe_en_las_colas" {

@@ -135,6 +135,8 @@ El pipeline de cada entorno ya tiene permiso para crear lo que piden las histori
 | Lambda, SQS y SNS | con los módulos `funcion` y `mensajeria` | por nombre |
 | RDS Proxy | el proxy por donde las Lambdas entran a la base | por etiqueta |
 | SES | la identidad del subdominio del entorno, con su DKIM y su MAIL FROM | por dominio |
+| API Gateway | APIs REST regionales, como la que recibe los avisos de pago, con sus stages | por etiqueta, que heredan sus partes; poner el WAF en un stage no se puede limitar |
+| WAF regional | el WAF que protege las APIs de la región | por nombre |
 
 El valor de un secreto no pasa por Terraform: lo pone una persona en la consola o con `aws secretsmanager put-secret-value`, o se escribe con un argumento de solo escritura (`secret_string_wo`). Así no queda en el estado ni en el plan.
 
@@ -176,6 +178,8 @@ La pasarela es simulada y no guarda los cobros, así que lo que responde al cons
 ```powershell
 $env:PASARELA_CONSULTA = "rechazado"; docker compose up infra-local
 ```
+
+En dev, la dirección de la API de avisos es la salida `url_avisos_pago` del entorno. Un aviso de un pago que no existe responde 200 y la Lambda lo anota como «aviso de un pago que no existe», sin cambiar nada, así se comprueba el camino sin comprar.
 
 ## Respaldos
 
