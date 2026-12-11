@@ -10,6 +10,8 @@ import { crearRuteador } from '../../router'
 import type { Cuentas } from '../aplicacion/cuentas'
 import { CuentaRechazadaError } from '../dominio/errores'
 import { llaveCuentas } from './llaveCuentas'
+import type { Viajes } from '../../viajes/aplicacion/viajes'
+import { llaveViajes } from '../../viajes/presentacion/llaveViajes'
 
 const sesionDeAna = { acceso: 'a', renovacion: 'r', venceEn: 0, grupo: 'pasajeros', rol: 'pasajero' } as const
 
@@ -29,7 +31,14 @@ async function montar(ruta = '/crear-cuenta', conSesion = false) {
   const ruteador = crearRuteador({ acceso: acceso as unknown as Acceso, historial: createMemoryHistory() })
   await ruteador.push(ruta)
   const app = mount(App, {
-    global: { plugins: [ruteador], provide: { [llaveAcceso as symbol]: acceso, [llaveCuentas as symbol]: cuentas } },
+      global: {
+      plugins: [ruteador],
+      provide: {
+        [llaveAcceso as symbol]: acceso,
+        [llaveCuentas as symbol]: cuentas,
+        [llaveViajes as symbol]: { misViajes: async () => ({ viajes: [], hayMas: false }) } as unknown as Viajes,
+      },
+    },
   })
   await flushPromises()
   return { app, cuentas, ruteador }

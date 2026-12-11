@@ -6,9 +6,9 @@ import type { Pestana } from './MisViajesPestanas.vue'
 const { pestana } = defineProps<{ pestana: Pestana }>()
 
 const detalle = computed(() =>
-  pestana === 'todos'
+  pestana === 'proximos'
     ? 'Cuando compres tu primer pasaje, aquí lo tendrás a la mano: tu asiento, tu hora de embarque y tu boleto.'
-    : 'Aún no tienes boletos en esta selección.',
+    : 'Aquí verás los viajes que hiciste durante el último año.',
 )
 </script>
 
