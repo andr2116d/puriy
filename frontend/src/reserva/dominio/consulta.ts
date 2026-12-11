@@ -32,3 +32,17 @@ export function revisarConsulta(consulta: Consulta): Record<string, string> {
   if (regla) errores.numeroDocumento = regla
   return errores
 }
+
+const formatoDia = new Intl.DateTimeFormat('es-PE', {
+  timeZone: 'America/Lima',
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+})
+const formatoHora = new Intl.DateTimeFormat('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+// El bus sale de Perú, por eso la hora es la de Lima aunque quien consulta esté en otro país.
+export function formatearSalida(saleEn: Date): { dia: string; hora: string } {
+  return { dia: formatoDia.format(saleEn), hora: formatoHora.format(saleEn) }
+}

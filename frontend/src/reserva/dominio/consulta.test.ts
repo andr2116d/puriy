@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { consultaVacia, normalizarConsulta, revisarConsulta, type Consulta } from './consulta'
+import { consultaVacia, formatearSalida, normalizarConsulta, revisarConsulta, type Consulta } from './consulta'
 
 const valida = (): Consulta => ({ codigo: 'K7Q2MP', tipoDocumento: 'DNI', numeroDocumento: '45678912' })
 
@@ -32,5 +32,9 @@ describe('consulta de una compra', () => {
 
   it('empieza vacía con DNI', () => {
     expect(consultaVacia()).toEqual({ codigo: '', tipoDocumento: 'DNI', numeroDocumento: '' })
+  })
+
+  it('muestra la salida con la fecha y la hora de Lima', () => {
+    expect(formatearSalida(new Date('2027-01-11T01:30:00Z'))).toEqual({ dia: 'domingo, 10 de enero de 2027', hora: '20:30' })
   })
 })
