@@ -1,4 +1,6 @@
-# Solo esta API asume el rol, en nombre de esta cuenta.
+# Solo API Gateway asume el rol. La confianza no lleva la cuenta ni la API de origen porque API
+# Gateway no las manda al asumir el rol de una integración, y con ellas cada aviso responde 500. El
+# rol igual solo puede dejar mensajes en esta cola.
 data "aws_iam_policy_document" "confianza_api" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -6,18 +8,6 @@ data "aws_iam_policy_document" "confianza_api" {
     principals {
       type        = "Service"
       identifiers = ["apigateway.amazonaws.com"]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "aws:SourceAccount"
-      values   = [data.aws_caller_identity.this.account_id]
-    }
-
-    condition {
-      test     = "ArnLike"
-      variable = "aws:SourceArn"
-      values   = ["${aws_api_gateway_rest_api.this.execution_arn}/*"]
     }
   }
 }

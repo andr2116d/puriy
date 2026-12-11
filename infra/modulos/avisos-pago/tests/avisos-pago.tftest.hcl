@@ -131,16 +131,16 @@ run "la_api_deja_en_la_cola_solo_los_identificadores_del_aviso" {
   }
 }
 
-run "solo_api_gateway_de_esta_api_deja_avisos_y_solo_en_su_cola" {
+run "solo_api_gateway_deja_avisos_y_solo_en_su_cola" {
   command = apply
 
   assert {
     condition = alltrue([
       for s in data.aws_iam_policy_document.confianza_api.statement :
       alltrue([for p in s.principals : p.identifiers == toset(["apigateway.amazonaws.com"])])
-      && anytrue([for c in s.condition : c.variable == "aws:SourceArn" && c.values == tolist(["arn:aws:execute-api:sa-east-1:123456789012:abc123defg/*"])])
+      && length(s.condition) == 0
     ])
-    error_message = "Solo esta API debe poder asumir el rol que deja los avisos en la cola."
+    error_message = "Solo API Gateway debe poder asumir el rol, y sin condiciones de origen: al asumir el rol de una integración no manda la cuenta ni la API, y con ellas responde 500 a cada aviso."
   }
 
   assert {
