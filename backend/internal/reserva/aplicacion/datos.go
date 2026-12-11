@@ -10,11 +10,15 @@ import (
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
 )
 
+type Huellas interface {
+	// Huella devuelve siempre lo mismo para los mismos datos, sin dejar saber cuáles son.
+	Huella(ctx context.Context, datos []byte) ([]byte, error)
+}
+
 // Llaves protege los datos personales antes de que lleguen a la base.
 type Llaves interface {
 	Cifrar(ctx context.Context, datos []byte) ([]byte, error)
-	// Huella devuelve siempre lo mismo para los mismos datos, sin dejar saber cuáles son.
-	Huella(ctx context.Context, datos []byte) ([]byte, error)
+	Huellas
 }
 
 type PasajeroProtegido struct {
@@ -76,7 +80,7 @@ func (d *Datos) Guardar(ctx context.Context, compraID, titular string, viajeros 
 func (d *Datos) proteger(ctx context.Context, viajeros dominio.Viajeros) (ViajerosProtegidos, error) {
 	var protegidos ViajerosProtegidos
 	for _, p := range viajeros.Pasajeros {
-		huella, err := d.huellaDeDocumento(ctx, p.TipoDocumento, p.NumeroDocumento)
+		huella, err := huellaDeDocumento(ctx, d.llaves, p.TipoDocumento, p.NumeroDocumento)
 		if err != nil {
 			return ViajerosProtegidos{}, err
 		}
@@ -97,16 +101,16 @@ func (d *Datos) proteger(ctx context.Context, viajeros dominio.Viajeros) (Viajer
 	if protegidos.HuellaCorreo, err = d.llaves.Huella(ctx, []byte(viajeros.Contacto.Correo)); err != nil {
 		return ViajerosProtegidos{}, err
 	}
-	if protegidos.HuellaDocumento, err = d.huellaDeDocumento(ctx, viajeros.Contacto.TipoDocumento, viajeros.Contacto.NumeroDocumento); err != nil {
+	if protegidos.HuellaDocumento, err = huellaDeDocumento(ctx, d.llaves, viajeros.Contacto.TipoDocumento, viajeros.Contacto.NumeroDocumento); err != nil {
 		return ViajerosProtegidos{}, err
 	}
 	return protegidos, nil
 }
 
-// huellaDeDocumento es la misma para un pasajero y para quien compra, así una persona se reconoce
-// en los dos papeles.
-func (d *Datos) huellaDeDocumento(ctx context.Context, tipo, numero string) ([]byte, error) {
-	return d.llaves.Huella(ctx, []byte(tipo+" "+numero))
+// huellaDeDocumento es la misma para un pasajero, para quien compra y para quien busca su compra,
+// así una persona se reconoce en los tres papeles.
+func huellaDeDocumento(ctx context.Context, huellas Huellas, tipo, numero string) ([]byte, error) {
+	return huellas.Huella(ctx, []byte(tipo+" "+numero))
 }
 
 func (d *Datos) cifrar(ctx context.Context, valor any) ([]byte, error) {
