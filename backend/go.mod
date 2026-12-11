@@ -8,6 +8,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.33.28
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.9
 	github.com/aws/aws-sdk-go-v2/feature/rds/auth v1.7.16
+	github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider v1.81.0
 	github.com/aws/aws-sdk-go-v2/service/kms v1.64.0
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.2
 	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.52.0
