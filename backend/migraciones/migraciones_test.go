@@ -639,3 +639,31 @@ func TestAsientosAnulados(t *testing.T) {
 		quiereCodigo(t, ejecutar(t, pool, "DELETE FROM asientos_anulados WHERE venta_id = $1", primera), codigoSinPrivilegios)
 	})
 }
+
+func TestRegistros(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	const registrar = "INSERT INTO registros (usuario, huella, datos, terminos_version, terminos_aceptados_en) VALUES ($1, '\\x0a'::bytea, '\\x0b'::bytea, '2026-12', now())"
+	ejecutarSinError(t, pool, registrar, "6f1c1b4e-0000-4000-8000-000000000001")
+
+	t.Run("una cuenta de Cognito tiene un solo registro pendiente", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, registrar, "6f1c1b4e-0000-4000-8000-000000000001"), codigoRepetido)
+	})
+
+	t.Run("dos personas pueden dejar pendiente el mismo documento hasta que una confirme", func(t *testing.T) {
+		ejecutarSinError(t, pool, registrar, "6f1c1b4e-0000-4000-8000-000000000002")
+	})
+}
+
+func TestPerfiles(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	const crear = "INSERT INTO perfiles (usuario, huella, datos, terminos_version, terminos_aceptados_en) VALUES ($1, $2::bytea, '\\x0b'::bytea, '2026-12', now())"
+	ejecutarSinError(t, pool, crear, "6f1c1b4e-0000-4000-8000-000000000001", "\\x0a")
+
+	t.Run("un documento tiene una sola cuenta", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, crear, "6f1c1b4e-0000-4000-8000-000000000002", "\\x0a"), codigoRepetido)
+	})
+
+	t.Run("una cuenta tiene un solo perfil", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, crear, "6f1c1b4e-0000-4000-8000-000000000001", "\\x0c"), codigoRepetido)
+	})
+}
