@@ -29,6 +29,13 @@ module "identidad" {
     pasajeros = { user_pool = "${var.region}_PasajerosLocal", cliente = "pasajeroslocal" }
     personal  = { user_pool = "${var.region}_PersonalLocal", cliente = "personallocal" }
   }
+
+  funcion_confirmacion_arn = module.confirmar_cuenta.lambda_function_arn
+  llave_datos_arn          = module.datos_personales.llave_cifrado_arn
+  correo = {
+    email_identity_arn = module.correo.email_identity_arn
+    remitente          = module.correo.remitente
+  }
 }
 
 module "proteccion" {
@@ -277,5 +284,53 @@ module "conciliar_pagos" {
     host        = "postgres"
     resource_id = "local"
     contrasena  = "puriy_api"
+  }
+}
+
+# En local no hay zona de Route 53: la identidad del dominio se crea sin sus registros y LocalStack la
+# da por verificada. Los correos quedan en LocalStack y se leen en /_aws/ses.
+module "correo" {
+  source = "../../modulos/correo"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  dominio  = "puriy.local"
+}
+
+module "cuentas" {
+  source = "../../modulos/mensajeria"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  tema     = "cuentas"
+}
+
+module "confirmar_cuenta" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "confirmar-cuenta"
+  descripcion            = "Crea el perfil del pasajero al confirmarse su cuenta y avisa que se confirmó."
+  tiempo_limite_segundos = 5
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = aws_s3_object.confirmar_cuenta.bucket
+    clave  = aws_s3_object.confirmar_cuenta.key
+  }
+  permisos_json = format("%s", module.identidad.permisos_confirmacion_json)
+  variables_entorno = {
+    LLAVE_DATOS_PERSONALES = module.datos_personales.llave_cifrado_alias
+  }
+  base_datos = {
+    host        = "postgres"
+    resource_id = "local"
+    contrasena  = "puriy_api"
+  }
+  invocadores = {
+    cognito = {
+      servicio   = "cognito-idp.amazonaws.com"
+      origen_arn = module.identidad.user_pool_arns["pasajeros"]
+    }
   }
 }
