@@ -277,10 +277,10 @@ run "cada_despliegue_solo_crea_y_cambia_la_red_de_su_entorno" {
         anytrue([
           for condicion in declaracion.condition :
           endswith(condicion.variable, "/Entorno") && condicion.values == tolist([entorno])
-        ]) if startswith(declaracion.sid, "Ec2")
+        ]) if startswith(declaracion.sid, "Ec2") && !contains(["Ec2SoltarIpsAlDestruirElEntorno", "Ec2BorrarInterfacesDeLambdaAlDestruirElEntorno"], declaracion.sid)
       ]
     ]))
-    error_message = "Cada cambio de EC2 debe exigir la etiqueta Entorno del propio entorno."
+    error_message = "Cada cambio de EC2 debe exigir la etiqueta Entorno del propio entorno, salvo soltar las IP y borrar las interfaces de Lambda al destruir dev o qa, que no llevan esa etiqueta."
   }
 
   assert {
@@ -1717,6 +1717,84 @@ run "api_gateway_escribe_sus_logs_con_un_rol_propio" {
       ]
     ]))
     error_message = "El rol de logs de API Gateway solo debe tener acciones de logs, sin comodines."
+  }
+}
+
+run "dev_y_qa_pueden_vaciar_sus_buckets_al_destruirse" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_almacenamiento[entorno].statement :
+        contains(declaracion.actions, "s3:DeleteObjectVersion") && declaracion.resources == toset(["arn:aws:s3:::puriy-project-${entorno}-*/*"])
+      ])
+    ])
+    error_message = "Dev y qa se destruyen y vuelven a crear: su despliegue debe poder vaciar sus buckets con versiones."
+  }
+
+  assert {
+    condition = !anytrue([
+      for declaracion in data.aws_iam_policy_document.escritura_almacenamiento["prod"].statement :
+      contains(declaracion.actions, "s3:DeleteObjectVersion")
+    ])
+    error_message = "Prod guarda los comprobantes: su despliegue no debe poder vaciar sus buckets."
+  }
+}
+
+run "dev_y_qa_pueden_soltar_la_ip_del_nat_al_destruirse" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_red[entorno].statement :
+        declaracion.sid == "Ec2SoltarIpsAlDestruirElEntorno" && declaracion.actions == toset(["ec2:DisassociateAddress"])
+      ])
+    ])
+    error_message = "Dev y qa deben poder soltar la IP fija del NAT al destruirse, porque EC2 lo revisa sin recurso."
+  }
+
+  assert {
+    condition = !anytrue([
+      for declaracion in data.aws_iam_policy_document.escritura_red["prod"].statement :
+      declaracion.sid == "Ec2SoltarIpsAlDestruirElEntorno"
+    ])
+    error_message = "Prod no se destruye: su despliegue no debe poder soltar IP sin recurso, porque podría soltar la de otro entorno."
+  }
+}
+
+run "se_puede_esperar_que_se_borre_la_conexion_de_una_lambda" {
+  command = apply
+
+  assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.lectura_conexiones.statement :
+      declaracion.actions == toset(["lambda:GetEventSourceMapping"]) && declaracion.resources == toset(["*"])
+    ])
+    error_message = "Mientras espera que se borre la conexión de una Lambda con su cola, AWS revisa la lectura sobre *."
+  }
+}
+
+run "dev_y_qa_pueden_borrar_las_interfaces_que_lambda_deja_en_sus_subredes" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_red[entorno].statement :
+        declaracion.actions == toset(["ec2:DeleteNetworkInterface"]) && declaracion.resources == toset(["arn:aws:ec2:sa-east-1:123456789012:network-interface/*"])
+      ])
+    ])
+    error_message = "Dev y qa deben poder borrar las interfaces que Lambda dejó en sus subredes, o la subred no se borra."
+  }
+
+  assert {
+    condition = !anytrue([
+      for declaracion in data.aws_iam_policy_document.escritura_red["prod"].statement :
+      contains(declaracion.actions, "ec2:DeleteNetworkInterface")
+    ])
+    error_message = "Prod no se destruye: su despliegue no debe borrar interfaces sin etiqueta."
   }
 }
 

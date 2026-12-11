@@ -250,6 +250,18 @@ module "observacion" {
       lambda_function_name = module.redimensionar_foto.lambda_function_name
       cola_errores_arn     = module.redimensionar_foto.cola_errores_arn
     }
+    emitir-comprobante = {
+      lambda_function_name = module.emitir_comprobante.lambda_function_name
+      cola_errores_arn     = module.emitir_comprobante.cola_errores_arn
+    }
+    publicar-asientos = {
+      lambda_function_name = module.publicar_asientos.lambda_function_name
+      cola_errores_arn     = module.publicar_asientos.cola_errores_arn
+    }
+    generar-manifiesto = {
+      lambda_function_name = module.generar_manifiesto.lambda_function_name
+      cola_errores_arn     = module.generar_manifiesto.cola_errores_arn
+    }
     recibir-aviso-pago = {
       lambda_function_name = module.recibir_aviso_pago.lambda_function_name
       cola_errores_arn     = module.recibir_aviso_pago.cola_errores_arn

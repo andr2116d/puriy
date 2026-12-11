@@ -44,6 +44,7 @@ resource "aws_cloudfront_origin_access_control" "this" {
 # debe vivir en us-east-1 y solo cambiaría el texto del enlace que la API entrega.
 #trivy:ignore:AWS-0010 los pedidos ya quedan en los registros del WAF del entorno
 resource "aws_cloudfront_distribution" "this" {
+  #checkov:skip=CKV_AWS_68:el WAF es obligatorio y de alcance CloudFront por la validación de web_acl_arn; en el primer despliegue de un entorno su ARN se conoce recién al aplicar y el escaneo del plan lo toma como vacío
   #checkov:skip=CKV_AWS_86:los pedidos ya quedan en los registros del WAF del entorno
   #checkov:skip=CKV_AWS_174:con la dirección de CloudFront no se puede fijar la versión de TLS; sube a la versión moderna al usar un dominio propio
   #checkov:skip=CKV2_AWS_42:las fotos se sirven con la dirección de CloudFront, sin dominio propio ni certificado

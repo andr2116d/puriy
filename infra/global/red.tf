@@ -93,7 +93,35 @@ data "aws_iam_policy_document" "lectura_red" {
 }
 
 data "aws_iam_policy_document" "escritura_red" {
+  #checkov:skip=CKV_AWS_356:EC2 revisa soltar una IP por su asociación sin un recurso concreto; solo lo tienen dev y qa
   for_each = local.ramas_por_entorno
+
+  # Al destruir el entorno, Terraform suelta la IP fija del NAT por el ID de su asociación, y EC2
+  # revisa ese permiso sin un recurso concreto, así que ninguna etiqueta lo limita. Para entonces el
+  # NAT ya no existe y la llamada no suelta nada, pero igual pide el permiso. Solo lo tienen dev y
+  # qa, que se destruyen; con él podrían soltar la IP de otro entorno, por eso prod no lo recibe.
+  dynamic "statement" {
+    for_each = each.key == "prod" ? [] : [true]
+
+    content {
+      sid       = "Ec2SoltarIpsAlDestruirElEntorno"
+      actions   = ["ec2:DisassociateAddress"]
+      resources = ["${local.arn_ec2}:*/*"]
+    }
+  }
+
+  # Al borrar las subredes, Terraform borra las interfaces que Lambda dejó en ellas, que Lambda crea
+  # sin las etiquetas del entorno. EC2 solo deja borrar una interfaz que nadie usa, así que no se
+  # puede tumbar la de otro entorno en uso; igual solo lo tienen dev y qa.
+  dynamic "statement" {
+    for_each = each.key == "prod" ? [] : [true]
+
+    content {
+      sid       = "Ec2BorrarInterfacesDeLambdaAlDestruirElEntorno"
+      actions   = ["ec2:DeleteNetworkInterface"]
+      resources = ["${local.arn_ec2}:network-interface/*"]
+    }
+  }
 
   statement {
     sid       = "Ec2CrearLaVpcConSuEtiqueta"
