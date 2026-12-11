@@ -7,6 +7,12 @@ mock_provider "aws" {
     }
   }
 
+  mock_resource "aws_scheduler_schedule_group" {
+    defaults = {
+      arn = "arn:aws:scheduler:sa-east-1:123456789012:schedule-group/puriy-project-dev-embarque"
+    }
+  }
+
   # El provider revisa que estos atributos sean ARN de verdad.
   mock_data "aws_caller_identity" {
     defaults = {
@@ -123,8 +129,8 @@ run "una_funcion_que_no_es_lambda_se_rechaza" {
   expect_failures = [var.funcion_arn]
 }
 
-run "solo_scheduler_asume_el_rol_y_solo_desde_esta_cuenta" {
-  command = plan
+run "solo_los_horarios_del_grupo_del_entorno_asumen_el_rol" {
+  command = apply
 
   assert {
     condition     = alltrue([for s in data.aws_iam_policy_document.confianza.statement : alltrue([for p in s.principals : p.type == "Service" && length(p.identifiers) == 1 && contains(p.identifiers, "scheduler.amazonaws.com")])])
@@ -132,7 +138,12 @@ run "solo_scheduler_asume_el_rol_y_solo_desde_esta_cuenta" {
   }
 
   assert {
-    condition     = alltrue([for s in data.aws_iam_policy_document.confianza.statement : alltrue([for c in s.condition : c.variable == "aws:SourceAccount" && length(c.values) == 1 && contains(c.values, "123456789012")])])
+    condition     = alltrue([for s in data.aws_iam_policy_document.confianza.statement : anytrue([for c in s.condition : c.variable == "aws:SourceAccount" && c.values == tolist(["123456789012"])])])
     error_message = "El rol solo debe poder asumirse en nombre de esta cuenta."
+  }
+
+  assert {
+    condition     = alltrue([for s in data.aws_iam_policy_document.confianza.statement : anytrue([for c in s.condition : c.variable == "aws:SourceArn" && c.values == tolist([aws_scheduler_schedule_group.this.arn])])])
+    error_message = "El rol solo debe poder asumirse para los horarios del grupo de embarque del entorno, no para cualquier horario de la cuenta."
   }
 }

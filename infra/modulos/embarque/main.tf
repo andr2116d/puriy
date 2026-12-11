@@ -25,8 +25,8 @@ resource "aws_sqs_queue" "errores" {
 
 data "aws_caller_identity" "this" {}
 
-# Solo EventBridge Scheduler puede asumir el rol, y solo en nombre de esta cuenta, para que otra cuenta no
-# pueda usarlo apuntando a este rol.
+# Solo EventBridge Scheduler puede asumir el rol, en nombre de esta cuenta y para los horarios del grupo
+# de embarque, así ni otra cuenta ni otro horario de esta pueden invocar la función con él.
 data "aws_iam_policy_document" "confianza" {
   statement {
     sid     = "SoloSchedulerAsumeElRol"
@@ -41,6 +41,12 @@ data "aws_iam_policy_document" "confianza" {
       test     = "StringEquals"
       variable = "aws:SourceAccount"
       values   = [data.aws_caller_identity.this.account_id]
+    }
+
+    condition {
+      test     = "ArnEquals"
+      variable = "aws:SourceArn"
+      values   = [aws_scheduler_schedule_group.this.arn]
     }
   }
 }
