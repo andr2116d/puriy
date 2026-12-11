@@ -290,3 +290,13 @@ run "con_proteccion_el_bucket_con_archivos_no_se_borra" {
     error_message = "Con protección, Terraform no debe borrar un bucket que todavía tiene archivos."
   }
 }
+
+run "rechaza_un_waf_regional_que_cloudfront_no_acepta" {
+  command = plan
+
+  variables {
+    web_acl_arn = "arn:aws:wafv2:sa-east-1:123456789012:regional/webacl/puriy-project-dev-regional/00000000-0000-0000-0000-000000000000"
+  }
+
+  expect_failures = [var.web_acl_arn]
+}
