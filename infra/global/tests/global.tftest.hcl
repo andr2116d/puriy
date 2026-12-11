@@ -867,11 +867,11 @@ run "cada_despliegue_solo_toca_la_api_de_su_entorno" {
     condition = alltrue([
       for entorno in ["dev", "qa", "prod"] : alltrue([
         for declaracion in data.aws_iam_policy_document.escritura_api[entorno].statement :
-        anytrue([for condicion in declaracion.condition : condicion.variable == "route53:ChangeResourceRecordSetsRecordTypes" && toset(condicion.values) == toset(["A", "AAAA", "CNAME"])])
+        anytrue([for condicion in declaracion.condition : condicion.variable == "route53:ChangeResourceRecordSetsRecordTypes" && toset(condicion.values) == toset(["A", "AAAA", "CNAME", "MX", "TXT"])])
         if contains(declaracion.actions, "route53:ChangeResourceRecordSets")
       ])
     ])
-    error_message = "Los entornos solo deben crear registros A, AAAA y CNAME; nunca NS, que delegaría parte de la zona."
+    error_message = "Los entornos solo deben crear registros A, AAAA, CNAME y los MX y TXT del correo; nunca NS, que delegaría parte de la zona."
   }
 
   assert {
@@ -1197,7 +1197,7 @@ run "las_lecturas_van_juntas_en_pocas_politicas_y_las_tiene_cada_rol" {
       for documentos in [
         [data.aws_iam_policy_document.lectura_red, data.aws_iam_policy_document.lectura_base_datos, data.aws_iam_policy_document.lectura_identidad, data.aws_iam_policy_document.lectura_proteccion],
         [data.aws_iam_policy_document.lectura_api, data.aws_iam_policy_document.lectura_frontend, data.aws_iam_policy_document.lectura_funciones, data.aws_iam_policy_document.lectura_mensajeria],
-        [data.aws_iam_policy_document.lectura_almacenamiento, data.aws_iam_policy_document.lectura_cache, data.aws_iam_policy_document.lectura_tiempo_real, data.aws_iam_policy_document.lectura_operacion],
+        [data.aws_iam_policy_document.lectura_almacenamiento, data.aws_iam_policy_document.lectura_cache, data.aws_iam_policy_document.lectura_tiempo_real, data.aws_iam_policy_document.lectura_operacion, data.aws_iam_policy_document.lectura_correo],
       ] : length(distinct(flatten([for documento in documentos : [for declaracion in documento.statement : declaracion.sid]]))) == length(flatten([for documento in documentos : [for declaracion in documento.statement : declaracion.sid]]))
     ])
     error_message = "Las declaraciones que van en una misma lectura deben tener Sids distintos."
@@ -1717,5 +1717,49 @@ run "api_gateway_escribe_sus_logs_con_un_rol_propio" {
       ]
     ]))
     error_message = "El rol de logs de API Gateway solo debe tener acciones de logs, sin comodines."
+  }
+}
+
+run "el_plan_solo_lee_el_correo" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.lectura_correo.statement : [
+        for accion in declaracion.actions :
+        !strcontains(accion, "*") && length(regexall("^[a-z0-9-]+:(Describe|Get|List)", accion)) > 0
+      ]
+    ]))
+    error_message = "La lectura del correo solo debe tener acciones Describe, Get o List, sin comodines."
+  }
+}
+
+run "cada_despliegue_solo_toca_el_correo_de_su_entorno" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for entorno, dominio in { dev = "dev.puriy.andr2116d.online", qa = "qa.puriy.andr2116d.online", prod = "puriy.andr2116d.online" } : alltrue([
+        for declaracion in data.aws_iam_policy_document.escritura_correo[entorno].statement :
+        declaracion.resources == toset(["arn:aws:ses:sa-east-1:123456789012:identity/${dominio}"])
+        if anytrue([for accion in declaracion.actions : startswith(accion, "ses:")])
+      ])
+    ])
+    error_message = "Cada despliegue solo debe tocar la identidad de SES de su propio dominio."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_correo[entorno].statement :
+        declaracion.actions == toset(["iam:CreateServiceLinkedRole"]) && anytrue([for condicion in declaracion.condition : condicion.variable == "iam:AWSServiceName" && condicion.values == tolist(["email.cognito-idp.amazonaws.com"])])
+      ])
+    ])
+    error_message = "El único rol que se puede crear es el que Cognito usa para mandar correos con SES."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy_attachment.despliegue_escritura_correo) == 3
+    error_message = "Cada despliegue debe tener la escritura del correo de su entorno."
   }
 }
