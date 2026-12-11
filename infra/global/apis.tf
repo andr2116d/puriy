@@ -157,6 +157,18 @@ data "aws_iam_policy_document" "escritura_apis" {
     resources = ["${local.arn_apigateway}/restapis/*/stages/*"]
   }
 
+  # Soltar el WAF de un stage solo pide permiso sobre el stage, sin nombrar el WAF, y por eso tampoco
+  # se puede acotar. Solo lo tienen dev y qa, que se destruyen; prod no, para que nadie le quite el
+  # WAF a la API de otro entorno desde ellos.
+  dynamic "statement" {
+    for_each = each.key == "prod" ? [] : [true]
+
+    content {
+      sid       = "SoltarElWafAlDestruirElEntorno"
+      actions   = ["wafv2:DisassociateWebACL"]
+      resources = ["${local.arn_apigateway}/restapis/*/stages/*"]
+    }
+  }
 }
 
 resource "aws_iam_policy" "escritura_apis" {
