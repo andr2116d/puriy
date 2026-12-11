@@ -20,6 +20,14 @@ mock_provider "aws" {
   }
 
   # El provider revisa que estos atributos sean ARN de verdad.
+  # AWS siempre llama default al grupo de destinos del proxy; el simulador inventaría un nombre que a
+  # veces empieza con un número, y el provider lo rechaza.
+  mock_resource "aws_db_proxy_default_target_group" {
+    defaults = {
+      name = "default"
+    }
+  }
+
   mock_resource "aws_kms_key" {
     defaults = {
       arn = "arn:aws:kms:sa-east-1:123456789012:key/00000000-0000-0000-0000-000000000000"
