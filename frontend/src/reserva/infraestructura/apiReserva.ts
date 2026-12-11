@@ -4,7 +4,7 @@ import type { CompraHecha } from '../dominio/consulta'
 import { ReservaRechazadaError } from '../dominio/errores'
 import type { Asiento, Compra, EstadoAsiento } from '../dominio/mapa'
 import type { EstadoPago, Pago } from '../dominio/pago'
-import { aDocumentos } from './leerDocumentos'
+import { aDocumentos, aEnlace } from './leerDocumentos'
 
 const estados: EstadoAsiento[] = ['libre', 'vendido', 'apartado', 'tuyo']
 const estadosDePago: EstadoPago[] = ['pendiente', 'aprobado', 'en_revision', 'en_curso', 'devuelto']
@@ -148,6 +148,10 @@ export function crearApiReserva(): ApiReserva & ApiConsultas {
 
     async buscarCompra(consulta) {
       return aCompraHecha(await pedir('/api/mis-compras', undefined, 'POST', consulta))
+    },
+
+    async descargar(consulta, descarga) {
+      return aEnlace(await pedir('/api/mis-compras/descarga', undefined, 'POST', { ...consulta, ...descarga }))
     },
   }
 }
