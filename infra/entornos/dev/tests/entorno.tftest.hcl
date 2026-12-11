@@ -81,3 +81,17 @@ run "la_lambda_generar_manifiesto_se_vigila_desde_el_entorno" {
     error_message = "El entorno debe vigilar la Lambda generar-manifiesto: si falla, el embarque de una salida no se cierra y nadie se entera."
   }
 }
+
+run "las_cuentas_de_pasajeros_se_confirman_desde_el_entorno" {
+  command = plan
+
+  assert {
+    condition     = module.correo.remitente == "no-reply@dev.puriy.andr2116d.online"
+    error_message = "Los correos deben salir del dominio del entorno."
+  }
+
+  assert {
+    condition     = module.confirmar_cuenta.lambda_function_name == "puriy-project-dev-confirmar-cuenta"
+    error_message = "El entorno debe declarar el disparador confirmar-cuenta con su propio nombre de entorno."
+  }
+}

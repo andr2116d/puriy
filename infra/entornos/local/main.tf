@@ -29,6 +29,13 @@ module "identidad" {
     pasajeros = { user_pool = "${var.region}_PasajerosLocal", cliente = "pasajeroslocal" }
     personal  = { user_pool = "${var.region}_PersonalLocal", cliente = "personallocal" }
   }
+
+  funcion_confirmacion_arn = module.confirmar_cuenta.lambda_function_arn
+  llave_datos_arn          = module.datos_personales.llave_cifrado_arn
+  correo = {
+    email_identity_arn = aws_ses_email_identity.remitente.arn
+    remitente          = aws_ses_email_identity.remitente.email
+  }
 }
 
 module "proteccion" {
@@ -277,5 +284,51 @@ module "conciliar_pagos" {
     host        = "postgres"
     resource_id = "local"
     contrasena  = "puriy_api"
+  }
+}
+
+# En local solo se verifica la dirección que manda, con la versión 1 de SES: la identidad de dominio
+# de la versión 2 lleva etiquetas, y LocalStack no deja leerlas sin el ID de la cuenta, que este
+# provider no pide porque con él las etiquetas de S3 van a un servidor que no existe. Las dos
+# versiones comparten las identidades, y los correos quedan en /_aws/ses.
+resource "aws_ses_email_identity" "remitente" {
+  email = "no-reply@puriy.local"
+}
+
+module "cuentas" {
+  source = "../../modulos/mensajeria"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  tema     = "cuentas"
+}
+
+module "confirmar_cuenta" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "confirmar-cuenta"
+  descripcion            = "Crea el perfil del pasajero al confirmarse su cuenta y avisa que se confirmó."
+  tiempo_limite_segundos = 5
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = aws_s3_object.confirmar_cuenta.bucket
+    clave  = aws_s3_object.confirmar_cuenta.key
+  }
+  permisos_json = format("%s", module.identidad.permisos_confirmacion_json)
+  variables_entorno = {
+    LLAVE_DATOS_PERSONALES = module.datos_personales.llave_cifrado_alias
+  }
+  base_datos = {
+    host        = "postgres"
+    resource_id = "local"
+    contrasena  = "puriy_api"
+  }
+  invocadores = {
+    cognito = {
+      servicio   = "cognito-idp.amazonaws.com"
+      origen_arn = module.identidad.user_pool_arns["pasajeros"]
+    }
   }
 }

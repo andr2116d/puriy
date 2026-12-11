@@ -29,7 +29,19 @@ type configuracion struct {
 	datosDeEjemplo bool
 	// cache es el Valkey donde se guardan las búsquedas unos segundos. Sin él, se busca directo en
 	// la base, como en local mientras ninguna medición lo pida.
-	cache *valkey.Configuracion
+	cache   *valkey.Configuracion
+	cuentas configuracionCuentas
+}
+
+// configuracionCuentas es lo que necesita la creación de cuentas de los pasajeros.
+type configuracionCuentas struct {
+	grupoPasajeros   string
+	clientePasajeros string
+	// remitente es la única dirección desde la que el rol de la API puede mandar correos.
+	remitente string
+	// proxiesConfiables son los saltos que agregan una IP al final de X-Forwarded-For: CloudFront
+	// y el balanceador en AWS, ninguno en local.
+	proxiesConfiables int
 }
 
 func leerConfiguracion(variable func(string) string) (configuracion, error) {
@@ -91,7 +103,29 @@ func leerConfiguracion(variable func(string) string) (configuracion, error) {
 	if err != nil {
 		return configuracion{}, err
 	}
+	c.cuentas, err = leerCuentas(variable)
+	if err != nil {
+		return configuracion{}, err
+	}
 	return c, nil
+}
+
+func leerCuentas(variable func(string) string) (configuracionCuentas, error) {
+	cuentas := configuracionCuentas{clientePasajeros: variable("COGNITO_CLIENTE_PASAJEROS")}
+	var err error
+	if cuentas.grupoPasajeros, err = requerida(variable, "COGNITO_GRUPO_PASAJEROS"); err != nil {
+		return configuracionCuentas{}, err
+	}
+	if cuentas.remitente, err = requerida(variable, "CORREO_REMITENTE"); err != nil {
+		return configuracionCuentas{}, err
+	}
+	if texto := variable("PROXIES_CONFIABLES"); texto != "" {
+		cuentas.proxiesConfiables, err = strconv.Atoi(texto)
+		if err != nil || cuentas.proxiesConfiables < 0 {
+			return configuracionCuentas{}, fmt.Errorf("PROXIES_CONFIABLES debe ser un número de 0 en adelante: %q", texto)
+		}
+	}
+	return cuentas, nil
 }
 
 func leerOrigen(variable func(string) string, nombre string) (string, error) {

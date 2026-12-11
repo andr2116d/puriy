@@ -313,8 +313,15 @@ func TestVuelveAIntentarConectarseHastaLograrlo(t *testing.T) {
 		return valkey.Conectar(s.config)
 	}
 
+	if cache.Cliente() != nil {
+		t.Fatal("Cliente() antes de conectar, quiere nil")
+	}
+
 	cache.Conectar(t.Context(), abrir, time.Millisecond)
 
+	if cache.Cliente() == nil {
+		t.Error("Cliente() = nil, quiere el cliente que otros pueden compartir")
+	}
 	if intentos != 3 {
 		t.Errorf("intentos = %d, quiere 3", intentos)
 	}

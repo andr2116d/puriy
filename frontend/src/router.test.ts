@@ -53,6 +53,14 @@ describe('crearRuteador', () => {
     expect((await navegar('/iniciar-sesion', rol)).name).toBe(panel)
   })
 
+  it('lleva a su panel a quien ya tiene sesión y entra a crear una cuenta', async () => {
+    expect((await navegar('/crear-cuenta', 'pasajero')).name).toBe('mis-viajes')
+  })
+
+  it.each([['/crear-cuenta', 'crear-cuenta'], ['/terminos', 'terminos']])('abre %s sin sesión', async (direccion, nombre) => {
+    expect((await navegar(direccion, null)).name).toBe(nombre)
+  })
+
   it('devuelve a su panel a quien entra al panel de otro rol', async () => {
     expect((await navegar('/venta-terminal', 'pasajero')).name).toBe('mis-viajes')
   })

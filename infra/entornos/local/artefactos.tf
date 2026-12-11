@@ -62,3 +62,9 @@ resource "aws_s3_object" "conciliar_pagos" {
   key    = "lambdas/conciliar-pagos/${filemd5("${var.carpeta_funciones}/conciliar-pagos.zip")}.zip"
   source = "${var.carpeta_funciones}/conciliar-pagos.zip"
 }
+
+resource "aws_s3_object" "confirmar_cuenta" {
+  bucket = aws_s3_bucket.artefactos.id
+  key    = "lambdas/confirmar-cuenta/${filemd5("${var.carpeta_funciones}/confirmar-cuenta.zip")}.zip"
+  source = "${var.carpeta_funciones}/confirmar-cuenta.zip"
+}

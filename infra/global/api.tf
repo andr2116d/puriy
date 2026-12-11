@@ -225,10 +225,12 @@ data "aws_iam_policy_document" "escritura_api" {
       values   = [local.dominios[each.key], "*.${local.dominios[each.key]}"]
     }
 
+    # MX y TXT son los del correo del entorno: el MAIL FROM, SPF y DMARC. NS nunca, porque delegaría
+    # parte de la zona.
     condition {
       test     = "ForAllValues:StringEquals"
       variable = "route53:ChangeResourceRecordSetsRecordTypes"
-      values   = ["A", "AAAA", "CNAME"]
+      values   = ["A", "AAAA", "CNAME", "MX", "TXT"]
     }
 
     dynamic "condition" {

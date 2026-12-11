@@ -148,6 +148,14 @@ services:
       AWS_ENDPOINT_URL_KMS: http://localstack:4566
       LLAVE_DATOS_PERSONALES: alias/puriy-project-local-datos-personales
       LLAVE_HUELLA_DOCUMENTOS: alias/puriy-project-local-datos-personales-huella
+      # Las cuentas se crean en el grupo de pasajeros de LocalStack y el código sale por su SES, que
+      # guarda los correos en http://localhost:4566/_aws/ses en lugar de mandarlos.
+      COGNITO_GRUPO_PASAJEROS: sa-east-1_PasajerosLocal
+      CORREO_REMITENTE: no-reply@puriy.local
+      AWS_ENDPOINT_URL_COGNITO_IDENTITY_PROVIDER: http://localstack:4566
+      AWS_ENDPOINT_URL_SESV2: http://localstack:4566
+      # En local nadie se pone delante de la API, así que la conexión es la que llega.
+      PROXIES_CONFIABLES: "0"
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -169,7 +177,7 @@ services:
       BASE_DATOS_USUARIO: puriy_api
       BASE_DATOS_CONTRASENA: puriy_api
       BASE_DATOS_TLS: "false"
-      TEMAS_EVENTOS: '{"salidas": "arn:aws:sns:sa-east-1:000000000000:puriy-project-local-salidas.fifo", "asientos": "arn:aws:sns:sa-east-1:000000000000:puriy-project-local-asientos.fifo", "ventas": "arn:aws:sns:sa-east-1:000000000000:puriy-project-local-ventas.fifo"}'
+      TEMAS_EVENTOS: '{"salidas": "arn:aws:sns:sa-east-1:000000000000:puriy-project-local-salidas.fifo", "asientos": "arn:aws:sns:sa-east-1:000000000000:puriy-project-local-asientos.fifo", "ventas": "arn:aws:sns:sa-east-1:000000000000:puriy-project-local-ventas.fifo", "cuentas": "arn:aws:sns:sa-east-1:000000000000:puriy-project-local-cuentas.fifo"}'
       AWS_ENDPOINT_URL: http://localstack:4566
       AWS_REGION: sa-east-1
       AWS_ACCESS_KEY_ID: test

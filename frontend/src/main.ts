@@ -21,6 +21,9 @@ import { crearApiProgramacion } from './programacion/infraestructura/apiPrograma
 import { llaveProgramacion } from './programacion/presentacion/llaveProgramacion'
 import { cargarConfiguracion } from './configuracion'
 import { crearRuteador } from './router'
+import { crearCuentas } from './cuenta/aplicacion/cuentas'
+import { crearApiCuentas } from './cuenta/infraestructura/apiCuentas'
+import { llaveCuentas } from './cuenta/presentacion/llaveCuentas'
 
 const { cognito, tiempoReal } = await cargarConfiguracion()
 const cliente = new CognitoIdentityProviderClient({ region: cognito.region, endpoint: cognito.endpoint })
@@ -36,6 +39,7 @@ const acceso = crearAcceso({
   ahora,
 })
 
+const cuentas = crearCuentas({ api: crearApiCuentas(), sesiones: acceso })
 const programacion = crearProgramacion({ api: crearApiProgramacion(), sesiones: acceso })
 const busqueda = crearBusqueda({ api: crearApiBusqueda(), ahora: () => new Date() })
 const reserva = crearReserva({
@@ -50,6 +54,7 @@ createApp(App)
   .provide(llaveProgramacion, programacion)
   .provide(llaveBusqueda, busqueda)
   .provide(llaveReserva, reserva)
+  .provide(llaveCuentas, cuentas)
   .use(createPinia())
   .use(crearRuteador({ acceso }))
   .mount('#app')

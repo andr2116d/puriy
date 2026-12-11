@@ -6,9 +6,11 @@ import { createMemoryHistory } from 'vue-router'
 import App from '../../App.vue'
 import { crearRuteador } from '../../router'
 import type { Acceso, DesafioPendiente, ResultadoInicio } from '../aplicacion/acceso'
-import { CodigoInvalidoError, CredencialesInvalidasError } from '../dominio/errores'
+import { CodigoInvalidoError, CorreoSinConfirmarError, CredencialesInvalidasError } from '../dominio/errores'
 import type { Rol } from '../dominio/rol'
 import type { Sesion } from '../dominio/sesion'
+import type { Cuentas } from '../../cuenta/aplicacion/cuentas'
+import { llaveCuentas } from '../../cuenta/presentacion/llaveCuentas'
 import { llaveAcceso } from './llaveAcceso'
 
 const desafio: DesafioPendiente = { grupo: 'personal', sesion: 's', usuario: 'u' }
@@ -22,6 +24,7 @@ function accesoFalso() {
   const iniciarSesion = vi.fn<Acceso['iniciarSesion']>(async (correo, contrasena) => {
     if (correo === 'ana@correo.pe' && contrasena === 'Viaje2026') return entrar('pasajero')
     if (correo === 'sofia@puriy.pe' && contrasena === 'Turno2026') return { tipo: 'pideCodigo', desafio }
+    if (correo === 'luis@correo.pe') throw new CorreoSinConfirmarError()
     throw new CredencialesInvalidasError()
   })
   const confirmarCodigo = vi.fn<Acceso['confirmarCodigo']>(async (_desafio, codigo) => {
@@ -41,7 +44,15 @@ async function montarEn(ruta: string) {
   const { acceso, iniciarSesion } = accesoFalso()
   const ruteador = crearRuteador({ acceso, historial: createMemoryHistory() })
   await ruteador.push(ruta)
-  const app = mount(App, { global: { plugins: [ruteador], provide: { [llaveAcceso as symbol]: acceso } } })
+  // Quien no confirmó su correo pasa a la pantalla de la cuenta, que necesita sus casos de uso.
+  const cuentas = {
+    crear: vi.fn<Cuentas['crear']>(),
+    confirmar: vi.fn<Cuentas['confirmar']>(),
+    reenviarCodigo: vi.fn<Cuentas['reenviarCodigo']>(),
+  }
+  const app = mount(App, {
+    global: { plugins: [ruteador], provide: { [llaveAcceso as symbol]: acceso, [llaveCuentas as symbol]: cuentas } },
+  })
   await flushPromises()
   return { app, ruteador, iniciarSesion }
 }
@@ -58,6 +69,27 @@ beforeEach(() => {
 })
 
 describe('VistaInicioSesion', () => {
+  it('lleva a confirmar el correo a quien todavía no lo confirma', async () => {
+    const { app, ruteador } = await montarEn('/iniciar-sesion')
+
+    await ingresar(app, 'luis@correo.pe', 'Viaje2026')
+
+    await vi.waitFor(() => expect(ruteador.currentRoute.value.name).toBe('crear-cuenta'))
+    expect(ruteador.currentRoute.value.query.correo).toBe('luis@correo.pe')
+  })
+
+  it('avisa que el correo quedó confirmado', async () => {
+    const { app } = await montarEn('/iniciar-sesion?confirmada=ana@correo.pe')
+
+    expect(app.find('[role="status"]').text()).toBe('Confirmamos ana@correo.pe. Inicia sesión para ver tus viajes.')
+  })
+
+  it('ofrece crear una cuenta', async () => {
+    const { app } = await montarEn('/iniciar-sesion')
+
+    expect(app.find('a[href="/crear-cuenta"]').text()).toBe('Crear cuenta')
+  })
+
   it('lleva a la pasajera a Mis viajes', async () => {
     const { app, ruteador } = await montarEn('/iniciar-sesion')
 

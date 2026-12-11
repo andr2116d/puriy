@@ -95,12 +95,14 @@ func (c *Cache) Conectar(ctx context.Context, abrir func() (valkeygo.Client, err
 
 // Cerrar cierra el cliente de Valkey, si llegó a abrirse. Se llama después de que Conectar terminó.
 func (c *Cache) Cerrar() {
-	if cliente := c.conectado(); cliente != nil {
+	if cliente := c.Cliente(); cliente != nil {
 		cliente.Close()
 	}
 }
 
-func (c *Cache) conectado() valkeygo.Client {
+// Cliente devuelve el cliente de Valkey, o nil mientras Conectar no lo logra. Las cuentas lo usan
+// para no abrir otra conexión al mismo Valkey.
+func (c *Cache) Cliente() valkeygo.Client {
 	if cliente := c.cliente.Load(); cliente != nil {
 		return *cliente
 	}
@@ -139,7 +141,7 @@ func llave(tipo, origen, destino string, desde, hasta time.Time) string {
 // La lectura no usa el plazo de quien la empezó, porque si esa persona se va, las que se juntaron a
 // esperarla recibirían su error; cada una deja de esperar cuando termina su propio plazo.
 func (c *Cache) leer(ctx context.Context, llave string, deLaBase func(context.Context) ([]dominio.Viaje, error)) ([]dominio.Viaje, error) {
-	cliente := c.conectado()
+	cliente := c.Cliente()
 	if cliente != nil {
 		if viajes, ok := guardados(ctx, cliente, llave); ok {
 			return viajes, nil

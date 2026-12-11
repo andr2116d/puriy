@@ -3,12 +3,13 @@ package dominio
 import (
 	"errors"
 	"fmt"
-	"net/mail"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	persona "github.com/andr2116d/puriy/backend/internal/persona/dominio"
 )
 
 const maximoNombre = 50
@@ -24,19 +25,7 @@ var (
 	ErrRUCInvalido        = errors.New("RUC inválido")
 )
 
-var (
-	formatoCelular = regexp.MustCompile(`^9[0-9]{8}$`)
-	formatoRUC     = regexp.MustCompile(`^[0-9]{11}$`)
-)
-
-// formatosDeDocumento son los mismos que se piden al crear una cuenta.
-func formatosDeDocumento() map[string]*regexp.Regexp {
-	return map[string]*regexp.Regexp{
-		"DNI": regexp.MustCompile(`^[0-9]{8}$`),
-		"CE":  regexp.MustCompile(`^[A-Z0-9]{9,12}$`),
-		"PAS": regexp.MustCompile(`^[A-Z0-9]{6,12}$`),
-	}
-}
+var formatoRUC = regexp.MustCompile(`^[0-9]{11}$`)
 
 type Pasajero struct {
 	Asiento         int
@@ -84,15 +73,13 @@ func (v Viajeros) Revisar(asientos []int, ahora time.Time) error {
 		return DatoInvalido{Campo: "pasajeros", Regla: ErrFaltanPasajeros}
 	}
 	vistos := make(map[string]bool, len(v.Pasajeros))
-	formatos := formatosDeDocumento()
 	for i, p := range v.Pasajeros {
 		campo := func(nombre string, regla error) error {
 			return DatoInvalido{Campo: fmt.Sprintf("pasajeros.%d.%s", i, nombre), Regla: regla}
 		}
-		formato, conocido := formatos[p.TipoDocumento]
 		documento := p.TipoDocumento + " " + p.NumeroDocumento
 		switch {
-		case !conocido || !formato.MatchString(p.NumeroDocumento):
+		case !persona.DocumentoValido(p.TipoDocumento, p.NumeroDocumento):
 			return campo("numeroDocumento", ErrDocumentoInvalido)
 		case vistos[documento]:
 			return campo("numeroDocumento", ErrDocumentoRepetido)
@@ -109,11 +96,10 @@ func (v Viajeros) Revisar(asientos []int, ahora time.Time) error {
 }
 
 func (v Viajeros) revisarCompra() error {
-	direccion, err := mail.ParseAddress(v.Contacto.Correo)
 	switch {
-	case err != nil || direccion.Address != v.Contacto.Correo:
+	case !persona.CorreoValido(v.Contacto.Correo):
 		return DatoInvalido{Campo: "contacto.correo", Regla: ErrCorreoInvalido}
-	case !formatoCelular.MatchString(v.Contacto.Celular):
+	case !persona.CelularValido(v.Contacto.Celular):
 		return DatoInvalido{Campo: "contacto.celular", Regla: ErrCelularInvalido}
 	case v.RUC != "" && !formatoRUC.MatchString(v.RUC):
 		return DatoInvalido{Campo: "ruc", Regla: ErrRUCInvalido}

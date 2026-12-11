@@ -29,6 +29,8 @@ func completas() map[string]string {
 		"ORIGEN_FOTOS":              "https://d123.cloudfront.net",
 		"LLAVE_DATOS_PERSONALES":    "alias/puriy-project-dev-datos-personales",
 		"LLAVE_HUELLA_DOCUMENTOS":   "alias/puriy-project-dev-datos-personales-huella",
+		"COGNITO_GRUPO_PASAJEROS":   "sa-east-1_Pasajeros",
+		"CORREO_REMITENTE":          "no-reply@dev.puriy.pe",
 	}
 }
 
@@ -64,8 +66,13 @@ func TestLeerConfiguracion(t *testing.T) {
 		origenFotos:  "https://d123.cloudfront.net",
 		llaveDatos:   "alias/puriy-project-dev-datos-personales",
 		llaveHuella:  "alias/puriy-project-dev-datos-personales-huella",
+		cuentas: configuracionCuentas{
+			grupoPasajeros:   "sa-east-1_Pasajeros",
+			clientePasajeros: "cliente-pasajeros",
+			remitente:        "no-reply@dev.puriy.pe",
+		},
 	}
-	if diff := cmp.Diff(quiere, obtenida, cmp.AllowUnexported(configuracion{})); diff != "" {
+	if diff := cmp.Diff(quiere, obtenida, cmp.AllowUnexported(configuracion{}, configuracionCuentas{})); diff != "" {
 		t.Errorf("leerConfiguracion() (-quiere +obtenida):\n%s", diff)
 	}
 }
@@ -91,6 +98,40 @@ func TestLeerConfiguracionIncompleta(t *testing.T) {
 
 			if err == nil || !strings.Contains(err.Error(), nombre) {
 				t.Errorf("leerConfiguracion() error = %v, quiere uno que nombre %s", err, nombre)
+			}
+		})
+	}
+}
+
+func TestLeerConfiguracionProxiesConfiables(t *testing.T) {
+	pruebas := []struct {
+		valor  string
+		quiere int
+	}{
+		{valor: "", quiere: 0},
+		{valor: "0", quiere: 0},
+		{valor: "2", quiere: 2},
+	}
+	for _, p := range pruebas {
+		t.Run("con "+p.valor, func(t *testing.T) {
+			valores := completas()
+			valores["PROXIES_CONFIABLES"] = p.valor
+
+			obtenida, err := leerConfiguracion(variables(valores))
+
+			if err != nil || obtenida.cuentas.proxiesConfiables != p.quiere {
+				t.Errorf("leerConfiguracion() proxies = %d, %v; quiere %d", obtenida.cuentas.proxiesConfiables, err, p.quiere)
+			}
+		})
+	}
+
+	for _, valor := range []string{"-1", "dos"} {
+		t.Run("rechaza "+valor, func(t *testing.T) {
+			valores := completas()
+			valores["PROXIES_CONFIABLES"] = valor
+
+			if _, err := leerConfiguracion(variables(valores)); err == nil || !strings.Contains(err.Error(), "PROXIES_CONFIABLES") {
+				t.Errorf("leerConfiguracion() = %v, quiere un error que nombre PROXIES_CONFIABLES", err)
 			}
 		})
 	}

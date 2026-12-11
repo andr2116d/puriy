@@ -49,3 +49,15 @@ variable "retencion_logs_dias" {
     error_message = "La retención debe ser uno de los valores que acepta CloudWatch, por ejemplo 30, 90 o 365 días."
   }
 }
+
+variable "limite_registros_por_ip" {
+  type        = number
+  description = "Pedidos para crear o confirmar una cuenta que una misma IP puede hacer cada 10 minutos antes de recibir 429."
+  default     = 10
+  nullable    = false
+
+  validation {
+    condition     = var.limite_registros_por_ip >= 10 && floor(var.limite_registros_por_ip) == var.limite_registros_por_ip
+    error_message = "El límite debe ser un número entero de al menos 10, el mínimo que acepta WAF."
+  }
+}

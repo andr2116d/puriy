@@ -11,6 +11,7 @@ import {
   CodigoInvalidoError,
   CodigoVencidoError,
   ContrasenaDebilError,
+  CorreoSinConfirmarError,
   CredencialesInvalidasError,
   CuentaSinActivarError,
   DemasiadosIntentosError,
@@ -86,6 +87,7 @@ describe('proveedorCognito.iniciar', () => {
     ['UserNotFoundException', 'User does not exist.', CredencialesInvalidasError],
     ['NotAuthorizedException', 'Password attempts exceeded', DemasiadosIntentosError],
     ['TooManyRequestsException', '', DemasiadosIntentosError],
+    ['UserNotConfirmedException', 'User is not confirmed.', CorreoSinConfirmarError],
   ])('traduce %s «%s»', async (nombre, mensaje, error) => {
     await expect(proveedorQueFalla(nombre, mensaje).iniciar('ana@correo.pe', 'mala')).rejects.toThrow(error)
   })

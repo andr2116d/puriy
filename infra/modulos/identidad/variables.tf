@@ -59,3 +59,49 @@ variable "ids_fijos" {
     error_message = "El ID del grupo de usuarios debe tener la forma región_código, y el del cliente solo letras minúsculas y números."
   }
 }
+
+variable "correo" {
+  type = object({
+    email_identity_arn = string
+    remitente          = string
+  })
+  description = "Identidad de SES del dominio del entorno y su remitente. Con ella Cognito manda sus correos, como el de la contraseña olvidada, desde el dominio y sin el límite diario de su propio correo. Sin identidad, null."
+  default     = null
+}
+
+variable "funcion_confirmacion_arn" {
+  type        = string
+  description = "Lambda que Cognito llama al confirmarse una cuenta de pasajero, para crear su perfil y avisar que se confirmó. Sin disparador, null."
+  default     = null
+}
+
+variable "rol_api_name" {
+  type        = string
+  description = "Rol de la tarea de la API, que confirma a los pasajeros cuando escriben su código. En local no hay tarea y va en null."
+  default     = null
+}
+
+variable "red" {
+  type = object({
+    vpc_id = string
+  })
+  description = "VPC donde corre el disparador, que llega a la base por el RDS Proxy. En local corre en la red de compose y va en null."
+  default     = null
+}
+
+variable "proxy_grupo_seguridad_id" {
+  type        = string
+  description = "Grupo de seguridad del RDS Proxy, el único destino de PostgreSQL del disparador. Va junto con la red."
+  default     = null
+
+  validation {
+    condition     = (var.red == null) == (var.proxy_grupo_seguridad_id == null)
+    error_message = "La red y el grupo de seguridad del proxy van juntos."
+  }
+}
+
+variable "llave_datos_arn" {
+  type        = string
+  description = "Llave de KMS que cifra los datos de los pasajeros. El disparador solo la usa para descifrar el documento del registro. Sin disparador, null."
+  default     = null
+}

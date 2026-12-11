@@ -29,6 +29,7 @@ locals {
         data.aws_iam_policy_document.lectura_apis.json,
         data.aws_iam_policy_document.lectura_tiempo_real.json,
         data.aws_iam_policy_document.lectura_operacion.json,
+        data.aws_iam_policy_document.lectura_correo.json,
       ]
     }
   }
