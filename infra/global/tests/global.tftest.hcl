@@ -1348,12 +1348,12 @@ run "cada_despliegue_solo_toca_la_cache_de_su_entorno" {
     condition = alltrue([
       for entorno in ["dev", "qa", "prod"] : alltrue([
         for declaracion in data.aws_iam_policy_document.escritura_cache[entorno].statement :
-        anytrue([for condicion in declaracion.condition : condicion.variable == "kms:ViaService" && condicion.values == tolist(["elasticache.sa-east-1.amazonaws.com"])])
+        anytrue([for condicion in declaracion.condition : condicion.variable == "kms:ViaService" && toset(condicion.values) == toset(["dax.sa-east-1.amazonaws.com", "elasticache.sa-east-1.amazonaws.com"])])
         && anytrue([for condicion in declaracion.condition : condicion.variable == "aws:ResourceTag/Entorno" && condicion.values == tolist([entorno])])
         if declaracion.sid == "CifrarLaCacheDelEntorno"
       ])
     ])
-    error_message = "La caché solo debe cifrarse con llaves del propio entorno, y solo a través de ElastiCache."
+    error_message = "La caché solo debe cifrarse con llaves del propio entorno, y solo a través de ElastiCache, que crea su grant por el servicio de DAX."
   }
 
   assert {
