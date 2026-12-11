@@ -232,3 +232,42 @@ run "sin_la_api_nadie_mas_verifica" {
     error_message = "Sin la API, como en local, la llave no le da a nadie más el permiso de verificar."
   }
 }
+
+run "la_api_solo_lee_los_boletos_y_los_pdf_de_los_comprobantes" {
+  command = apply
+
+  variables {
+    rol_api_arn = "arn:aws:iam::123456789012:role/puriy-project-dev-api-tarea"
+  }
+
+  assert {
+    condition = anytrue([
+      for sentencia in data.aws_iam_policy_document.bucket.statement :
+      sentencia.actions == toset(["s3:GetObject"]) &&
+      sentencia.resources == toset(["${aws_s3_bucket.this.arn}/boletos/*", "${aws_s3_bucket.this.arn}/ventas/*.pdf"]) &&
+      anytrue([for p in sentencia.principals : p.identifiers == toset([var.rol_api_arn])])
+    ])
+    error_message = "La API debe firmar enlaces solo para los boletos y los PDF de los comprobantes, no para sus XML ni la constancia."
+  }
+
+  assert {
+    condition = anytrue([
+      for sentencia in data.aws_iam_policy_document.llave.statement :
+      sentencia.actions == toset(["kms:Decrypt"]) &&
+      anytrue([for p in sentencia.principals : p.identifiers == toset([var.rol_api_arn])]) &&
+      anytrue([for c in sentencia.condition : c.variable == "kms:ViaService" && contains(c.values, "s3.sa-east-1.amazonaws.com")])
+    ])
+    error_message = "La API debe descifrar los documentos solo a través de S3, cuando alguien baja un archivo con su enlace."
+  }
+}
+
+run "sin_la_api_nadie_lee_los_documentos" {
+  command = apply
+
+  assert {
+    condition = !anytrue([
+      for sentencia in data.aws_iam_policy_document.bucket.statement : contains(sentencia.actions, "s3:GetObject")
+    ])
+    error_message = "Sin la API, como en local, la política del bucket no le da a nadie permiso de leer."
+  }
+}
