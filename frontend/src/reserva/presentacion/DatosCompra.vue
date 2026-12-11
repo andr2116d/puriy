@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import BaseCampo from '../../ui/BaseCampo.vue'
 import type { Contacto } from '../dominio/viajeros'
+import CampoDocumento from './CampoDocumento.vue'
 
 const { errores } = defineProps<{ errores: Record<string, string> }>()
 const contacto = defineModel<Contacto>('contacto', { required: true })
@@ -23,7 +24,8 @@ const rucCompleto = computed(() => /^\d{11}$/.test(ruc.value.trim()))
         ¿A dónde enviamos el boleto?
       </p>
       <p class="text-sm text-noche/65">
-        Son los datos de quien compra, aunque no viaje.
+        Son los datos de quien compra, aunque no viaje. Con tu documento y el código de reserva
+        encuentras la compra sin crear una cuenta.
       </p>
     </div>
     <div class="grid gap-4 sm:grid-cols-2">
@@ -44,6 +46,12 @@ const rucCompleto = computed(() => /^\d{11}$/.test(ruc.value.trim()))
         inputmode="numeric"
         maxlength="9"
         autocomplete="tel-national"
+      />
+      <CampoDocumento
+        v-model:tipo="contacto.tipoDocumento"
+        v-model:numero="contacto.numeroDocumento"
+        campo="contacto"
+        :error="errores['contacto.numeroDocumento']"
       />
     </div>
     <div

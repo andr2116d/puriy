@@ -73,6 +73,11 @@ describe('crearRuteador', () => {
     expect((await navegar('/recuperar-acceso', null)).name).toBe('recuperar-acceso')
   })
 
+  it('deja buscar una compra sin cuenta y también con ella', async () => {
+    expect((await navegar('/mis-compras', null)).name).toBe('mis-compras')
+    expect((await navegar('/mis-compras', 'pasajero')).name).toBe('mis-compras')
+  })
+
   it('deja buscar viajes sin sesión', async () => {
     expect((await navegar('/', null)).name).toBe('inicio')
     expect((await navegar('/viajes?origen=Lima&destino=Trujillo&fecha=2026-12-11', null)).name).toBe('viajes')

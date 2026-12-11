@@ -69,6 +69,39 @@ run "otros_roles_solo_descifran" {
   }
 }
 
+run "otros_roles_solo_calculan_huellas" {
+  command = plan
+
+  variables {
+    roles_huella_arns = ["arn:aws:iam::123456789012:role/puriy-project-dev-vincular-compras"]
+  }
+
+  assert {
+    condition = anytrue([
+      for sentencia in data.aws_iam_policy_document.huella.statement :
+      sentencia.actions == toset(["kms:GenerateMac"]) && anytrue([for principal in sentencia.principals : contains(principal.identifiers, "arn:aws:iam::123456789012:role/puriy-project-dev-vincular-compras")])
+    ])
+    error_message = "La Lambda que vincula compras debe poder calcular la huella del correo y del documento, y nada más."
+  }
+
+  assert {
+    condition = alltrue([
+      for sentencia in data.aws_iam_policy_document.cifrado.statement :
+      alltrue([for principal in sentencia.principals : !contains(principal.identifiers, "arn:aws:iam::123456789012:role/puriy-project-dev-vincular-compras")])
+    ])
+    error_message = "Quien solo calcula huellas no cifra ni descifra datos personales."
+  }
+}
+
+run "sin_otros_roles_solo_la_api_calcula_huellas" {
+  command = plan
+
+  assert {
+    condition     = length([for sentencia in data.aws_iam_policy_document.huella.statement : sentencia if sentencia.sid == "OtrosRolesSoloCalculanHuellas"]) == 0
+    error_message = "Sin roles declarados no debe haber otra sentencia que calcule huellas."
+  }
+}
+
 run "sin_otros_roles_solo_la_api_descifra" {
   command = plan
 

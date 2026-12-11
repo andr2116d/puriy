@@ -27,6 +27,9 @@ func (r *Repositorio) GuardarViajeros(ctx context.Context, compra dominio.Compra
 		if err := sinPagoEnMarcha(ctx, tx, actual.ID); err != nil {
 			return err
 		}
+		if err := limitarPorContacto(ctx, tx, actual.ID, protegidos, ahora); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, "DELETE FROM pasajeros WHERE compra_id = $1", actual.ID); err != nil {
 			return err
 		}
@@ -35,12 +38,37 @@ func (r *Repositorio) GuardarViajeros(ctx context.Context, compra dominio.Compra
 				return err
 			}
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO contactos (compra_id, datos) VALUES ($1, $2)
-			ON CONFLICT (compra_id) DO UPDATE SET datos = EXCLUDED.datos`, actual.ID, protegidos.Contacto)
+		_, err = tx.Exec(ctx, `INSERT INTO contactos (compra_id, datos, huella_correo, huella_documento) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (compra_id) DO UPDATE SET datos = EXCLUDED.datos, huella_correo = EXCLUDED.huella_correo,
+			huella_documento = EXCLUDED.huella_documento`, actual.ID, protegidos.Contacto, protegidos.HuellaCorreo, protegidos.HuellaDocumento)
 		return err
 	})
 	if err != nil {
 		return fmt.Errorf("guardar los pasajeros de la compra: %w", err)
+	}
+	return nil
+}
+
+// limitarPorContacto aplica sin cuenta el mismo límite de compras en curso que con cuenta, contado
+// por el correo y por el documento de quien compra, porque abrir otro navegador no debe saltarlo. Los
+// bloqueos van siempre en el mismo orden, así dos compras a la vez no se esperan entre sí sin fin.
+func limitarPorContacto(ctx context.Context, tx pgx.Tx, compraID string, protegidos aplicacion.ViajerosProtegidos, ahora time.Time) error {
+	if err := bloquear(ctx, tx, fmt.Sprintf("correo:%x", protegidos.HuellaCorreo)); err != nil {
+		return err
+	}
+	if err := bloquear(ctx, tx, fmt.Sprintf("documento:%x", protegidos.HuellaDocumento)); err != nil {
+		return err
+	}
+	var enCurso int
+	err := tx.QueryRow(ctx, `SELECT count(*) FROM compras c JOIN contactos k ON k.compra_id = c.id
+		WHERE c.id <> $1 AND c.vence_en > $2 AND (k.huella_correo = $3 OR k.huella_documento = $4)
+		AND EXISTS (SELECT 1 FROM apartados a WHERE a.compra_id = c.id)`,
+		compraID, ahora, protegidos.HuellaCorreo, protegidos.HuellaDocumento).Scan(&enCurso)
+	if err != nil {
+		return err
+	}
+	if enCurso >= dominio.MaximoComprasEnCurso {
+		return dominio.ErrDemasiadasCompras
 	}
 	return nil
 }

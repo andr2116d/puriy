@@ -25,7 +25,8 @@ mock_provider "aws" {
 
   mock_resource "aws_wafv2_web_acl" {
     defaults = {
-      arn = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/puriy-project-dev-web/00000000-0000-0000-0000-000000000000"
+      arn                         = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/puriy-project-dev-web/00000000-0000-0000-0000-000000000000"
+      application_integration_url = "https://abc123.edge.sdk.awswaf.com/abc123/def456/"
     }
   }
 }
@@ -169,6 +170,69 @@ run "metricas_en_cada_regla" {
   }
 }
 
+run "desafia_a_quien_compra_sin_cuenta_muchas_veces" {
+  command = plan
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.this.rule :
+      regla.name == "desafio-compras-sin-cuenta" &&
+      one(regla.action[0].challenge[*]) != null &&
+      regla.statement[0].rate_based_statement[0].limit == 100 &&
+      regla.statement[0].rate_based_statement[0].evaluation_window_sec == 300 &&
+      regla.statement[0].rate_based_statement[0].aggregate_key_type == "IP"
+    ])
+    error_message = "Una IP que pasa de 100 pedidos de compra sin cuenta en 5 minutos debe resolver un desafío antes de seguir."
+  }
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.this.rule :
+      regla.name == "desafio-compras-sin-cuenta" &&
+      one(regla.statement[0].rate_based_statement[0].scope_down_statement[0].and_statement[0].statement[0].not_statement[0].statement[0].size_constraint_statement[0].field_to_match[0].single_header[*].name) == "authorization"
+    ])
+    error_message = "El desafío solo debe contar los pedidos sin sesión, porque quien compra con cuenta ya se identificó."
+  }
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.this.rule :
+      regla.name == "desafio-compras-sin-cuenta" &&
+      toset([
+        for condicion in regla.statement[0].rate_based_statement[0].scope_down_statement[0].and_statement[0].statement[1].or_statement[0].statement :
+        "${condicion.byte_match_statement[0].positional_constraint} ${condicion.byte_match_statement[0].search_string}"
+      ]) == toset(["ENDS_WITH /apartados", "STARTS_WITH /api/compras/"])
+    ])
+    error_message = "El desafío debe contar solo los pedidos que apartan asientos o avanzan una compra, no la búsqueda de viajes."
+  }
+}
+
+run "el_limite_del_desafio_cambia_por_entorno" {
+  command = plan
+
+  variables {
+    limite_compras_sin_cuenta_por_ip = 30
+  }
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.this.rule :
+      regla.name == "desafio-compras-sin-cuenta" && regla.statement[0].rate_based_statement[0].limit == 30
+    ])
+    error_message = "El límite del desafío debe salir de la variable."
+  }
+}
+
+run "rechaza_un_limite_de_desafio_menor_al_de_waf" {
+  command = plan
+
+  variables {
+    limite_compras_sin_cuenta_por_ip = 5
+  }
+
+  expect_failures = [var.limite_compras_sin_cuenta_por_ip]
+}
+
 run "rechaza_un_limite_menor_al_de_waf" {
   command = plan
 
@@ -177,6 +241,20 @@ run "rechaza_un_limite_menor_al_de_waf" {
   }
 
   expect_failures = [var.limite_api_por_ip]
+}
+
+run "la_web_recibe_la_direccion_del_sdk_del_desafio" {
+  command = apply
+
+  assert {
+    condition     = output.integracion_url == "https://abc123.edge.sdk.awswaf.com/abc123/def456/"
+    error_message = "La web debe recibir la dirección del SDK con que resuelve el desafío."
+  }
+
+  assert {
+    condition     = output.integracion_origen == "https://abc123.edge.sdk.awswaf.com"
+    error_message = "La CSP de la web debe recibir solo el origen del SDK, sin su ruta."
+  }
 }
 
 run "el_waf_regional_protege_las_apis_de_sao_paulo" {

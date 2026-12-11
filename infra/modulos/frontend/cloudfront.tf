@@ -119,7 +119,7 @@ resource "aws_cloudfront_response_headers_policy" "this" {
     }
 
     # La web solo habla con su propia API, con Cognito, con su tiempo real y con los orígenes que
-    # recibe, como el bucket donde sube las fotos; cualquier otro origen se bloquea.
+    # recibe, como el bucket donde sube las fotos o el SDK de WAF; cualquier otro origen se bloquea.
     content_security_policy {
       content_security_policy = join("; ", [
         "default-src 'self'",
@@ -127,10 +127,11 @@ resource "aws_cloudfront_response_headers_policy" "this" {
           ["connect-src 'self' https://cognito-idp.${var.configuracion.cognito.region}.amazonaws.com"],
           [for tiempo_real in var.configuracion.tiempo_real[*] : "wss://${tiempo_real.dominio}"],
           var.origenes_subida,
+          var.configuracion.desafio[*].origen,
         )),
         join(" ", concat(["img-src 'self' data:"], var.origenes_imagenes)),
         "style-src 'self' 'unsafe-inline'",
-        "script-src 'self'",
+        join(" ", concat(["script-src 'self'"], var.configuracion.desafio[*].origen)),
         "frame-ancestors 'none'",
         "base-uri 'self'",
         "form-action 'self'",

@@ -38,6 +38,7 @@ module "base_datos" {
     emitir-comprobante = module.comprobantes.grupo_seguridad_id
     pagos-en-revision  = module.avisos_pago.grupo_seguridad_id
     confirmar-cuenta   = module.identidad.grupo_seguridad_confirmacion_id
+    vincular-compras   = module.vinculacion.grupo_seguridad_id
   }
   clase_instancia               = "db.t4g.small"
   almacenamiento_gb             = 20
@@ -177,6 +178,10 @@ module "frontend" {
       host    = module.tiempo_real.dominio_http
       dominio = module.tiempo_real.dominio_tiempo_real
     }
+    desafio = {
+      url    = module.proteccion.integracion_url
+      origen = module.proteccion.integracion_origen
+    }
   }
 }
 
@@ -257,6 +262,10 @@ module "observacion" {
       lambda_function_name = module.publicar_asientos.lambda_function_name
       cola_errores_arn     = module.publicar_asientos.cola_errores_arn
     }
+    vincular-compras = {
+      lambda_function_name = module.vincular_compras.lambda_function_name
+      cola_errores_arn     = module.cuentas.colas_errores_arn["vincular-compras"]
+    }
     generar-manifiesto = {
       lambda_function_name = module.generar_manifiesto.lambda_function_name
       cola_errores_arn     = module.generar_manifiesto.cola_errores_arn
@@ -330,6 +339,8 @@ module "datos_personales" {
     "arn:aws:iam::${var.cuenta_id}:role/${module.emitir_comprobante.rol_name}",
     "arn:aws:iam::${var.cuenta_id}:role/${module.confirmar_cuenta.rol_name}",
   ]
+  # La Lambda de vinculación busca las compras por la huella del correo y del documento.
+  roles_huella_arns = ["arn:aws:iam::${var.cuenta_id}:role/${module.vincular_compras.rol_name}"]
 }
 
 # La llave de la pasarela de pagos. La salida hacia Culqi ya la dan el firewall de DNS del módulo red
@@ -537,6 +548,57 @@ module "cuentas" {
   proyecto = local.proyecto
   entorno  = local.entorno
   tema     = "cuentas"
+  colas = {
+    # La visibilidad es seis veces el tiempo límite de la Lambda, como pide AWS para una cola que la
+    # dispara.
+    vincular-compras = { tipos_evento = ["CuentaConfirmada"], visibilidad_segundos = 180 }
+  }
+}
+
+module "vinculacion" {
+  source = "../../modulos/vinculacion"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  llave_huella = {
+    alias = module.datos_personales.llave_huella_alias
+    arn   = module.datos_personales.llave_huella_arn
+  }
+  red = {
+    vpc_id = module.red.vpc_id
+  }
+  proxy_grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
+}
+
+# Pasa a cada cuenta nueva las compras que su dueño hizo antes sin cuenta, con el mismo correo y
+# documento.
+module "vincular_compras" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "vincular-compras"
+  descripcion            = "Pasa a cada cuenta nueva las compras que su dueño hizo antes sin cuenta."
+  memoria_mb             = 128
+  tiempo_limite_segundos = 30
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/vincular-compras/${var.etiqueta_backend}.zip"
+  }
+  cola = { arn = module.cuentas.colas["vincular-compras"].arn }
+  # La política nombra la llave de huellas; format la marca como texto desde el plan, así el módulo
+  # sabe que debe crearla.
+  permisos_json     = format("%s", module.vinculacion.permisos_json)
+  variables_entorno = module.vinculacion.variables_entorno
+  base_datos = {
+    host        = module.base_datos.proxy.endpoint
+    resource_id = module.base_datos.proxy.resource_id
+  }
+  red = {
+    subred_ids         = module.red.subred_privada_ids
+    grupo_seguridad_id = module.vinculacion.grupo_seguridad_id
+  }
 }
 
 # Cognito lo llama al confirmarse una cuenta de pasajero. Si la base no responde, falla y Cognito no da

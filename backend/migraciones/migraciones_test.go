@@ -302,6 +302,16 @@ func insertarConID(t *testing.T, pool *pgxpool.Pool, sql string, argumentos ...a
 	return id
 }
 
+// quiereIndice revisa que la tabla tenga un índice que empiece por esas columnas.
+func quiereIndice(t *testing.T, pool *pgxpool.Pool, tabla, columnas string) {
+	t.Helper()
+	var hay bool
+	err := pool.QueryRow(t.Context(), "SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE tablename = $1 AND indexdef LIKE '%(' || $2 || '%')", tabla, columnas).Scan(&hay)
+	if err != nil || !hay {
+		t.Errorf("índice de %s sobre (%s) = (%v, %v), quiere que exista", tabla, columnas, hay, err)
+	}
+}
+
 func quiereCodigo(t *testing.T, err error, codigo string) {
 	t.Helper()
 	var errPG *pgconn.PgError
@@ -424,6 +434,20 @@ func TestContactos(t *testing.T) {
 		quiereCodigo(t, ejecutar(t, pool, guardar, compra), codigoRepetido)
 	})
 
+	t.Run("guarda la huella del correo y del documento de quien compra", func(t *testing.T) {
+		ejecutarSinError(t, pool, "UPDATE contactos SET huella_correo = $2, huella_documento = $3 WHERE compra_id = $1", compra, []byte("correo"), []byte("documento"))
+		var correo, documento []byte
+		err := pool.QueryRow(t.Context(), "SELECT huella_correo, huella_documento FROM contactos WHERE compra_id = $1", compra).Scan(&correo, &documento)
+		if err != nil || string(correo) != "correo" || string(documento) != "documento" {
+			t.Fatalf("leído %q, %q, %v", correo, documento, err)
+		}
+	})
+
+	t.Run("cuenta las compras de un correo o un documento sin recorrer la tabla", func(t *testing.T) {
+		quiereIndice(t, pool, "contactos", "huella_correo")
+		quiereIndice(t, pool, "contactos", "huella_documento")
+	})
+
 	t.Run("se borra con su compra", func(t *testing.T) {
 		ejecutarSinError(t, pool, "DELETE FROM compras WHERE id = $1", compra)
 		var quedan int
@@ -460,6 +484,16 @@ func TestPagosYVentas(t *testing.T) {
 	t.Run("el código de reserva tiene 6 caracteres", func(t *testing.T) {
 		quiereCodigo(t, ejecutar(t, pool, vender, "ABC12", pago, salida), codigoRestriccion)
 		ejecutarSinError(t, pool, vender, "ABC234", pago, salida)
+	})
+
+	t.Run("guarda las huellas del contacto para encontrar la venta sin cuenta", func(t *testing.T) {
+		ejecutarSinError(t, pool, "UPDATE ventas SET huella_correo = $2, huella_documento = $3 WHERE codigo = $1", "ABC234", []byte("correo"), []byte("documento"))
+		var codigo string
+		err := pool.QueryRow(t.Context(), "SELECT codigo FROM ventas WHERE huella_correo = $1 AND huella_documento = $2", []byte("correo"), []byte("documento")).Scan(&codigo)
+		if err != nil || codigo != "ABC234" {
+			t.Fatalf("leído %q, %v", codigo, err)
+		}
+		quiereIndice(t, pool, "ventas", "huella_correo, huella_documento")
 	})
 
 	t.Run("un asiento se vende una sola vez en un tramo", func(t *testing.T) {

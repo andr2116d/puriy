@@ -10,11 +10,15 @@ import (
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
 )
 
+type Huellas interface {
+	// Huella devuelve siempre lo mismo para los mismos datos, sin dejar saber cuáles son.
+	Huella(ctx context.Context, datos []byte) ([]byte, error)
+}
+
 // Llaves protege los datos personales antes de que lleguen a la base.
 type Llaves interface {
 	Cifrar(ctx context.Context, datos []byte) ([]byte, error)
-	// Huella devuelve siempre lo mismo para los mismos datos, sin dejar saber cuáles son.
-	Huella(ctx context.Context, datos []byte) ([]byte, error)
+	Huellas
 }
 
 type PasajeroProtegido struct {
@@ -23,9 +27,13 @@ type PasajeroProtegido struct {
 	Datos   []byte
 }
 
+// ViajerosProtegidos lleva las huellas del correo y del documento de quien compra, con las que se
+// cuentan sus compras y se encuentran sus ventas sin descifrar el contacto.
 type ViajerosProtegidos struct {
-	Pasajeros []PasajeroProtegido
-	Contacto  []byte
+	Pasajeros       []PasajeroProtegido
+	Contacto        []byte
+	HuellaCorreo    []byte
+	HuellaDocumento []byte
 }
 
 type Compras interface {
@@ -72,7 +80,7 @@ func (d *Datos) Guardar(ctx context.Context, compraID, titular string, viajeros 
 func (d *Datos) proteger(ctx context.Context, viajeros dominio.Viajeros) (ViajerosProtegidos, error) {
 	var protegidos ViajerosProtegidos
 	for _, p := range viajeros.Pasajeros {
-		huella, err := d.llaves.Huella(ctx, []byte(p.TipoDocumento+" "+p.NumeroDocumento))
+		huella, err := huellaDeDocumento(ctx, d.llaves, p.TipoDocumento, p.NumeroDocumento)
 		if err != nil {
 			return ViajerosProtegidos{}, err
 		}
@@ -90,7 +98,23 @@ func (d *Datos) proteger(ctx context.Context, viajeros dominio.Viajeros) (Viajer
 		return ViajerosProtegidos{}, err
 	}
 	protegidos.Contacto = contacto
+	if protegidos.HuellaCorreo, err = huellaDeCorreo(ctx, d.llaves, viajeros.Contacto.Correo); err != nil {
+		return ViajerosProtegidos{}, err
+	}
+	if protegidos.HuellaDocumento, err = huellaDeDocumento(ctx, d.llaves, viajeros.Contacto.TipoDocumento, viajeros.Contacto.NumeroDocumento); err != nil {
+		return ViajerosProtegidos{}, err
+	}
 	return protegidos, nil
+}
+
+func huellaDeCorreo(ctx context.Context, huellas Huellas, correo string) ([]byte, error) {
+	return huellas.Huella(ctx, []byte(correo))
+}
+
+// huellaDeDocumento es la misma para un pasajero, para quien compra y para quien busca su compra,
+// así una persona se reconoce en los tres papeles.
+func huellaDeDocumento(ctx context.Context, huellas Huellas, tipo, numero string) ([]byte, error) {
+	return huellas.Huella(ctx, []byte(tipo+" "+numero))
 }
 
 func (d *Datos) cifrar(ctx context.Context, valor any) ([]byte, error) {
@@ -105,13 +129,15 @@ func (d *Datos) cifrar(ctx context.Context, valor any) ([]byte, error) {
 func normalizar(v dominio.Viajeros) dominio.Viajeros {
 	pasajeros := make([]dominio.Pasajero, len(v.Pasajeros))
 	for i, p := range v.Pasajeros {
-		p.TipoDocumento = strings.ToUpper(strings.TrimSpace(p.TipoDocumento))
-		p.NumeroDocumento = strings.ToUpper(strings.TrimSpace(p.NumeroDocumento))
+		p.TipoDocumento = dominio.NormalizarDocumento(p.TipoDocumento)
+		p.NumeroDocumento = dominio.NormalizarDocumento(p.NumeroDocumento)
 		p.Nombres, p.Apellidos = strings.TrimSpace(p.Nombres), strings.TrimSpace(p.Apellidos)
 		pasajeros[i] = p
 	}
 	v.Pasajeros = pasajeros
-	v.Contacto.Correo = strings.ToLower(strings.TrimSpace(v.Contacto.Correo))
+	v.Contacto.Correo = dominio.NormalizarCorreo(v.Contacto.Correo)
+	v.Contacto.TipoDocumento = dominio.NormalizarDocumento(v.Contacto.TipoDocumento)
+	v.Contacto.NumeroDocumento = dominio.NormalizarDocumento(v.Contacto.NumeroDocumento)
 	v.Contacto.Celular, v.RUC = strings.TrimSpace(v.Contacto.Celular), strings.TrimSpace(v.RUC)
 	return v
 }

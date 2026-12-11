@@ -9,6 +9,8 @@ export interface Configuracion {
   }
   // Sin tiempo real, la web vuelve a consultar el mapa cada pocos segundos.
   tiempoReal?: { host: string; url: string }
+  // El SDK de WAF resuelve el desafío que se pide a quien compra muchas veces sin cuenta.
+  desafio?: { url: string }
 }
 
 function textoLleno(valor: unknown): valor is string {
@@ -28,10 +30,21 @@ function validar(datos: unknown): Configuracion {
     throw new Error('configuración de cognito con un endpoint inválido')
   }
   const tiempoReal = validarTiempoReal(datos)
+  const desafio = validarDesafio(datos)
   return {
     cognito: { region, clientePasajeros, clientePersonal, ...(endpoint ? { endpoint } : {}) },
     ...(tiempoReal ? { tiempoReal } : {}),
+    ...(desafio ? { desafio } : {}),
   }
+}
+
+// La dirección termina en un script que se ejecuta en la página, por eso solo se acepta HTTPS.
+function validarDesafio(datos: unknown): Configuracion['desafio'] {
+  const desafio = typeof datos === 'object' && datos !== null && 'desafio' in datos ? datos.desafio : undefined
+  if (desafio === undefined) return undefined
+  const { url } = (desafio ?? {}) as Record<string, unknown>
+  if (!textoLleno(url) || !url.startsWith('https://')) throw new Error('configuración del desafío inválida')
+  return { url }
 }
 
 function validarTiempoReal(datos: unknown): Configuracion['tiempoReal'] {

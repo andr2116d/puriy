@@ -453,3 +453,56 @@ run "con_proteccion_el_bucket_con_archivos_no_se_borra" {
     error_message = "Con protección, Terraform no debe borrar un bucket que todavía tiene archivos."
   }
 }
+
+run "con_desafio_la_web_carga_el_sdk_de_waf" {
+  command = apply
+
+  variables {
+    configuracion = {
+      cognito = {
+        region            = "sa-east-1"
+        cliente_pasajeros = "cliente-pasajeros"
+        cliente_personal  = "cliente-personal"
+      }
+      desafio = {
+        url    = "https://abc123.edge.sdk.awswaf.com/abc123/def456/"
+        origen = "https://abc123.edge.sdk.awswaf.com"
+      }
+    }
+  }
+
+  assert {
+    condition     = jsondecode(aws_s3_object.configuracion.content).desafio == { url = "https://abc123.edge.sdk.awswaf.com/abc123/def456/" }
+    error_message = "config.json debe llevar la dirección del SDK con que la web resuelve el desafío."
+  }
+
+  assert {
+    condition     = strcontains(one(one(aws_cloudfront_response_headers_policy.this.security_headers_config).content_security_policy).content_security_policy, "script-src 'self' https://abc123.edge.sdk.awswaf.com;")
+    error_message = "La CSP debe dejar cargar el script del SDK de WAF y nada más fuera de la web."
+  }
+
+  assert {
+    condition     = can(regex("connect-src [^;]*https://abc123.edge.sdk.awswaf.com", one(one(aws_cloudfront_response_headers_policy.this.security_headers_config).content_security_policy).content_security_policy))
+    error_message = "La CSP debe dejar que el SDK pida su token."
+  }
+}
+
+run "rechaza_un_sdk_de_desafio_sin_https" {
+  command = plan
+
+  variables {
+    configuracion = {
+      cognito = {
+        region            = "sa-east-1"
+        cliente_pasajeros = "cliente-pasajeros"
+        cliente_personal  = "cliente-personal"
+      }
+      desafio = {
+        url    = "http://abc123.edge.sdk.awswaf.com/abc123/def456/"
+        origen = "http://abc123.edge.sdk.awswaf.com"
+      }
+    }
+  }
+
+  expect_failures = [var.configuracion]
+}

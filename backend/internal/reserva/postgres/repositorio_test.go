@@ -351,3 +351,111 @@ func TestGuardarViajeros(t *testing.T) {
 		t.Errorf("contactos guardados = (%d, %v)", contactos, err)
 	}
 }
+
+func TestLimiteDeComprasPorContacto(t *testing.T) {
+	_, repositorio, salida := conSalida(t)
+	asiento := 0
+	comprar := func(titular string, en time.Time) dominio.Compra {
+		t.Helper()
+		asiento++
+		compra, err := apartar(t, repositorio, aplicacion.Pedido{SalidaID: salida, Tramo: limaTrujillo, Titular: titular, Asiento: asiento}, en)
+		if err != nil {
+			t.Fatalf("Apartar() = %v", err)
+		}
+		return compra
+	}
+	contacto := func(compra dominio.Compra, correo, documento string) aplicacion.ViajerosProtegidos {
+		return aplicacion.ViajerosProtegidos{
+			Pasajeros:    []aplicacion.PasajeroProtegido{{Asiento: compra.Asientos[0].Asiento, Huella: []byte(fmt.Sprintf("pasajero-%d", compra.Asientos[0].Asiento)), Datos: []byte("cifrado")}},
+			Contacto:     []byte("cifrado"),
+			HuellaCorreo: []byte(correo), HuellaDocumento: []byte(documento),
+		}
+	}
+	guardar := func(compra dominio.Compra, correo, documento string, en time.Time) error {
+		t.Helper()
+		return repositorio.GuardarViajeros(t.Context(), compra, contacto(compra, correo, documento), en)
+	}
+	primera := comprar("navegador:a", ahora)
+	segunda := comprar("navegador:b", ahora)
+	if err := guardar(primera, "ana@correo", "DNI 1", ahora); err != nil {
+		t.Fatalf("primera compra = %v", err)
+	}
+	if err := guardar(segunda, "ana@correo", "DNI 1", ahora); err != nil {
+		t.Fatalf("segunda compra = %v", err)
+	}
+
+	t.Run("no deja una tercera compra con el mismo correo desde otro navegador", func(t *testing.T) {
+		tercera := comprar("navegador:c", ahora)
+		if err := guardar(tercera, "ana@correo", "DNI 9", ahora); !errors.Is(err, dominio.ErrDemasiadasCompras) {
+			t.Errorf("GuardarViajeros() = %v, quiere %v", err, dominio.ErrDemasiadasCompras)
+		}
+	})
+
+	t.Run("no deja una tercera compra con el mismo documento y otro correo", func(t *testing.T) {
+		tercera := comprar("navegador:d", ahora)
+		if err := guardar(tercera, "otro@correo", "DNI 1", ahora); !errors.Is(err, dominio.ErrDemasiadasCompras) {
+			t.Errorf("GuardarViajeros() = %v, quiere %v", err, dominio.ErrDemasiadasCompras)
+		}
+	})
+
+	t.Run("corregir los datos de una compra no la cuenta dos veces", func(t *testing.T) {
+		if err := guardar(primera, "ana@correo", "DNI 1", ahora); err != nil {
+			t.Errorf("GuardarViajeros() = %v, quiere nil", err)
+		}
+	})
+
+	t.Run("otra persona compra sin problema", func(t *testing.T) {
+		if err := guardar(comprar("navegador:e", ahora), "luis@correo", "DNI 2", ahora); err != nil {
+			t.Errorf("GuardarViajeros() = %v, quiere nil", err)
+		}
+	})
+
+	t.Run("las compras vencidas dejan de contar", func(t *testing.T) {
+		despues := ahora.Add(dominio.DuracionDelApartado)
+		if err := guardar(comprar("navegador:f", despues), "ana@correo", "DNI 1", despues); err != nil {
+			t.Errorf("GuardarViajeros() = %v, quiere nil", err)
+		}
+	})
+}
+
+func TestLimiteDeComprasPorContactoALaVez(t *testing.T) {
+	_, repositorio, salida := conSalida(t)
+	compras := make([]dominio.Compra, 3)
+	for i := range compras {
+		compra, err := apartar(t, repositorio, aplicacion.Pedido{SalidaID: salida, Tramo: limaTrujillo, Titular: fmt.Sprintf("navegador:%d", i), Asiento: i + 1}, ahora)
+		if err != nil {
+			t.Fatalf("Apartar() = %v", err)
+		}
+		compras[i] = compra
+	}
+	var (
+		wg      sync.WaitGroup
+		mu      sync.Mutex
+		pasan   int
+		frenada int
+	)
+	for i, compra := range compras {
+		wg.Go(func() {
+			err := repositorio.GuardarViajeros(t.Context(), compra, aplicacion.ViajerosProtegidos{
+				Pasajeros:    []aplicacion.PasajeroProtegido{{Asiento: i + 1, Huella: []byte(fmt.Sprintf("pasajero-%d", i)), Datos: []byte("cifrado")}},
+				Contacto:     []byte("cifrado"),
+				HuellaCorreo: []byte("ana@correo"), HuellaDocumento: []byte("DNI 1"),
+			}, ahora)
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case err == nil:
+				pasan++
+			case errors.Is(err, dominio.ErrDemasiadasCompras):
+				frenada++
+			default:
+				t.Errorf("GuardarViajeros() = %v", err)
+			}
+		})
+	}
+	wg.Wait()
+
+	if pasan != dominio.MaximoComprasEnCurso || frenada != 1 {
+		t.Errorf("tres compras a la vez del mismo correo = %d pasan y %d frenadas, quiere %d y 1", pasan, frenada, dominio.MaximoComprasEnCurso)
+	}
+}

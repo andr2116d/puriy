@@ -38,7 +38,7 @@ func (c *comprasEnMemoria) GuardarViajeros(_ context.Context, _ dominio.Compra, 
 func TestGuardarViajeros(t *testing.T) {
 	viajeros := dominio.Viajeros{
 		Pasajeros: []dominio.Pasajero{{Asiento: 3, TipoDocumento: "pas", NumeroDocumento: " ab123456 ", Nombres: " Ana ", Apellidos: "Quispe", Nacimiento: time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC)}},
-		Contacto:  dominio.Contacto{Correo: "ana@correo.test", Celular: "987654321"},
+		Contacto:  dominio.Contacto{Correo: " Ana@Correo.test ", Celular: "987654321", TipoDocumento: "dni", NumeroDocumento: " 70000001 "},
 	}
 	compra := dominio.Compra{ID: "c-1", VenceEn: ahora.Add(time.Minute), Asientos: []dominio.Apartado{{Asiento: 3}}}
 
@@ -53,6 +53,17 @@ func TestGuardarViajeros(t *testing.T) {
 		p := compras.guardado.Pasajeros[0]
 		if string(p.Huella) != "huella:PAS AB123456" || !bytes.HasPrefix(p.Datos, []byte("cifrado:")) || !bytes.HasPrefix(compras.guardado.Contacto, []byte("cifrado:")) {
 			t.Errorf("pasajero guardado = huella %q, datos %q", p.Huella, p.Datos)
+		}
+	})
+
+	t.Run("calcula la huella del correo y del documento de quien compra", func(t *testing.T) {
+		compras := &comprasEnMemoria{compra: compra}
+
+		err := aplicacion.NuevosDatos(compras, llavesFalsas{}, func() time.Time { return ahora }).Guardar(t.Context(), "c-1", "sub-1", viajeros)
+
+		guardado := compras.guardado
+		if err != nil || string(guardado.HuellaCorreo) != "huella:ana@correo.test" || string(guardado.HuellaDocumento) != "huella:DNI 70000001" {
+			t.Errorf("Guardar() = %v con huellas %q y %q, quiere el correo y el documento normalizados", err, guardado.HuellaCorreo, guardado.HuellaDocumento)
 		}
 	})
 

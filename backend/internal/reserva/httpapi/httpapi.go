@@ -40,6 +40,7 @@ type Servicios struct {
 	Datos       Datos
 	Pagos       Pagos
 	Anulaciones Anulaciones
+	Consultas   Consultas
 }
 
 type manejador struct {
@@ -48,10 +49,11 @@ type manejador struct {
 	pagos       Pagos
 	ahora       func() time.Time
 	anulaciones Anulaciones
+	consultas   Consultas
 }
 
 func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servicios Servicios, ahora func() time.Time) {
-	m := manejador{apartados: servicios.Apartados, datos: servicios.Datos, pagos: servicios.Pagos, anulaciones: servicios.Anulaciones, ahora: ahora}
+	m := manejador{apartados: servicios.Apartados, datos: servicios.Datos, pagos: servicios.Pagos, anulaciones: servicios.Anulaciones, consultas: servicios.Consultas, ahora: ahora}
 	admitir := accesohttp.Admitir(autorizacion)
 	for ruta, funcion := range map[string]http.HandlerFunc{
 		"GET /api/salidas/{salida}/asientos":              m.mapa,
@@ -61,6 +63,7 @@ func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servi
 		"PUT /api/compras/{compra}/pasajeros":             m.guardarViajeros,
 		"GET /api/compras/{compra}/pago":                  m.resumenDePago,
 		"POST /api/compras/{compra}/pago":                 m.pagar,
+		"POST /api/mis-compras":                           m.buscarCompra,
 	} {
 		ruteador.Handle(ruta, admitir(funcion))
 	}
@@ -186,13 +189,13 @@ func (m manejador) aCompra(c dominio.Compra) compra {
 // titularDe es la cuenta de quien tiene sesión o, sin ella, su navegador.
 func titularDe(r *http.Request) (string, bool) {
 	if identidad, ok := accesohttp.IdentidadDe(r.Context()); ok {
-		return "cuenta:" + identidad.UsuarioID, true
+		return dominio.TitularDeCuenta(identidad.UsuarioID), true
 	}
 	sesion := r.Header.Get(cabeceraSesion)
 	if len(sesion) < minimoSesion || len(sesion) > maximoSesion {
 		return "", false
 	}
-	return "navegador:" + sesion, true
+	return dominio.TitularDeNavegador(sesion), true
 }
 
 type rechazo struct {
@@ -224,6 +227,7 @@ func rechazos() []rechazo {
 		{dominio.ErrYaEmbarco, http.StatusConflict, "ya-embarco", "El pasajero ya embarcó."},
 		{dominio.ErrVentaAnulada, http.StatusConflict, "venta-anulada", "La venta ya está anulada."},
 		{dominio.ErrVentaNoExiste, http.StatusNotFound, "venta-no-existe", "La venta no existe."},
+		{dominio.ErrCompraNoEncontrada, http.StatusNotFound, "compra-no-encontrada", "No encontramos una compra con ese código y documento. Revisa los dos e inténtalo otra vez."},
 	}
 }
 

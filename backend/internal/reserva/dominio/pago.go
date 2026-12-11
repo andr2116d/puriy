@@ -54,16 +54,19 @@ type AsientoCobrado struct {
 
 // Pago es un cobro con la copia de lo que se cobra, que sigue ahí aunque los apartados venzan.
 type Pago struct {
-	ID            string
-	CompraID      string
-	Titular       string
-	SalidaID      int64
-	Tramo         programacion.Tramo
-	Asientos      []AsientoCobrado
-	Contacto      []byte
-	MontoCentimos int64
-	Estado        EstadoDePago
-	Codigo        string
+	ID       string
+	CompraID string
+	Titular  string
+	SalidaID int64
+	Tramo    programacion.Tramo
+	Asientos []AsientoCobrado
+	Contacto []byte
+	// Las huellas del contacto pasan a la venta para encontrarla sin cuenta.
+	HuellaCorreo    []byte
+	HuellaDocumento []byte
+	MontoCentimos   int64
+	Estado          EstadoDePago
+	Codigo          string
 }
 
 // Sin 0, O, 1 ni I, que se confunden al dictar el código.

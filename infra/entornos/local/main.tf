@@ -301,6 +301,50 @@ module "cuentas" {
   proyecto = local.proyecto
   entorno  = local.entorno
   tema     = "cuentas"
+  colas = {
+    # La visibilidad es seis veces el tiempo límite de la Lambda, como pide AWS para una cola que la
+    # dispara.
+    vincular-compras = { tipos_evento = ["CuentaConfirmada"], visibilidad_segundos = 180 }
+  }
+}
+
+module "vinculacion" {
+  source = "../../modulos/vinculacion"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  llave_huella = {
+    alias = module.datos_personales.llave_huella_alias
+    arn   = module.datos_personales.llave_huella_arn
+  }
+}
+
+# Pasa a cada cuenta nueva las compras que su dueño hizo antes sin cuenta, con el mismo correo y
+# documento.
+module "vincular_compras" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "vincular-compras"
+  descripcion            = "Pasa a cada cuenta nueva las compras que su dueño hizo antes sin cuenta."
+  memoria_mb             = 128
+  tiempo_limite_segundos = 30
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = aws_s3_object.vincular_compras.bucket
+    clave  = aws_s3_object.vincular_compras.key
+  }
+  cola = { arn = module.cuentas.colas["vincular-compras"].arn }
+  # La política nombra la llave de huellas; format la marca como texto desde el plan, así el módulo
+  # sabe que debe crearla.
+  permisos_json     = format("%s", module.vinculacion.permisos_json)
+  variables_entorno = module.vinculacion.variables_entorno
+  base_datos = {
+    host        = "postgres"
+    resource_id = "local"
+    contrasena  = "puriy_api"
+  }
 }
 
 module "confirmar_cuenta" {

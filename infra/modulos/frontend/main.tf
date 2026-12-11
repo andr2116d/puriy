@@ -193,6 +193,7 @@ resource "aws_s3_object" "configuracion" {
       host = tiempo_real.host
       url  = "wss://${tiempo_real.dominio}/event/realtime"
     } },
+    { for desafio in var.configuracion.desafio[*] : "desafio" => { url = desafio.url } },
   ))
 
   depends_on = [aws_s3_bucket_server_side_encryption_configuration.this]
