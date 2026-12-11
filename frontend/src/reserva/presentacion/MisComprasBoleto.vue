@@ -115,6 +115,9 @@ const asientos = computed(
           </dd>
         </div>
       </dl>
+      <div class="entrada-escalonada border-t border-noche/10 pt-6">
+        <slot />
+      </div>
     </div>
 
     <footer class="perforado relative flex flex-wrap items-end justify-between gap-3 border-t-2 border-dashed border-noche/15 px-6 pt-6 pb-7 sm:px-8">

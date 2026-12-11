@@ -1,13 +1,25 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import EncabezadoSitio from '../../acceso/presentacion/EncabezadoSitio.vue'
 import MensajeError from '../../acceso/presentacion/MensajeError.vue'
 import BasePortada from '../../ui/BasePortada.vue'
+import { archivosDescargables } from '../dominio/documentos'
+import DescargaArchivos from './DescargaArchivos.vue'
 import MisComprasBoleto from './MisComprasBoleto.vue'
 import MisComprasEspera from './MisComprasEspera.vue'
 import MisComprasFormulario from './MisComprasFormulario.vue'
 import { useBusquedaCompra } from './useBusquedaCompra'
+import { useDescargas } from './useDescargas'
 
-const { consulta, errores, aviso, buscando, compra, buscar } = useBusquedaCompra()
+const { consulta, errores, aviso, buscando, compra, buscar, revisar, pedirEnlace } = useBusquedaCompra()
+const descargas = useDescargas({
+  archivos: computed(() =>
+    compra.value ? archivosDescargables(compra.value.asientos, compra.value.documentos, compra.value.anulada) : [],
+  ),
+  pedirEnlace,
+  revisar,
+})
 </script>
 
 <template>
@@ -37,7 +49,15 @@ const { consulta, errores, aviso, buscando, compra, buscar } = useBusquedaCompra
           v-if="compra"
           :key="compra.codigo"
           :compra="compra"
-        />
+        >
+          <DescargaArchivos
+            :archivos="descargas.archivos.value"
+            :descargando="descargas.descargando.value"
+            :aviso="descargas.aviso.value"
+            :dejo-de-revisar="descargas.dejoDeRevisar.value"
+            @descargar="descargas.descargar"
+          />
+        </MisComprasBoleto>
         <MisComprasEspera
           v-else
           :buscando="buscando"
