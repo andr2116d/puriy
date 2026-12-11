@@ -34,7 +34,7 @@ module "base_datos" {
   vpc_id                        = module.red.vpc_id
   subred_ids                    = module.red.subred_datos_ids
   grupos_permitidos_ids         = { api = module.api.grupo_seguridad_tareas_id }
-  clientes_proxy_ids            = { emitir-comprobante = module.comprobantes.grupo_seguridad_id }
+  clientes_proxy_ids            = { emitir-comprobante = module.acceso_base_emitir_comprobante.grupo_seguridad_id }
   clase_instancia               = "db.t4g.small"
   almacenamiento_gb             = 20
   retencion_respaldos_dias      = 35
@@ -316,16 +316,29 @@ module "documentos" {
   proteccion_borrado_habilitada = true
 }
 
-module "comprobantes" {
-  source = "../../modulos/comprobantes"
+module "acceso_base_emitir_comprobante" {
+  source = "../../modulos/acceso-base-datos"
 
   proyecto = local.proyecto
   entorno  = local.entorno
-  cola     = module.ventas.colas["emitir-comprobante"]
+  funcion  = "emitir-comprobante"
   base_datos = {
     host               = module.base_datos.proxy.endpoint
     resource_id        = module.base_datos.proxy.resource_id
     grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
+  }
+  red = {
+    vpc_id = module.red.vpc_id
+  }
+}
+
+module "comprobantes" {
+  source = "../../modulos/comprobantes"
+
+  cola = module.ventas.colas["emitir-comprobante"]
+  acceso_base_datos = {
+    permisos_json     = module.acceso_base_emitir_comprobante.permisos_json
+    variables_entorno = module.acceso_base_emitir_comprobante.variables_entorno
   }
   llave_datos = {
     alias = module.datos_personales.llave_cifrado_alias
@@ -335,9 +348,6 @@ module "comprobantes" {
     bucket_id             = module.documentos.bucket_id
     secreto_proveedor_arn = module.documentos.secreto_proveedor_arn
     permisos_emitir_json  = module.documentos.permisos_emitir_json
-  }
-  red = {
-    vpc_id = module.red.vpc_id
   }
 }
 
@@ -362,7 +372,7 @@ module "emitir_comprobante" {
   variables_entorno = module.comprobantes.variables_entorno
   red = {
     subred_ids         = module.red.subred_privada_ids
-    grupo_seguridad_id = module.comprobantes.grupo_seguridad_id
+    grupo_seguridad_id = module.acceso_base_emitir_comprobante.grupo_seguridad_id
   }
 }
 
@@ -375,6 +385,22 @@ moved {
 moved {
   from = module.comprobantes.module.funcion
   to   = module.emitir_comprobante
+}
+
+# La salida a la base de la Lambda pasó al módulo que comparten las Lambdas que entran a PostgreSQL.
+moved {
+  from = module.comprobantes.aws_security_group.this
+  to   = module.acceso_base_emitir_comprobante.aws_security_group.this
+}
+
+moved {
+  from = module.comprobantes.aws_vpc_security_group_egress_rule.https
+  to   = module.acceso_base_emitir_comprobante.aws_vpc_security_group_egress_rule.https
+}
+
+moved {
+  from = module.comprobantes.aws_vpc_security_group_egress_rule.proxy
+  to   = module.acceso_base_emitir_comprobante.aws_vpc_security_group_egress_rule.proxy
 }
 
 # Cierra el embarque de cada salida 10 minutos después de que sale el bus. La función recibe el aviso del

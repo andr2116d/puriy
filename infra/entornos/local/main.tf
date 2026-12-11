@@ -169,16 +169,26 @@ module "documentos" {
   proteccion_borrado_habilitada = false
 }
 
-module "comprobantes" {
-  source = "../../modulos/comprobantes"
+module "acceso_base_emitir_comprobante" {
+  source = "../../modulos/acceso-base-datos"
 
   proyecto = local.proyecto
   entorno  = local.entorno
-  cola     = module.ventas.colas["emitir-comprobante"]
+  funcion  = "emitir-comprobante"
   base_datos = {
     host        = "postgres"
     resource_id = "local"
     contrasena  = "puriy_api"
+  }
+}
+
+module "comprobantes" {
+  source = "../../modulos/comprobantes"
+
+  cola = module.ventas.colas["emitir-comprobante"]
+  acceso_base_datos = {
+    permisos_json     = module.acceso_base_emitir_comprobante.permisos_json
+    variables_entorno = module.acceso_base_emitir_comprobante.variables_entorno
   }
   llave_datos = {
     alias = module.datos_personales.llave_cifrado_alias

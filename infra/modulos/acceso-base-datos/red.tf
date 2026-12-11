@@ -1,11 +1,10 @@
-# Nadie entra a la Lambda: solo sale por HTTPS a SQS, KMS, S3 y Secrets Manager, y a PostgreSQL en
-# el proxy.
+# Nadie entra a la Lambda: solo sale por HTTPS a los servicios de AWS y a PostgreSQL en el proxy.
 resource "aws_security_group" "this" {
   #checkov:skip=CKV2_AWS_5:el entorno lo pone en la red de la Lambda, que la revisión del módulo no ve
   count = var.red == null ? 0 : 1
 
   name        = local.nombre
-  description = "Salida de la Lambda emitir-comprobante: HTTPS a AWS y PostgreSQL en el RDS Proxy."
+  description = "Salida de la Lambda ${var.funcion}: HTTPS a AWS y PostgreSQL en el RDS Proxy."
   vpc_id      = var.red.vpc_id
 
   tags = {
