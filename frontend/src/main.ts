@@ -21,10 +21,12 @@ import { llaveReserva } from './reserva/presentacion/llaveReserva'
 import { crearProgramacion } from './programacion/aplicacion/programacion'
 import { crearApiProgramacion } from './programacion/infraestructura/apiProgramacion'
 import { llaveProgramacion } from './programacion/presentacion/llaveProgramacion'
+import { cargarDesafio } from './compartido/desafioWaf'
 import { cargarConfiguracion } from './configuracion'
 import { crearRuteador } from './router'
 
-const { cognito, tiempoReal } = await cargarConfiguracion()
+const { cognito, tiempoReal, desafio } = await cargarConfiguracion()
+if (desafio) cargarDesafio(desafio)
 const cliente = new CognitoIdentityProviderClient({ region: cognito.region, endpoint: cognito.endpoint })
 const ahora = () => Date.now()
 
