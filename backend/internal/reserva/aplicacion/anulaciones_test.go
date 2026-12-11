@@ -105,3 +105,14 @@ func TestAnular(t *testing.T) {
 		}
 	})
 }
+
+// Mientras el embarque no registre quién subió al bus, nadie ha embarcado.
+func TestSinEmbarques(t *testing.T) {
+	var embarques aplicacion.Embarques = aplicacion.SinEmbarques{}
+
+	abordo, err := embarques.Abordo(t.Context(), "venta-1")
+
+	if err != nil || abordo {
+		t.Errorf("Abordo() = (%v, %v), quiere (false, nil)", abordo, err)
+	}
+}
