@@ -86,6 +86,22 @@ data "aws_iam_policy_document" "huella" {
       identifiers = [var.rol_api_arn]
     }
   }
+
+  # Quien busca compras por el correo o el documento solo necesita su huella, no los datos.
+  dynamic "statement" {
+    for_each = length(var.roles_huella_arns) > 0 ? [true] : []
+
+    content {
+      sid       = "OtrosRolesSoloCalculanHuellas"
+      actions   = ["kms:GenerateMac"]
+      resources = ["*"]
+
+      principals {
+        type        = "AWS"
+        identifiers = var.roles_huella_arns
+      }
+    }
+  }
 }
 
 resource "aws_kms_key" "cifrado" {
