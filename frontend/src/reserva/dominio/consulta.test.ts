@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest'
+
+import { consultaVacia, normalizarConsulta, revisarConsulta, type Consulta } from './consulta'
+
+const valida = (): Consulta => ({ codigo: 'K7Q2MP', tipoDocumento: 'DNI', numeroDocumento: '45678912' })
+
+describe('consulta de una compra', () => {
+  it('no marca nada cuando está completa', () => {
+    expect(revisarConsulta(valida())).toEqual({})
+  })
+
+  it('acepta el código en minúsculas y con espacios', () => {
+    expect(revisarConsulta({ ...valida(), codigo: ' k7q2mp ' })).toEqual({})
+  })
+
+  it.each<[string, Partial<Consulta>, string, string]>([
+    ['un código corto', { codigo: 'K7Q2' }, 'codigo', 'El código de reserva tiene 6 letras o números.'],
+    ['un código con símbolos', { codigo: 'K7Q-MP' }, 'codigo', 'El código de reserva tiene 6 letras o números.'],
+    ['sin documento', { numeroDocumento: '' }, 'numeroDocumento', 'El DNI tiene 8 dígitos.'],
+    ['un carné corto', { tipoDocumento: 'CE', numeroDocumento: '1234' }, 'numeroDocumento', 'El carné de extranjería tiene de 9 a 12 letras o números.'],
+  ])('avisa %s', (_caso, cambio, campo, mensaje) => {
+    expect(revisarConsulta({ ...valida(), ...cambio })).toEqual({ [campo]: mensaje })
+  })
+
+  it('envía el código y el documento en mayúsculas y sin espacios', () => {
+    expect(normalizarConsulta({ codigo: ' k7q2mp', tipoDocumento: 'PAS', numeroDocumento: 'ab1234 ' })).toEqual({
+      codigo: 'K7Q2MP',
+      tipoDocumento: 'PAS',
+      numeroDocumento: 'AB1234',
+    })
+  })
+
+  it('empieza vacía con DNI', () => {
+    expect(consultaVacia()).toEqual({ codigo: '', tipoDocumento: 'DNI', numeroDocumento: '' })
+  })
+})
