@@ -24,6 +24,12 @@ export const options = {
       gracefulRampDown: '30s',
     },
   },
+  thresholds: {
+    'http_req_duration{nombre:busqueda}': ['p(95)<800'],
+    'http_req_duration{nombre:servicios}': ['p(95)<800'],
+    http_req_failed: ['rate<0.01'],
+    checks: ['rate>0.99'],
+  },
 }
 
 export function setup() {
