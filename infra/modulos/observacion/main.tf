@@ -21,7 +21,7 @@ data "aws_iam_policy_document" "llave" {
   }
 
   # CloudWatch publica en el tema a nombre de la cuenta de la alarma; sin este permiso SNS rechaza el
-  # aviso porque no puede cifrarlo.
+  # aviso porque no puede cifrarlo. Las condiciones dejan usarla solo para las alarmas de esta cuenta.
   statement {
     sid       = "CloudWatchPublicaLasAlarmas"
     actions   = ["kms:Decrypt", "kms:GenerateDataKey*"]
@@ -30,6 +30,18 @@ data "aws_iam_policy_document" "llave" {
     principals {
       type        = "Service"
       identifiers = ["cloudwatch.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [data.aws_caller_identity.this.account_id]
+    }
+
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = ["arn:aws:cloudwatch:${data.aws_region.this.region}:${data.aws_caller_identity.this.account_id}:alarm:*"]
     }
   }
 }
