@@ -224,6 +224,10 @@ module "observacion" {
       lambda_function_name = module.redimensionar_foto.lambda_function_name
       cola_errores_arn     = module.redimensionar_foto.cola_errores_arn
     }
+    emitir-comprobante = {
+      lambda_function_name = module.emitir_comprobante.lambda_function_name
+      cola_errores_arn     = module.emitir_comprobante.cola_errores_arn
+    }
   }
 }
 
