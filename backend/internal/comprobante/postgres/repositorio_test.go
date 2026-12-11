@@ -53,7 +53,7 @@ func conVentas(t *testing.T, cuantas int) (*pgxpool.Pool, *postgres.Repositorio,
 }
 
 func TestVenta(t *testing.T) {
-	_, repo, ventas := conVentas(t, 1)
+	pool, repo, ventas := conVentas(t, 2)
 
 	t.Run("lee el tramo, el contacto y los asientos en orden", func(t *testing.T) {
 		venta, err := repo.Venta(t.Context(), ventas[0])
@@ -65,6 +65,36 @@ func TestVenta(t *testing.T) {
 			Asientos: []aplicacion.Asiento{
 				{Numero: 1, PrecioCentimos: 4001, Datos: []byte("pasajero 1")},
 				{Numero: 2, PrecioCentimos: 4002, Datos: []byte("pasajero 2")},
+			},
+		}
+		if diff := cmp.Diff(quiere, venta); diff != "" {
+			t.Errorf("Venta() (-quiere +obtiene):\n%s", diff)
+		}
+	})
+
+	t.Run("una venta anulada conserva sus asientos para la nota de crédito", func(t *testing.T) {
+		anulada := ventas[1]
+		if _, err := pool.Exec(t.Context(), "INSERT INTO anulaciones (venta_id, motivo, hecho_por) VALUES ($1::uuid, 'no viaja', 'supervisor-1')", anulada); err != nil {
+			t.Fatalf("anular la venta: %v", err)
+		}
+		// Como lo hace la anulación: el asiento sale de los vendidos y su copia queda en los anulados.
+		if _, err := pool.Exec(t.Context(), `WITH vendidos AS (
+				DELETE FROM asientos_vendidos WHERE venta_id = $1::uuid
+				RETURNING venta_id, salida_id, asiento, origen, destino, precio_centimos, huella, datos)
+			INSERT INTO asientos_anulados (venta_id, salida_id, asiento, origen, destino, precio_centimos, huella, datos)
+			SELECT venta_id, salida_id, asiento, origen, destino, precio_centimos, huella, datos FROM vendidos`, anulada); err != nil {
+			t.Fatalf("mover los asientos: %v", err)
+		}
+
+		venta, err := repo.Venta(t.Context(), anulada)
+		if err != nil {
+			t.Fatalf("Venta() = %v", err)
+		}
+		quiere := aplicacion.Venta{
+			ID: anulada, Origen: "Lima", Destino: "Piura", Contacto: []byte("contacto"),
+			Asientos: []aplicacion.Asiento{
+				{Numero: 3, PrecioCentimos: 4003, Datos: []byte("pasajero 3")},
+				{Numero: 4, PrecioCentimos: 4004, Datos: []byte("pasajero 4")},
 			},
 		}
 		if diff := cmp.Diff(quiere, venta); diff != "" {

@@ -58,6 +58,7 @@ func TestRuteador(t *testing.T) {
 		{nombre: "una compra sin identificarse", metodo: http.MethodGet, ruta: "/api/compras/c-1", quiere: http.StatusBadRequest},
 		{nombre: "servicios de un viaje sin token", metodo: http.MethodGet, ruta: "/api/viajes/7/servicios?sube=1&baja=2", quiere: http.StatusNotFound},
 		{nombre: "ficha de un viaje sin token", metodo: http.MethodGet, ruta: "/api/viajes/7/ficha?sube=1&baja=2", quiere: http.StatusNotFound},
+		{nombre: "anular una venta sin token", metodo: http.MethodPost, ruta: "/api/ventas/v-1/anulacion", quiere: http.StatusUnauthorized},
 	}
 	autorizacion := aplicacion.NuevaAutorizacion(verificadorQueRechaza{})
 	for _, p := range pruebas {
