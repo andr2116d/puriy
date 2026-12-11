@@ -10,9 +10,6 @@ import (
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
 )
 
-// plazoDeCobro es cuánto se espera a la pasarela antes de dejar el pago en revisión.
-const plazoDeCobro = 10 * time.Second
-
 // Cobro es lo que se le pide a la pasarela. Llave identifica el cobro, así repetirlo no cobra dos
 // veces.
 type Cobro struct {
@@ -72,7 +69,7 @@ func (p *Pagos) Pagar(ctx context.Context, compraID, titular, token string) (dom
 	}
 	// Una vez anotado, el cobro se termina aunque el pasajero cierre la página.
 	ctx = context.WithoutCancel(ctx)
-	conPlazo, cancelar := context.WithTimeout(ctx, plazoDeCobro)
+	conPlazo, cancelar := context.WithTimeout(ctx, dominio.PlazoDeCobro)
 	defer cancelar()
 	cargo, err := p.pasarela.Cobrar(conPlazo, Cobro{Token: token, MontoCentimos: pago.MontoCentimos, Llave: pago.ID})
 	var rechazo dominio.PagoRechazado

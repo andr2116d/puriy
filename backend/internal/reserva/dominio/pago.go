@@ -4,8 +4,17 @@ import (
 	"crypto/rand"
 	"errors"
 	"regexp"
+	"time"
 
 	programacion "github.com/andr2116d/puriy/backend/internal/programacion/dominio"
+)
+
+const (
+	// PlazoDeCobro es cuánto se espera a la pasarela antes de dejar el pago en revisión.
+	PlazoDeCobro = 10 * time.Second
+	// TiempoParaCobrar es lo que la compra sigue vigente desde que empieza el cobro: el plazo de la
+	// pasarela y un margen para guardar la venta.
+	TiempoParaCobrar = PlazoDeCobro + 30*time.Second
 )
 
 // EstadoDePago es en qué quedó un cobro.

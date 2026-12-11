@@ -57,6 +57,16 @@ func NuevaCompra(salidaID int64, tramo programacion.Tramo, titular string, ahora
 	return Compra{SalidaID: salidaID, Tramo: tramo, Titular: titular, VenceEn: ahora.Add(DuracionDelApartado)}
 }
 
+// VenceAlCobrar es el nuevo vencimiento de la compra cuando su cobro empieza en ahora. Si faltan
+// segundos para vencer, se alarga lo que dura el cobro, porque si no el trabajador soltaría los
+// asientos mientras se cobran y otra persona podría tomarlos, y habría que devolver el dinero.
+func (c Compra) VenceAlCobrar(ahora time.Time) time.Time {
+	if cobrando := ahora.Add(TiempoParaCobrar); cobrando.After(c.VenceEn) {
+		return cobrando
+	}
+	return c.VenceEn
+}
+
 func (c Compra) Vigente(ahora time.Time) bool {
 	return ahora.Before(c.VenceEn)
 }
