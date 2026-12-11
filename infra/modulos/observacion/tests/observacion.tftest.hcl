@@ -42,6 +42,7 @@ variables {
   ecs_service_name            = "puriy-project-dev-api"
   ecs_service_trabajador_name = "puriy-project-dev-trabajador"
   grupo_logs_api_name         = "/puriy-project/dev/api"
+  cola_comprobantes_arn       = "arn:aws:sqs:sa-east-1:123456789012:puriy-project-dev-emitir-comprobante"
   funciones = {
     redimensionar-foto = {
       lambda_function_name = "puriy-project-dev-redimensionar-foto"
@@ -380,5 +381,19 @@ run "un_pago_en_revision_avisa_con_el_primero" {
   assert {
     condition     = aws_cloudwatch_metric_alarm.pagos_en_revision.metric_name == "PagosEnRevision" && aws_cloudwatch_metric_alarm.pagos_en_revision.namespace == "puriy-project-dev/ventas" && aws_cloudwatch_metric_alarm.pagos_en_revision.threshold == 1 && aws_cloudwatch_metric_alarm.pagos_en_revision.treat_missing_data == "notBreaching"
     error_message = "Un solo pago en revisión en 5 minutos debe sonar, y sin pagos no hay nada que avisar."
+  }
+}
+
+run "un_comprobante_atrasado_avisa_a_los_15_minutos" {
+  command = plan
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.comprobantes_atrasados.namespace == "AWS/SQS" && aws_cloudwatch_metric_alarm.comprobantes_atrasados.metric_name == "ApproximateAgeOfOldestMessage" && aws_cloudwatch_metric_alarm.comprobantes_atrasados.threshold == 900
+    error_message = "La alarma debe sonar cuando el mensaje más viejo de la cola de comprobantes espera 15 minutos o más."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.comprobantes_atrasados.dimensions["QueueName"] == "puriy-project-dev-emitir-comprobante" && aws_cloudwatch_metric_alarm.comprobantes_atrasados.treat_missing_data == "notBreaching"
+    error_message = "La alarma mira la cola de comprobantes por su nombre, y una cola vacía no es una alarma."
   }
 }

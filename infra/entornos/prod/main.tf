@@ -214,6 +214,7 @@ module "observacion" {
   ecs_service_name            = module.api.ecs_service_name
   ecs_service_trabajador_name = module.api.ecs_service_trabajador_name
   grupo_logs_api_name         = module.api.grupo_logs_name
+  cola_comprobantes_arn       = module.ventas.colas["emitir-comprobante"].arn
 
   funciones = {
     redimensionar-foto = {
