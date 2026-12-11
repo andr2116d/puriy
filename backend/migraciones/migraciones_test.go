@@ -583,3 +583,41 @@ func TestAnulaciones(t *testing.T) {
 		quiereCodigo(t, ejecutar(t, pool, "DELETE FROM anulaciones WHERE venta_id = $1", venta), codigoSinPrivilegios)
 	})
 }
+
+func TestAsientosAnulados(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	salida := insertarSalida(t, pool)
+	primera := insertarVenta(t, pool, salida, "ABC234")
+	segunda := insertarVenta(t, pool, salida, "BCD345")
+	sinAnular := insertarVenta(t, pool, salida, "CDE456")
+	const anular = "INSERT INTO anulaciones (venta_id, motivo, hecho_por) VALUES ($1, 'no viaja', 'supervisor-1')"
+	const guardar = `INSERT INTO asientos_anulados (venta_id, salida_id, asiento, origen, destino, precio_centimos, huella, datos)
+		VALUES ($1, $2, $3, 1, 2, $4, '\x01'::bytea, '\x02'::bytea)`
+	ejecutarSinError(t, pool, anular, primera)
+	ejecutarSinError(t, pool, anular, segunda)
+	ejecutarSinError(t, pool, guardar, primera, salida, 1, 4500)
+
+	t.Run("el mismo asiento se anula en ventas distintas", func(t *testing.T) {
+		ejecutarSinError(t, pool, guardar, segunda, salida, 1, 4500)
+	})
+
+	t.Run("solo se guardan asientos de una venta anulada", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, guardar, sinAnular, salida, 1, 4500), codigoSinReferencia)
+	})
+
+	t.Run("una venta no repite un asiento", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, guardar, primera, salida, 1, 4500), codigoRepetido)
+	})
+
+	t.Run("el precio es mayor que cero", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, guardar, primera, salida, 2, 0), codigoRestriccion)
+	})
+
+	t.Run("la API no puede corregir un asiento anulado", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, "UPDATE asientos_anulados SET precio_centimos = 1 WHERE venta_id = $1", primera), codigoSinPrivilegios)
+	})
+
+	t.Run("la API no puede borrar un asiento anulado", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, "DELETE FROM asientos_anulados WHERE venta_id = $1", primera), codigoSinPrivilegios)
+	})
+}
