@@ -1,0 +1,60 @@
+# La API anota «pago en revisión» cuando no sabe qué pasó con el dinero: la venta ni se confirmó ni
+# se rechazó. Un solo caso ya necesita que alguien lo resuelva.
+resource "aws_cloudwatch_log_metric_filter" "pagos_en_revision" {
+  name           = "${local.nombre}-pagos-en-revision"
+  log_group_name = var.grupo_logs_api_name
+  pattern        = "{ $.msg = \"pago en revisión\" }"
+
+  metric_transformation {
+    name      = "PagosEnRevision"
+    namespace = "${local.nombre}/ventas"
+    value     = "1"
+  }
+}
+
+# Sin pagos en revisión no hay datos, y eso es lo normal: un dato que falta no cuenta como alarma.
+resource "aws_cloudwatch_metric_alarm" "pagos_en_revision" {
+  alarm_name          = "${local.nombre}-pagos-en-revision"
+  alarm_description   = "Un pago quedó en revisión: la API no supo si el dinero se cobró y hay que resolverlo."
+  namespace           = aws_cloudwatch_log_metric_filter.pagos_en_revision.metric_transformation[0].namespace
+  metric_name         = aws_cloudwatch_log_metric_filter.pagos_en_revision.metric_transformation[0].name
+  statistic           = "Sum"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = 1
+  period              = 300
+  evaluation_periods  = 1
+  treat_missing_data  = "notBreaching"
+  actions_enabled     = true
+  alarm_actions       = [aws_sns_topic.this.arn]
+  ok_actions          = [aws_sns_topic.this.arn]
+
+  tags = {
+    Name = "${local.nombre}-pagos-en-revision"
+  }
+}
+
+# Cada venta y cada anulación espera aquí su comprobante. Si el mensaje más viejo lleva 15 minutos,
+# la Lambda no está procesando: una anulación sin nota de crédito deja una devolución sin cerrar.
+resource "aws_cloudwatch_metric_alarm" "comprobantes_atrasados" {
+  alarm_name          = "${local.nombre}-comprobantes-atrasados"
+  alarm_description   = "El mensaje más viejo de la cola de comprobantes espera 15 minutos o más: las ventas y las anulaciones no están emitiendo su comprobante."
+  namespace           = "AWS/SQS"
+  metric_name         = "ApproximateAgeOfOldestMessage"
+  statistic           = "Maximum"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = 900
+  period              = 300
+  evaluation_periods  = 1
+  treat_missing_data  = "notBreaching"
+  actions_enabled     = true
+  alarm_actions       = [aws_sns_topic.this.arn]
+  ok_actions          = [aws_sns_topic.this.arn]
+
+  dimensions = {
+    QueueName = element(split(":", var.cola_comprobantes_arn), 5)
+  }
+
+  tags = {
+    Name = "${local.nombre}-comprobantes-atrasados"
+  }
+}

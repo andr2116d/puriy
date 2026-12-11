@@ -44,6 +44,23 @@ variable "ecs_service_trabajador_name" {
   nullable    = false
 }
 
+variable "grupo_logs_api_name" {
+  type        = string
+  description = "Grupo de logs de CloudWatch de la API, donde se cuentan los pagos que quedan en revisión."
+  nullable    = false
+}
+
+variable "cola_comprobantes_arn" {
+  type        = string
+  description = "Cola donde llegan las ventas y las anulaciones que emiten su comprobante. Si su mensaje más viejo espera demasiado, algo no se está procesando."
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^arn:aws:sqs:[a-z0-9-]+:[0-9]{12}:.+$", var.cola_comprobantes_arn))
+    error_message = "La cola de comprobantes debe ser el ARN de una cola de SQS."
+  }
+}
+
 variable "funciones" {
   type = map(object({
     lambda_function_name = string
