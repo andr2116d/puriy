@@ -5,7 +5,7 @@
 import http from 'k6/http'
 import { check, sleep } from 'k6'
 
-import { consultaDeFeriado, leerCiudades } from './comun.js'
+import { alAzar, consultaDeFeriado, leerCiudades } from './comun.js'
 
 const url = __ENV.PURIY_URL
 const personas = Number(__ENV.PERSONAS || 1800)
@@ -34,7 +34,24 @@ export default function ({ ciudades }) {
   const busqueda = http.get(`${url}/api/viajes?${consultaDeFeriado(ciudades)}`, { tags: { nombre: 'busqueda' } })
   check(busqueda, {
     'la búsqueda responde 200': (r) => r.status === 200,
+    'trae viajes y conexiones': (r) => r.status === 200 && Array.isArray(r.json('viajes')) && Array.isArray(r.json('conexiones')),
   })
-  // Una persona mira los resultados antes de hacer otra cosa.
+  const viajes = busqueda.status === 200 ? busqueda.json('viajes') : []
+  // Una persona mira los resultados antes de entrar a un viaje.
   sleep(1 + Math.random() * 4)
+  if (!Array.isArray(viajes) || viajes.length === 0) return
+
+  const viaje = alAzar(viajes)
+  const consulta = `sube=${viaje.sube.orden}&baja=${viaje.baja.orden}`
+  // 409 también es correcto: el viaje dejó de venderse entre la búsqueda y la elección.
+  const servicios = http.get(`${url}/api/viajes/${viaje.salidaId}/servicios?${consulta}`, {
+    tags: { nombre: 'servicios' },
+    responseCallback: http.expectedStatuses(200, 409),
+  })
+  check(servicios, {
+    'los servicios responden 200 o 409': (r) => r.status === 200 || r.status === 409,
+    'traen el precio': (r) => r.status !== 200 || (Array.isArray(r.json('servicios')) && r.json('servicios').length > 0),
+  })
+  // Compara los servicios antes de volver a buscar.
+  sleep(2 + Math.random() * 6)
 }
