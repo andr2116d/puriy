@@ -407,3 +407,12 @@ run "un_comprobante_atrasado_avisa_a_los_15_minutos" {
     error_message = "La alarma mira la cola de comprobantes por su nombre, y una cola vacía no es una alarma."
   }
 }
+
+run "el_modulo_dice_que_lambdas_vigila" {
+  command = plan
+
+  assert {
+    condition     = length(output.funciones_vigiladas) == 1 && contains(output.funciones_vigiladas, "redimensionar-foto")
+    error_message = "El módulo debe devolver la clave de cada Lambda que vigila, para que el entorno compruebe que ninguna quedó sin alarmas."
+  }
+}
