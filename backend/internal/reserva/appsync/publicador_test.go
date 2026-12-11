@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/credentials"
 
@@ -25,15 +26,16 @@ func TestPublicar(t *testing.T) {
 	}
 	for _, p := range pruebas {
 		t.Run(p.nombre, func(t *testing.T) {
-			var cuerpo, firma, ruta string
+			var cuerpo, firma, ruta, fechaFirmada string
 			servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				leido, _ := io.ReadAll(r.Body)
-				cuerpo, firma, ruta = string(leido), r.Header.Get("Authorization"), r.URL.Path
+				cuerpo, firma, ruta, fechaFirmada = string(leido), r.Header.Get("Authorization"), r.URL.Path, r.Header.Get("X-Amz-Date")
 				w.WriteHeader(p.estado)
 				_, _ = io.WriteString(w, p.respuesta)
 			}))
 			defer servidor.Close()
-			publicador := appsync.NuevoPublicador(servidor.Client(), servidor.URL+"/event", "sa-east-1", credentials.NewStaticCredentialsProvider("id", "secreto", ""))
+			ahora := time.Date(2027, 1, 10, 15, 4, 5, 0, time.UTC)
+			publicador := appsync.NuevoPublicador(servidor.Client(), servidor.URL+"/event", "sa-east-1", credentials.NewStaticCredentialsProvider("id", "secreto", ""), func() time.Time { return ahora })
 
 			err := publicador.Publicar(t.Context(), 7, []byte(`{"asiento":12}`))
 
@@ -43,8 +45,8 @@ func TestPublicar(t *testing.T) {
 			if ruta != "/event" || cuerpo != `{"channel":"salidas/7","events":["{\"asiento\":12}"]}` {
 				t.Errorf("pedido a %s con %s", ruta, cuerpo)
 			}
-			if !strings.Contains(firma, "/sa-east-1/appsync/aws4_request") {
-				t.Errorf("firma = %q, quiere una firma de IAM para appsync", firma)
+			if !strings.Contains(firma, "20270110/sa-east-1/appsync/aws4_request") || fechaFirmada != "20270110T150405Z" {
+				t.Errorf("firma = %q con fecha %q, quiere una firma de IAM para appsync con la hora del reloj", firma, fechaFirmada)
 			}
 		})
 	}

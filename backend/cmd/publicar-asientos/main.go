@@ -40,6 +40,6 @@ func construir(ctx context.Context, variable func(string) string) (*cola.Manejad
 	if err != nil {
 		return nil, fmt.Errorf("configurar las credenciales de AWS: %w", err)
 	}
-	publicador := appsync.NuevoPublicador(&http.Client{Timeout: esperaDeAppSync}, url, cfg.Region, cfg.Credentials)
+	publicador := appsync.NuevoPublicador(&http.Client{Timeout: esperaDeAppSync}, url, cfg.Region, cfg.Credentials, time.Now)
 	return cola.NuevoManejador(publicador), nil
 }
