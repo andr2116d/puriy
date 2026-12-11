@@ -227,6 +227,62 @@ module "emitir_comprobante" {
   variables_entorno = module.comprobantes.variables_entorno
 }
 
+module "cuentas" {
+  source = "../../modulos/mensajeria"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  tema     = "cuentas"
+  colas = {
+    vincular-compras = { tipos_evento = ["CuentaConfirmada"], visibilidad_segundos = 180 }
+  }
+}
+
+module "acceso_base_vincular_compras" {
+  source = "../../modulos/acceso-base-datos"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  funcion  = "vincular-compras"
+  base_datos = {
+    host        = "postgres"
+    resource_id = "local"
+    contrasena  = "puriy_api"
+  }
+}
+
+module "vinculacion" {
+  source = "../../modulos/vinculacion"
+
+  acceso_base_datos = {
+    permisos_json     = module.acceso_base_vincular_compras.permisos_json
+    variables_entorno = module.acceso_base_vincular_compras.variables_entorno
+  }
+  llave_huella = {
+    alias = module.datos_personales.llave_huella_alias
+    arn   = module.datos_personales.llave_huella_arn
+  }
+}
+
+module "vincular_compras" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "vincular-compras"
+  descripcion            = "Pasa a cada cuenta nueva las compras que su dueño hizo antes sin cuenta."
+  memoria_mb             = 128
+  tiempo_limite_segundos = 30
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = aws_s3_object.vincular_compras.bucket
+    clave  = aws_s3_object.vincular_compras.key
+  }
+  cola              = { arn = module.cuentas.colas["vincular-compras"].arn }
+  permisos_json     = format("%s", module.vinculacion.permisos_json)
+  variables_entorno = module.vinculacion.variables_entorno
+}
+
 # Los documentos y la Lambda vivían dentro del módulo comprobantes; se mueven sin volver a crearlos.
 moved {
   from = module.comprobantes.module.documentos

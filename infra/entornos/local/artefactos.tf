@@ -50,3 +50,9 @@ resource "aws_s3_object" "emitir_comprobante" {
   key    = "lambdas/emitir-comprobante/${filemd5("${var.carpeta_funciones}/emitir-comprobante.zip")}.zip"
   source = "${var.carpeta_funciones}/emitir-comprobante.zip"
 }
+
+resource "aws_s3_object" "vincular_compras" {
+  bucket = aws_s3_bucket.artefactos.id
+  key    = "lambdas/vincular-compras/${filemd5("${var.carpeta_funciones}/vincular-compras.zip")}.zip"
+  source = "${var.carpeta_funciones}/vincular-compras.zip"
+}

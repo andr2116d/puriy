@@ -29,12 +29,15 @@ module "red" {
 module "base_datos" {
   source = "../../modulos/base-datos"
 
-  proyecto                      = local.proyecto
-  entorno                       = local.entorno
-  vpc_id                        = module.red.vpc_id
-  subred_ids                    = module.red.subred_datos_ids
-  grupos_permitidos_ids         = { api = module.api.grupo_seguridad_tareas_id }
-  clientes_proxy_ids            = { emitir-comprobante = module.acceso_base_emitir_comprobante.grupo_seguridad_id }
+  proyecto              = local.proyecto
+  entorno               = local.entorno
+  vpc_id                = module.red.vpc_id
+  subred_ids            = module.red.subred_datos_ids
+  grupos_permitidos_ids = { api = module.api.grupo_seguridad_tareas_id }
+  clientes_proxy_ids = {
+    emitir-comprobante = module.acceso_base_emitir_comprobante.grupo_seguridad_id
+    vincular-compras   = module.acceso_base_vincular_compras.grupo_seguridad_id
+  }
   clase_instancia               = "db.t4g.micro"
   almacenamiento_gb             = 20
   retencion_respaldos_dias      = 7
@@ -225,6 +228,10 @@ module "observacion" {
       lambda_function_name = module.redimensionar_foto.lambda_function_name
       cola_errores_arn     = module.redimensionar_foto.cola_errores_arn
     }
+    vincular-compras = {
+      lambda_function_name = module.vincular_compras.lambda_function_name
+      cola_errores_arn     = module.cuentas.colas_errores_arn["vincular-compras"]
+    }
   }
 }
 
@@ -279,6 +286,8 @@ module "datos_personales" {
   rol_api_arn = "arn:aws:iam::${var.cuenta_id}:role/${module.api.rol_tarea_name}"
   # La Lambda de comprobantes lee el contacto y el primer pasajero de cada venta.
   roles_descifrar_arns = ["arn:aws:iam::${var.cuenta_id}:role/${module.emitir_comprobante.rol_name}"]
+  # La Lambda de vinculación busca las compras por la huella del correo y del documento.
+  roles_huella_arns = ["arn:aws:iam::${var.cuenta_id}:role/${module.vincular_compras.rol_name}"]
 }
 
 # La llave de la pasarela de pagos. La salida hacia Culqi ya la dan el firewall de DNS del módulo red
@@ -374,6 +383,71 @@ module "emitir_comprobante" {
   red = {
     subred_ids         = module.red.subred_privada_ids
     grupo_seguridad_id = module.acceso_base_emitir_comprobante.grupo_seguridad_id
+  }
+}
+
+# CuentaConfirmada llega aquí cuando alguien crea su cuenta; la cola dispara la Lambda que le pasa
+# las compras que hizo antes sin cuenta con el mismo correo y documento.
+module "cuentas" {
+  source = "../../modulos/mensajeria"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  tema     = "cuentas"
+  colas = {
+    vincular-compras = { tipos_evento = ["CuentaConfirmada"], visibilidad_segundos = 180 }
+  }
+}
+
+module "acceso_base_vincular_compras" {
+  source = "../../modulos/acceso-base-datos"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  funcion  = "vincular-compras"
+  base_datos = {
+    host               = module.base_datos.proxy.endpoint
+    resource_id        = module.base_datos.proxy.resource_id
+    grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
+  }
+  red = {
+    vpc_id = module.red.vpc_id
+  }
+}
+
+module "vinculacion" {
+  source = "../../modulos/vinculacion"
+
+  acceso_base_datos = {
+    permisos_json     = module.acceso_base_vincular_compras.permisos_json
+    variables_entorno = module.acceso_base_vincular_compras.variables_entorno
+  }
+  llave_huella = {
+    alias = module.datos_personales.llave_huella_alias
+    arn   = module.datos_personales.llave_huella_arn
+  }
+}
+
+module "vincular_compras" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "vincular-compras"
+  descripcion            = "Pasa a cada cuenta nueva las compras que su dueño hizo antes sin cuenta."
+  memoria_mb             = 128
+  tiempo_limite_segundos = 30
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/vincular-compras/${var.etiqueta_backend}.zip"
+  }
+  cola              = { arn = module.cuentas.colas["vincular-compras"].arn }
+  permisos_json     = format("%s", module.vinculacion.permisos_json)
+  variables_entorno = module.vinculacion.variables_entorno
+  red = {
+    subred_ids         = module.red.subred_privada_ids
+    grupo_seguridad_id = module.acceso_base_vincular_compras.grupo_seguridad_id
   }
 }
 
