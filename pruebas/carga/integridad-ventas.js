@@ -66,7 +66,9 @@ function asientosLibres(viaje) {
 // apartadas es por titular y no debe frenar a las demás.
 export default function (viaje) {
   const sesion = `k6-integridad-${String(__VU).padStart(6, '0')}-${Date.now()}`
-  intentarApartar(viaje, sesion)
+  const apartado = intentarApartar(viaje, sesion)
+  if (apartado === null) return
+  comprar(apartado, sesion)
 }
 
 // Prueba los asientos en orden al azar hasta que uno se aparta o todos están ocupados. Devuelve el
@@ -89,6 +91,7 @@ function intentarApartar(viaje, sesion) {
       return { asiento, compra: respuesta.json('id') }
     }
     rechazosPorAsientoOcupado.add(1)
+    const pagosAprobados = new Counter('pagos_aprobados')
   }
   return null
 }
@@ -100,4 +103,29 @@ function barajar(lista) {
     ;[copia[i], copia[j]] = [copia[j], copia[i]]
   }
   return copia
+}
+
+// Quien consiguió su asiento llena los datos del pasajero y paga con la tarjeta de prueba aprobada.
+// El documento sale del número de la persona virtual para que ninguna repita pasajero en el viaje.
+function comprar({ asiento, compra }, sesion) {
+  const cabeceras = { 'Content-Type': 'application/json', 'X-Sesion-Compra': sesion }
+  const documento = String(10000000 + __VU)
+  const datos = http.put(
+    `${url}/api/compras/${compra}/pasajeros`,
+    JSON.stringify({
+      pasajeros: [
+        { asiento, tipoDocumento: 'DNI', numeroDocumento: documento, nombres: 'Prueba', apellidos: `Carga ${__VU}`, fechaNacimiento: '1990-05-17' },
+      ],
+      contacto: { correo: `carga${__VU}@example.com`, celular: `9${documento}` },
+    }),
+    { headers: cabeceras, tags: { nombre: 'datos' } },
+  )
+  if (!check(datos, { 'guarda los datos del pasajero': (r) => r.status === 204 })) return
+
+  const pago = http.post(`${url}/api/compras/${compra}/pago`, JSON.stringify({ token: 'tkn_prueba_aprobada' }), {
+    headers: cabeceras,
+    tags: { nombre: 'pago' },
+  })
+  const aprobado = check(pago, { 'el pago se aprueba': (r) => r.status === 201 && r.json('estado') === 'aprobado' })
+  if (aprobado) pagosAprobados.add(1)
 }
