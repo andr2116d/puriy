@@ -29,12 +29,13 @@ mock_provider "aws" {
 }
 
 variables {
-  proyecto   = "puriy-project"
-  entorno    = "dev"
-  vpc_id     = "vpc-0123456789abcdef0"
-  subred_ids = ["subnet-0123456789abcdef0", "subnet-0fedcba9876543210"]
-  tipo_nodo  = "cache.t4g.micro"
-  nodos      = 1
+  proyecto                      = "puriy-project"
+  entorno                       = "dev"
+  vpc_id                        = "vpc-0123456789abcdef0"
+  subred_ids                    = ["subnet-0123456789abcdef0", "subnet-0fedcba9876543210"]
+  tipo_nodo                     = "cache.t4g.micro"
+  nodos                         = 1
+  proteccion_borrado_habilitada = true
 }
 
 run "la_cache_es_valkey_privada_en_las_subredes_de_datos" {
@@ -166,4 +167,26 @@ run "rechaza_un_tipo_que_no_es_de_elasticache" {
   }
 
   expect_failures = [var.tipo_nodo]
+}
+
+run "sin_proteccion_el_nombre_del_secreto_queda_libre" {
+  command = apply
+
+  variables {
+    proteccion_borrado_habilitada = false
+  }
+
+  assert {
+    condition     = aws_secretsmanager_secret.this.recovery_window_in_days == 0
+    error_message = "Sin protección, el entorno se vuelve a crear cada día y el nombre del secreto debe quedar libre al borrarlo."
+  }
+}
+
+run "con_proteccion_el_secreto_se_puede_recuperar" {
+  command = apply
+
+  assert {
+    condition     = aws_secretsmanager_secret.this.recovery_window_in_days == 7
+    error_message = "Con protección, un secreto borrado debe poder recuperarse por 7 días."
+  }
 }

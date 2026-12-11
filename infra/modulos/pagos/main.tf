@@ -47,8 +47,8 @@ resource "aws_secretsmanager_secret" "this" {
   name        = local.nombre
   description = "Llave secreta de la pasarela de pagos de ${var.entorno}."
   kms_key_id  = aws_kms_key.this.arn
-  # En local el entorno se vuelve a crear seguido y el nombre debe quedar libre de inmediato.
-  recovery_window_in_days = var.entorno == "local" ? 0 : 7
+  # Sin protección el entorno se vuelve a crear seguido y el nombre debe quedar libre de inmediato.
+  recovery_window_in_days = var.proteccion_borrado_habilitada ? 7 : 0
 
   tags = {
     Name = local.nombre

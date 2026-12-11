@@ -24,8 +24,9 @@ data "aws_region" "this" {}
 module "documentos" {
   source = "../documentos"
 
-  proyecto = var.proyecto
-  entorno  = var.entorno
+  proyecto                      = var.proyecto
+  entorno                       = var.entorno
+  proteccion_borrado_habilitada = var.proteccion_borrado_habilitada
 }
 
 # Los permisos de los documentos, más leer los datos cifrados de la venta y entrar a la base.

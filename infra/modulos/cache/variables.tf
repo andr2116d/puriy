@@ -83,3 +83,9 @@ variable "nodos" {
     error_message = "La caché corre con uno o dos nodos."
   }
 }
+
+variable "proteccion_borrado_habilitada" {
+  type        = bool
+  description = "Si el secreto borrado se puede recuperar por 7 días. Sin protección, su nombre queda libre al instante y el entorno se puede destruir y volver a crear, como dev cada noche."
+  nullable    = false
+}

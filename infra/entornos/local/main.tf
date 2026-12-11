@@ -42,11 +42,12 @@ module "proteccion" {
 module "medios" {
   source = "../../modulos/medios"
 
-  proyecto                  = local.proyecto
-  entorno                   = local.entorno
-  web_acl_arn               = module.proteccion.web_acl_arn
-  funcion_redimensionar_arn = module.redimensionar_foto.lambda_function_arn
-  origenes_permitidos       = ["http://localhost:5173"]
+  proyecto                      = local.proyecto
+  entorno                       = local.entorno
+  proteccion_borrado_habilitada = false
+  web_acl_arn                   = module.proteccion.web_acl_arn
+  funcion_redimensionar_arn     = module.redimensionar_foto.lambda_function_arn
+  origenes_permitidos           = ["http://localhost:5173"]
 }
 
 module "redimensionar_foto" {
@@ -141,8 +142,9 @@ module "datos_personales" {
 module "pagos" {
   source = "../../modulos/pagos"
 
-  proyecto = local.proyecto
-  entorno  = local.entorno
+  proyecto                      = local.proyecto
+  entorno                       = local.entorno
+  proteccion_borrado_habilitada = false
 }
 
 # El trabajador publica aquí VentaConfirmada y la cola de comprobantes dispara su Lambda.
@@ -162,8 +164,9 @@ module "ventas" {
 module "comprobantes" {
   source = "../../modulos/comprobantes"
 
-  proyecto = local.proyecto
-  entorno  = local.entorno
+  proyecto                      = local.proyecto
+  entorno                       = local.entorno
+  proteccion_borrado_habilitada = false
   codigo = {
     bucket = aws_s3_object.emitir_comprobante.bucket
     clave  = aws_s3_object.emitir_comprobante.key

@@ -78,3 +78,9 @@ variable "retencion_logs_dias" {
   description = "Días que se guardan los logs de la Lambda."
   nullable    = false
 }
+
+variable "proteccion_borrado_habilitada" {
+  type        = bool
+  description = "Si el bucket de los comprobantes y la credencial del proveedor quedan protegidos al borrar. Sin protección, el entorno se puede destruir y volver a crear, como dev cada noche y local cada vez que se levanta."
+  nullable    = false
+}

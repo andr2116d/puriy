@@ -43,8 +43,9 @@ mock_provider "aws" {
 }
 
 variables {
-  proyecto = "puriy-project"
-  entorno  = "dev"
+  proyecto                      = "puriy-project"
+  entorno                       = "dev"
+  proteccion_borrado_habilitada = true
 }
 
 run "el_bucket_es_privado_y_se_cifra_con_una_llave_propia_que_rota" {
@@ -120,15 +121,24 @@ run "la_lambda_solo_escribe_bajo_las_ventas_y_lee_su_credencial" {
   }
 }
 
-run "en_local_el_secreto_se_borra_de_inmediato" {
+run "sin_proteccion_se_borra_todo_y_el_nombre_del_secreto_queda_libre" {
   command = apply
 
   variables {
-    entorno = "local"
+    proteccion_borrado_habilitada = false
   }
 
   assert {
-    condition     = aws_secretsmanager_secret.proveedor.recovery_window_in_days == 0
-    error_message = "En local el entorno se recrea seguido y el nombre del secreto debe quedar libre."
+    condition     = aws_secretsmanager_secret.proveedor.recovery_window_in_days == 0 && aws_s3_bucket.this.force_destroy
+    error_message = "Sin protección, el entorno se vuelve a crear seguido: el bucket debe borrarse con sus archivos y el nombre del secreto debe quedar libre."
+  }
+}
+
+run "con_proteccion_el_secreto_se_puede_recuperar" {
+  command = apply
+
+  assert {
+    condition     = aws_secretsmanager_secret.proveedor.recovery_window_in_days == 7 && !aws_s3_bucket.this.force_destroy
+    error_message = "Con protección, el secreto borrado debe poder recuperarse por 7 días y el bucket con archivos no debe borrarse."
   }
 }

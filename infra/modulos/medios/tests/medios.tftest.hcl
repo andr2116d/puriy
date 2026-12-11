@@ -42,11 +42,12 @@ mock_provider "aws" {
 }
 
 variables {
-  proyecto                  = "puriy-project"
-  entorno                   = "dev"
-  web_acl_arn               = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/puriy-project-dev-web/00000000-0000-0000-0000-000000000000"
-  funcion_redimensionar_arn = "arn:aws:lambda:sa-east-1:123456789012:function:puriy-project-dev-redimensionar-foto"
-  origenes_permitidos       = ["https://dev.puriy.andr2116d.online"]
+  proyecto                      = "puriy-project"
+  entorno                       = "dev"
+  web_acl_arn                   = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/puriy-project-dev-web/00000000-0000-0000-0000-000000000000"
+  funcion_redimensionar_arn     = "arn:aws:lambda:sa-east-1:123456789012:function:puriy-project-dev-redimensionar-foto"
+  origenes_permitidos           = ["https://dev.puriy.andr2116d.online"]
+  proteccion_borrado_habilitada = true
 }
 
 run "las_fotos_quedan_en_un_bucket_privado_cifrado_y_versionado" {
@@ -265,5 +266,27 @@ run "entrega_los_origenes_que_la_web_debe_permitir" {
   assert {
     condition     = output.origen_subida == "https://${aws_s3_bucket.this.id}.s3.sa-east-1.amazonaws.com"
     error_message = "La web debe poder subir el original al bucket con el enlace firmado, que apunta al bucket en su región."
+  }
+}
+
+run "sin_proteccion_el_bucket_se_borra_con_sus_archivos" {
+  command = apply
+
+  variables {
+    proteccion_borrado_habilitada = false
+  }
+
+  assert {
+    condition     = aws_s3_bucket.this.force_destroy
+    error_message = "Sin protección, el entorno se destruye cada noche y el bucket debe poder borrarse aunque tenga archivos."
+  }
+}
+
+run "con_proteccion_el_bucket_con_archivos_no_se_borra" {
+  command = apply
+
+  assert {
+    condition     = !aws_s3_bucket.this.force_destroy
+    error_message = "Con protección, Terraform no debe borrar un bucket que todavía tiene archivos."
   }
 }

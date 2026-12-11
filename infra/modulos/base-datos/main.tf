@@ -67,8 +67,8 @@ resource "aws_db_instance" "this" {
 
   backup_retention_period    = var.retencion_respaldos_dias
   copy_tags_to_snapshot      = true
-  skip_final_snapshot        = false
-  final_snapshot_identifier  = "${local.nombre}-final"
+  skip_final_snapshot        = !var.proteccion_borrado_habilitada
+  final_snapshot_identifier  = var.proteccion_borrado_habilitada ? "${local.nombre}-final" : null
   deletion_protection        = var.proteccion_borrado_habilitada
   auto_minor_version_upgrade = true
 

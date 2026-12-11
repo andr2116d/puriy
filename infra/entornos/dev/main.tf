@@ -45,13 +45,14 @@ module "base_datos" {
 module "cache" {
   source = "../../modulos/cache"
 
-  proyecto              = local.proyecto
-  entorno               = local.entorno
-  vpc_id                = module.red.vpc_id
-  subred_ids            = module.red.subred_datos_ids
-  grupos_permitidos_ids = { api = module.api.grupo_seguridad_tareas_id }
-  tipo_nodo             = "cache.t4g.micro"
-  nodos                 = 1
+  proyecto                      = local.proyecto
+  entorno                       = local.entorno
+  proteccion_borrado_habilitada = false
+  vpc_id                        = module.red.vpc_id
+  subred_ids                    = module.red.subred_datos_ids
+  grupos_permitidos_ids         = { api = module.api.grupo_seguridad_tareas_id }
+  tipo_nodo                     = "cache.t4g.micro"
+  nodos                         = 1
 }
 
 module "identidad" {
@@ -133,14 +134,15 @@ module "api" {
 module "frontend" {
   source = "../../modulos/frontend"
 
-  proyecto        = local.proyecto
-  entorno         = local.entorno
-  dominio         = local.dominio
-  zona_id         = data.aws_route53_zone.puriy.zone_id
-  web_acl_arn     = module.proteccion.web_acl_arn
-  vpc_id          = module.red.vpc_id
-  balanceador_arn = module.api.balanceador_arn
-  dominio_api     = module.api.certificado_domain_name
+  proyecto                      = local.proyecto
+  entorno                       = local.entorno
+  proteccion_borrado_habilitada = false
+  dominio                       = local.dominio
+  zona_id                       = data.aws_route53_zone.puriy.zone_id
+  web_acl_arn                   = module.proteccion.web_acl_arn
+  vpc_id                        = module.red.vpc_id
+  balanceador_arn               = module.api.balanceador_arn
+  dominio_api                   = module.api.certificado_domain_name
 
   # La web muestra las fotos desde su CloudFront y sube los originales directo al bucket.
   origenes_imagenes = [module.medios.origen_fotos]
@@ -162,12 +164,13 @@ module "frontend" {
 module "medios" {
   source = "../../modulos/medios"
 
-  proyecto                  = local.proyecto
-  entorno                   = local.entorno
-  web_acl_arn               = module.proteccion.web_acl_arn
-  funcion_redimensionar_arn = module.redimensionar_foto.lambda_function_arn
-  rol_subida_name           = module.api.rol_tarea_name
-  origenes_permitidos       = ["https://${local.dominio}"]
+  proyecto                      = local.proyecto
+  entorno                       = local.entorno
+  proteccion_borrado_habilitada = false
+  web_acl_arn                   = module.proteccion.web_acl_arn
+  funcion_redimensionar_arn     = module.redimensionar_foto.lambda_function_arn
+  rol_subida_name               = module.api.rol_tarea_name
+  origenes_permitidos           = ["https://${local.dominio}"]
 }
 
 module "redimensionar_foto" {
@@ -281,9 +284,10 @@ module "datos_personales" {
 module "pagos" {
   source = "../../modulos/pagos"
 
-  proyecto     = local.proyecto
-  entorno      = local.entorno
-  rol_api_name = module.api.rol_tarea_name
+  proyecto                      = local.proyecto
+  entorno                       = local.entorno
+  proteccion_borrado_habilitada = false
+  rol_api_name                  = module.api.rol_tarea_name
 }
 
 # El trabajador publica aquí VentaConfirmada. Las colas llegan con quienes generan el boleto y el
@@ -306,8 +310,9 @@ module "ventas" {
 module "comprobantes" {
   source = "../../modulos/comprobantes"
 
-  proyecto = local.proyecto
-  entorno  = local.entorno
+  proyecto                      = local.proyecto
+  entorno                       = local.entorno
+  proteccion_borrado_habilitada = false
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/emitir-comprobante/${var.etiqueta_backend}.zip"
