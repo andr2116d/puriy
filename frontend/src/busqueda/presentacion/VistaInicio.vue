@@ -12,7 +12,7 @@ import { useCiudades } from './useCiudades'
 
 const busqueda = useBusqueda()
 const ruteador = useRouter()
-const { ciudades, errorCiudades } = useCiudades()
+const { ciudades, errorCiudades, sinCiudades } = useCiudades()
 const hoy = busqueda.hoy()
 
 function buscar(pedido: PedidoBusqueda) {
@@ -47,6 +47,14 @@ function buscar(pedido: PedidoBusqueda) {
           :mensaje="errorCiudades"
           class="mb-3"
         />
+        <p
+          v-if="sinCiudades"
+          data-test="sin-ciudades"
+          role="status"
+          class="mb-3 rounded-md border border-arena/20 bg-arena/10 px-4 py-3 text-sm text-arena"
+        >
+          Todavía no hay viajes a la venta. Vuelve a buscar en unos minutos.
+        </p>
         <BuscadorViajes
           :ciudades="ciudades"
           :hoy="hoy"
