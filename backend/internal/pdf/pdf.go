@@ -28,27 +28,32 @@ type Pagina struct {
 	Cuadros []Cuadro
 }
 
-// Escribir arma el PDF de la página.
+// Escribir arma el PDF de una sola página.
 func Escribir(p Pagina) []byte {
-	var contenido bytes.Buffer
-	for _, t := range p.Textos {
-		letra := "F1"
-		if t.Negrita {
-			letra = "F2"
-		}
-		fmt.Fprintf(&contenido, "BT /%s %d Tf %d %d Td (%s) Tj ET\n", letra, t.Tamano, t.X, t.Y, cadena(t.Valor))
-	}
-	for _, c := range p.Cuadros {
-		fmt.Fprintf(&contenido, "0 g %s %s %s %s re f\n", numero(c.X), numero(c.Y), numero(c.Ancho), numero(c.Alto))
-	}
+	return Documento(p)
+}
+
+// Documento arma un PDF con una página por cada una que recibe.
+func Documento(paginas ...Pagina) []byte {
+	// El número de cada objeto es su posición más uno: 1 catálogo, 2 páginas, 3 y 4 las letras, y
+	// luego cada página seguida de su contenido.
 	objetos := []string{
 		"<< /Type /Catalog /Pages 2 0 R >>",
-		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>",
+		"",
 		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
 		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
-		fmt.Sprintf("<< /Length %d >>\nstream\n%sendstream", contenido.Len(), contenido.String()),
 	}
+	hijas := make([]string, 0, len(paginas))
+	for i, p := range paginas {
+		pagina := 5 + 2*i
+		hijas = append(hijas, fmt.Sprintf("%d 0 R", pagina))
+		objetos = append(objetos,
+			fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents %d 0 R >>", pagina+1),
+			contenido(p),
+		)
+	}
+	objetos[1] = fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", strings.Join(hijas, " "), len(paginas))
+
 	var documento bytes.Buffer
 	documento.WriteString("%PDF-1.4\n")
 	posiciones := make([]int, len(objetos))
@@ -63,6 +68,22 @@ func Escribir(p Pagina) []byte {
 	}
 	fmt.Fprintf(&documento, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objetos)+1, indice)
 	return documento.Bytes()
+}
+
+// contenido escribe lo que lleva una página: primero los textos y después los cuadros.
+func contenido(p Pagina) string {
+	var flujo bytes.Buffer
+	for _, t := range p.Textos {
+		letra := "F1"
+		if t.Negrita {
+			letra = "F2"
+		}
+		fmt.Fprintf(&flujo, "BT /%s %d Tf %d %d Td (%s) Tj ET\n", letra, t.Tamano, t.X, t.Y, cadena(t.Valor))
+	}
+	for _, c := range p.Cuadros {
+		fmt.Fprintf(&flujo, "0 g %s %s %s %s re f\n", numero(c.X), numero(c.Y), numero(c.Ancho), numero(c.Alto))
+	}
+	return fmt.Sprintf("<< /Length %d >>\nstream\n%sendstream", flujo.Len(), flujo.String())
 }
 
 // numero escribe una medida sin ceros de más, como la lee cualquier visor.
