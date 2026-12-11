@@ -1,6 +1,9 @@
 package dominio
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 // EstadoDeViaje es lo que «Mis viajes» dice de un boleto. Un viaje con algún pasajero que ya subió
 // figura embarcado, y uno anulado figura anulado aunque el dinero aún no haya vuelto.
@@ -29,4 +32,13 @@ type Viaje struct {
 	Asientos      []int
 	TotalCentimos int64
 	Estado        EstadoDeViaje
+}
+
+// ErrConsultaInvalida es una página o unos viajes que no existen: se rechazan sin ir a la base.
+var ErrConsultaInvalida = errors.New("la consulta de viajes no es válida")
+
+// PaginaDeViajes es una tanda de viajes y si quedan más por leer.
+type PaginaDeViajes struct {
+	Viajes []Viaje
+	HayMas bool
 }
