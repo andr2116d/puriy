@@ -229,6 +229,10 @@ module "observacion" {
       lambda_function_name = module.emitir_comprobante.lambda_function_name
       cola_errores_arn     = module.emitir_comprobante.cola_errores_arn
     }
+    publicar-asientos = {
+      lambda_function_name = module.publicar_asientos.lambda_function_name
+      cola_errores_arn     = module.publicar_asientos.cola_errores_arn
+    }
   }
 }
 
