@@ -65,7 +65,7 @@ func (a *Anulaciones) Anular(ctx context.Context, ventaID, motivo, hechoPor stri
 	}
 	// Anulada la venta, la devolución se termina aunque quien la pidió cierre la página.
 	ctx = context.WithoutCancel(ctx)
-	conPlazo, cancelar := context.WithTimeout(ctx, plazoDeCobro)
+	conPlazo, cancelar := context.WithTimeout(ctx, dominio.PlazoDeCobro)
 	defer cancelar()
 	if err := a.pasarela.Devolver(conPlazo, cargo); err != nil {
 		slog.ErrorContext(ctx, "devolución pendiente", "ventaID", ventaID, "error", err)
