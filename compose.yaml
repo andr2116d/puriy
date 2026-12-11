@@ -105,6 +105,9 @@ services:
       AWS_SECRET_ACCESS_KEY: test
       # Con PROVEEDOR_CAIDO=true el proveedor simulado responde 503: se ven los reintentos y la alarma.
       TF_VAR_proveedor_caido: ${PROVEEDOR_CAIDO:-false}
+      # PASARELA_CONSULTA elige qué responde la pasarela simulada al conciliar un pago en revisión:
+      # aprobado, rechazado o sin_cobro.
+      TF_VAR_pasarela_consulta: ${PASARELA_CONSULTA:-aprobado}
     volumes:
       - ./infra:/infra:ro
       - cache-terraform:/cache-terraform
