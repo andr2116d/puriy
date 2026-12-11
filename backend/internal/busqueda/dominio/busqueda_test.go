@@ -2,6 +2,7 @@ package dominio_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,6 +37,9 @@ func TestNuevaBusqueda(t *testing.T) {
 		{nombre: "mismo origen y destino con otras mayúsculas", origen: "lima", destino: "LIMA", fecha: "2026-12-10", quiere: dominio.ErrMismaCiudad},
 		{nombre: "sin origen", destino: "Lima", fecha: "2026-12-10", quiere: dominio.ErrFaltaCiudad},
 		{nombre: "sin destino", origen: "Lima", fecha: "2026-12-10", quiere: dominio.ErrFaltaCiudad},
+		{nombre: "un origen más largo que cualquier ciudad", origen: strings.Repeat("a", 61), destino: "Lima", fecha: "2026-12-10", quiere: dominio.ErrCiudadInvalida},
+		{nombre: "un destino más largo que cualquier ciudad", origen: "Lima", destino: strings.Repeat("ñ", 61), fecha: "2026-12-10", quiere: dominio.ErrCiudadInvalida},
+		{nombre: "una ciudad con el largo máximo", origen: strings.Repeat("ñ", 60), destino: "Lima", fecha: "2026-12-10"},
 	}
 	for _, p := range pruebas {
 		t.Run(p.nombre, func(t *testing.T) {

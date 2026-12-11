@@ -148,6 +148,7 @@ func TestBuscarViajesRechazado(t *testing.T) {
 		{err: dominio.ErrFechaLejana, mensaje: "Elige una fecha dentro de los próximos 90 días."},
 		{err: dominio.ErrFechaInvalida, mensaje: "La fecha no es válida."},
 		{err: dominio.ErrFaltaCiudad, mensaje: "Elige el origen y el destino."},
+		{err: dominio.ErrCiudadInvalida, mensaje: "No tenemos terminal en esa ciudad."},
 	}
 	for _, p := range pruebas {
 		t.Run(p.mensaje, func(t *testing.T) {

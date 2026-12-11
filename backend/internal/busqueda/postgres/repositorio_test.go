@@ -1,6 +1,7 @@
 package postgres_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -118,6 +119,16 @@ func TestViajesPorTramoIntermedio(t *testing.T) {
 	}}
 	if diff := cmp.Diff(quiere, viajes, cmp.Comparer(time.Time.Equal)); diff != "" {
 		t.Errorf("Viajes(Trujillo, Chiclayo) (-quiere +obtenido):\n%s", diff)
+	}
+}
+
+func TestViajesConLaCiudadEnOtrasMayusculas(t *testing.T) {
+	ruta := rutaDelNorte(t)
+	salida := ruta.salida(t, enLima(t, "2026-12-10 20:00"))
+	repositorio := postgres.NuevoRepositorio(ruta.pool)
+
+	if salidas := salidasDe(t, repositorio, "trujillo", "CHICLAYO", "2026-12-11"); !slices.Equal(salidas, []int64{salida}) {
+		t.Errorf("salidas de trujillo a CHICLAYO = %v, quiere [%d]", salidas, salida)
 	}
 }
 

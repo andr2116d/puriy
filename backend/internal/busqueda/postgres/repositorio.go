@@ -41,7 +41,8 @@ const asientoTomado = `(
 			AND c.vence_en > now())
 )`
 
-// Un origen o destino nulo vale cualquier ciudad, para armar las conexiones.
+// La ciudad se compara sin importar mayúsculas, como al revisar que el origen y el destino sean
+// distintos. Un origen o destino nulo vale cualquier ciudad, para armar las conexiones.
 const consultaViajes = `
 WITH ` + horas + `,
 tramos AS (
@@ -52,8 +53,8 @@ tramos AS (
 		COALESCE(ro.terminal_id, o.terminal_id) AS terminal_sube,
 		COALESCE(rd.terminal_id, d.terminal_id) AS terminal_baja
 	FROM salidas s
-	JOIN horas o ON o.ruta_id = s.ruta_id AND ($1::text IS NULL OR o.ciudad = $1)
-	JOIN horas d ON d.ruta_id = s.ruta_id AND ($2::text IS NULL OR d.ciudad = $2) AND d.orden > o.orden
+	JOIN horas o ON o.ruta_id = s.ruta_id AND ($1::text IS NULL OR lower(o.ciudad) = lower($1))
+	JOIN horas d ON d.ruta_id = s.ruta_id AND ($2::text IS NULL OR lower(d.ciudad) = lower($2)) AND d.orden > o.orden
 	LEFT JOIN terminales_de_salida ro ON ro.salida_id = s.id AND ro.orden = o.orden
 	LEFT JOIN terminales_de_salida rd ON rd.salida_id = s.id AND rd.orden = d.orden
 	WHERE NOT s.cancelada AND tstzrange(s.sale_en, s.llega_en) && tstzrange($3, $4)

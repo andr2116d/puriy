@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -151,10 +152,11 @@ type rechazo struct {
 func rechazos() map[error]rechazo {
 	return map[error]rechazo{
 		dominio.ErrFaltaCiudad:       {http.StatusBadRequest, "Elige el origen y el destino."},
+		dominio.ErrCiudadInvalida:    {http.StatusBadRequest, "No tenemos terminal en esa ciudad."},
 		dominio.ErrMismaCiudad:       {http.StatusBadRequest, "El origen y el destino deben ser distintos."},
 		dominio.ErrFechaInvalida:     {http.StatusBadRequest, "La fecha no es válida."},
 		dominio.ErrFechaPasada:       {http.StatusBadRequest, "Elige una fecha desde hoy."},
-		dominio.ErrFechaLejana:       {http.StatusBadRequest, "Elige una fecha dentro de los próximos 90 días."},
+		dominio.ErrFechaLejana:       {http.StatusBadRequest, fmt.Sprintf("Elige una fecha dentro de los próximos %d días.", dominio.DiasHaciaAdelante)},
 		dominio.ErrViajeNoEncontrado: {http.StatusNotFound, "No encontramos ese viaje. Vuelve a buscar."},
 		dominio.ErrVentaCerrada:      {http.StatusConflict, "Este viaje ya no está a la venta. Elige otro horario."},
 	}
