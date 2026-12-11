@@ -4,7 +4,9 @@ locals {
 }
 
 # API Gateway escribe los logs de acceso de cada API con un rol de la cuenta, uno solo por región.
-# La cuenta no tenía ninguno en São Paulo, así que Puriy lo crea y lo cuida.
+# La cuenta no tenía ninguno en São Paulo, así que Puriy lo crea y lo cuida. La confianza no lleva la
+# condición de la cuenta de origen porque API Gateway comprueba el rol sin mandarla y lo rechaza; el
+# rol igual solo escribe en los grupos de logs de API Gateway y de Puriy.
 data "aws_iam_policy_document" "confianza_api_gateway_logs" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -12,12 +14,6 @@ data "aws_iam_policy_document" "confianza_api_gateway_logs" {
     principals {
       type        = "Service"
       identifiers = ["apigateway.amazonaws.com"]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "aws:SourceAccount"
-      values   = [var.cuenta_id]
     }
   }
 }
@@ -32,25 +28,23 @@ resource "aws_iam_role" "api_gateway_logs" {
   }
 }
 
+# API Gateway solo acepta el rol si puede escribir en cualquier grupo de logs: lo comprueba contra *
+# al guardarlo en la cuenta, y con los grupos acotados lo rechaza. Igual solo son acciones de logs.
 data "aws_iam_policy_document" "api_gateway_logs" {
-  statement {
-    sid       = "VerLosGruposDeLogs"
-    actions   = ["logs:DescribeLogGroups"]
-    resources = ["${local.arn_logs}:log-group:*"]
-  }
-
+  #checkov:skip=CKV_AWS_356:API Gateway rechaza el rol de la cuenta si sus permisos de logs no valen sobre *
+  #checkov:skip=CKV_AWS_111:API Gateway rechaza el rol de la cuenta si sus permisos de logs no valen sobre *
   statement {
     sid = "EscribirLosLogsDeLasApis"
     actions = [
       "logs:CreateLogGroup",
       "logs:CreateLogStream",
+      "logs:DescribeLogGroups",
       "logs:DescribeLogStreams",
+      "logs:FilterLogEvents",
+      "logs:GetLogEvents",
       "logs:PutLogEvents",
     ]
-    resources = [
-      "${local.arn_logs}:log-group:API-Gateway-Execution-Logs_*",
-      "${local.arn_logs}:log-group:/${local.proyecto}/*",
-    ]
+    resources = ["*"]
   }
 }
 

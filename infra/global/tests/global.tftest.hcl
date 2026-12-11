@@ -1711,10 +1711,11 @@ run "api_gateway_escribe_sus_logs_con_un_rol_propio" {
   }
 
   assert {
-    condition = alltrue([
-      for declaracion in data.aws_iam_policy_document.api_gateway_logs.statement :
-      alltrue([for recurso in declaracion.resources : recurso != "*"])
-    ])
-    error_message = "El rol de logs de API Gateway solo debe escribir en sus grupos y en los de Puriy."
+    condition = alltrue(flatten([
+      for declaracion in data.aws_iam_policy_document.api_gateway_logs.statement : [
+        for accion in declaracion.actions : startswith(accion, "logs:") && !strcontains(accion, "*")
+      ]
+    ]))
+    error_message = "El rol de logs de API Gateway solo debe tener acciones de logs, sin comodines."
   }
 }
