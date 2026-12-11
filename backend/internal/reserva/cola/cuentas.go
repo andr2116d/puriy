@@ -45,7 +45,7 @@ func (m *ManejadorDeCuentas) atender(ctx context.Context, mensaje events.SQSMess
 		return nil
 	}
 	var evento struct {
-		UsuarioID       string `json:"usuarioId"`
+		UsuarioID       string `json:"usuario"`
 		Correo          string `json:"correo"`
 		TipoDocumento   string `json:"tipoDocumento"`
 		NumeroDocumento string `json:"numeroDocumento"`

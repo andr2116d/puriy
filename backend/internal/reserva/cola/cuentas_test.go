@@ -42,10 +42,10 @@ func TestManejarCuentas(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(anterior) })
 	vinculacion := &vinculacionEnMemoria{falla: "sub-2"}
 	lote := events.SQSEvent{Records: []events.SQSMessage{
-		eventoDeCuenta("a", "CuentaConfirmada", `{"usuarioId":"sub-1","correo":"ana@correo.test","tipoDocumento":"DNI","numeroDocumento":"45678912"}`),
-		eventoDeCuenta("b", "CuentaConfirmada", `{"usuarioId":"sub-2","correo":"luis@correo.test","tipoDocumento":"DNI","numeroDocumento":"40000001"}`),
+		eventoDeCuenta("a", "CuentaConfirmada", `{"usuario":"sub-1","correo":"ana@correo.test","tipoDocumento":"DNI","numeroDocumento":"45678912"}`),
+		eventoDeCuenta("b", "CuentaConfirmada", `{"usuario":"sub-2","correo":"luis@correo.test","tipoDocumento":"DNI","numeroDocumento":"40000001"}`),
 		eventoDeCuenta("c", "CuentaConfirmada", `no es JSON`),
-		eventoDeCuenta("d", "CuentaEliminada", `{"usuarioId":"sub-3"}`),
+		eventoDeCuenta("d", "CuentaEliminada", `{"usuario":"sub-3"}`),
 	}}
 
 	respuesta, err := cola.NuevoManejadorDeCuentas(vinculacion).Manejar(t.Context(), lote)
