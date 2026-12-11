@@ -16,6 +16,8 @@ const url = __ENV.PURIY_URL
 const personas = Number(__ENV.PERSONAS || 300)
 const asientos = Number(__ENV.ASIENTOS || 40)
 const intentosDeBusqueda = 20
+// Si hay menos personas que asientos, solo se venden tantos como personas.
+const esperados = Math.min(personas, asientos)
 
 export const options = {
   scenarios: {
@@ -128,4 +130,18 @@ function comprar({ asiento, compra }, sesion) {
   })
   const aprobado = check(pago, { 'el pago se aprueba': (r) => r.status === 201 && r.json('estado') === 'aprobado' })
   if (aprobado) pagosAprobados.add(1)
+}
+
+// Cuando todas terminaron, el mapa dice la verdad: cada asiento disputado se vendió una vez, y
+// ninguno quedó apartado a medias con un pago aprobado o sin él.
+export function teardown(viaje) {
+  const consulta = `origen=${viaje.origen}&destino=${viaje.destino}`
+  const mapa = http.get(`${url}/api/salidas/${viaje.salidaId}/asientos?${consulta}`, { tags: { nombre: 'mapa' } })
+  const estados = mapa.status === 200 ? mapa.json('asientos').filter((asiento) => viaje.asientos.includes(asiento.numero)).map((asiento) => asiento.estado) : []
+
+  check(estados, {
+    'el mapa responde con todos los asientos disputados': (e) => e.length === viaje.asientos.length,
+    'se vendieron exactamente los asientos esperados': (e) => e.filter((estado) => estado === 'vendido').length === esperados,
+    'ningún asiento quedó apartado sin vender': (e) => !e.includes('apartado'),
+  })
 }
