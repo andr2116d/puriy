@@ -272,7 +272,7 @@ resource "aws_vpc_security_group_egress_rule" "cache" {
   count = var.cache == null ? 0 : 1
 
   security_group_id            = aws_security_group.tareas.id
-  description                  = "Valkey en la caché."
+  description                  = "Valkey en la cache."
   ip_protocol                  = "tcp"
   from_port                    = var.cache.puerto
   to_port                      = var.cache.puerto
