@@ -31,6 +31,7 @@ import (
 	"github.com/andr2116d/puriy/backend/internal/busqueda/valkey"
 	cuentaaplicacion "github.com/andr2116d/puriy/backend/internal/cuenta/aplicacion"
 	cuentacognito "github.com/andr2116d/puriy/backend/internal/cuenta/cognito"
+	cuentahttp "github.com/andr2116d/puriy/backend/internal/cuenta/httpapi"
 	cuentapostgres "github.com/andr2116d/puriy/backend/internal/cuenta/postgres"
 	cuentases "github.com/andr2116d/puriy/backend/internal/cuenta/ses"
 	cuentavalkey "github.com/andr2116d/puriy/backend/internal/cuenta/valkey"
@@ -100,7 +101,7 @@ func run(ctx context.Context, variable func(string) string) error {
 	verificador := cognito.NuevoVerificador(config.emisores, &http.Client{Timeout: esperaLlavesDeAWS}, time.Now)
 	servidor := &http.Server{
 		Addr:              ":" + puerto,
-		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, busquedahttp.Servicios{Buscador: buscador, Eleccion: eleccion, Ficha: ficha}, reserva, cuentas),
+		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, busquedahttp.Servicios{Buscador: buscador, Eleccion: eleccion, Ficha: ficha}, reserva, cuentas, config.proxiesConfiables),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -177,10 +178,10 @@ func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configur
 
 // serviciosDeCuentas arma la creación de cuentas: Cognito guarda la contraseña, SES manda el código
 // y Valkey lo guarda 15 minutos. Sin Valkey las cuentas responden que no están disponibles.
-func serviciosDeCuentas(ctx context.Context, pool *pgxpool.Pool, config configuracion, valkeyConectado func() valkeygo.Client) (rutasDeCuentas, error) {
+func serviciosDeCuentas(ctx context.Context, pool *pgxpool.Pool, config configuracion, valkeyConectado func() valkeygo.Client) (cuentahttp.Cuentas, error) {
 	aws, err := awsconfig.LoadDefaultConfig(ctx)
 	if err != nil {
-		return rutasDeCuentas{}, fmt.Errorf("leer las credenciales de AWS: %w", err)
+		return nil, fmt.Errorf("leer las credenciales de AWS: %w", err)
 	}
 	cuentas := config.cuentas
 	puertos := cuentaaplicacion.Puertos{
@@ -190,10 +191,7 @@ func serviciosDeCuentas(ctx context.Context, pool *pgxpool.Pool, config configur
 		Codigos:   cuentavalkey.NuevosCodigos(valkeyConectado),
 		Cartero:   cuentases.NuevoCartero(sesv2.NewFromConfig(aws), cuentas.remitente),
 	}
-	return rutasDeCuentas{
-		cuentas:           cuentaaplicacion.NuevasCuentas(puertos, rand.Reader, time.Now),
-		proxiesConfiables: cuentas.proxiesConfiables,
-	}, nil
+	return cuentaaplicacion.NuevasCuentas(puertos, rand.Reader, time.Now), nil
 }
 
 // serviciosDeProgramacion arma la administración de rutas, buses y salidas. Las fotos se firman con

@@ -33,6 +33,9 @@ type configuracion struct {
 	// la base, como en local mientras ninguna medición lo pida.
 	cache   *valkey.Configuracion
 	cuentas configuracionCuentas
+	// proxiesConfiables son los saltos que agregan una IP al final de X-Forwarded-For: CloudFront
+	// y el balanceador en AWS, ninguno en local. Con ellos se cuentan los intentos de cada conexión.
+	proxiesConfiables int
 }
 
 // configuracionCuentas es lo que necesita la creación de cuentas de los pasajeros.
@@ -41,9 +44,6 @@ type configuracionCuentas struct {
 	clientePasajeros string
 	// remitente es la única dirección desde la que el rol de la API puede mandar correos.
 	remitente string
-	// proxiesConfiables son los saltos que agregan una IP al final de X-Forwarded-For: CloudFront
-	// y el balanceador en AWS, ninguno en local.
-	proxiesConfiables int
 }
 
 func leerConfiguracion(variable func(string) string) (configuracion, error) {
@@ -112,6 +112,12 @@ func leerConfiguracion(variable func(string) string) (configuracion, error) {
 	if err != nil {
 		return configuracion{}, err
 	}
+	if texto := variable("PROXIES_CONFIABLES"); texto != "" {
+		c.proxiesConfiables, err = strconv.Atoi(texto)
+		if err != nil || c.proxiesConfiables < 0 {
+			return configuracion{}, fmt.Errorf("PROXIES_CONFIABLES debe ser un número de 0 en adelante: %q", texto)
+		}
+	}
 	return c, nil
 }
 
@@ -123,12 +129,6 @@ func leerCuentas(variable func(string) string) (configuracionCuentas, error) {
 	}
 	if cuentas.remitente, err = requerida(variable, "CORREO_REMITENTE"); err != nil {
 		return configuracionCuentas{}, err
-	}
-	if texto := variable("PROXIES_CONFIABLES"); texto != "" {
-		cuentas.proxiesConfiables, err = strconv.Atoi(texto)
-		if err != nil || cuentas.proxiesConfiables < 0 {
-			return configuracionCuentas{}, fmt.Errorf("PROXIES_CONFIABLES debe ser un número de 0 en adelante: %q", texto)
-		}
 	}
 	return cuentas, nil
 }

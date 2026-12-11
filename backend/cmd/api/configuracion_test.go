@@ -121,8 +121,8 @@ func TestLeerConfiguracionProxiesConfiables(t *testing.T) {
 
 			obtenida, err := leerConfiguracion(variables(valores))
 
-			if err != nil || obtenida.cuentas.proxiesConfiables != p.quiere {
-				t.Errorf("leerConfiguracion() proxies = %d, %v; quiere %d", obtenida.cuentas.proxiesConfiables, err, p.quiere)
+			if err != nil || obtenida.proxiesConfiables != p.quiere {
+				t.Errorf("leerConfiguracion() proxies = %d, %v; quiere %d", obtenida.proxiesConfiables, err, p.quiere)
 			}
 		})
 	}
