@@ -86,6 +86,14 @@ data "aws_iam_policy_document" "escritura_cache" {
     )
   }
 
+  # Al crear la caché, ElastiCache revisa el permiso sobre cualquier grupo de parámetros aunque use el
+  # de AWS por defecto. Solo crear lo pide; el grupo de replicación sigue limitado por su nombre.
+  statement {
+    sid       = "CrearLaCacheConCualquierGrupoDeParametros"
+    actions   = ["elasticache:CreateReplicationGroup"]
+    resources = ["${local.arn_elasticache}:parametergroup:*"]
+  }
+
   statement {
     sid       = "CifrarLaCacheDelEntorno"
     actions   = ["kms:CreateGrant", "kms:Decrypt", "kms:DescribeKey", "kms:GenerateDataKey"]

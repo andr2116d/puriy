@@ -120,6 +120,7 @@ data "aws_iam_policy_document" "escritura_base_datos" {
       "rds:DeleteDBProxy",
       "rds:DeregisterDBProxyTargets",
       "rds:ModifyDBProxy",
+      "rds:ModifyDBProxyTargetGroup",
       "rds:RegisterDBProxyTargets",
       "rds:RemoveTagsFromResource",
     ]
@@ -132,8 +133,8 @@ data "aws_iam_policy_document" "escritura_base_datos" {
     }
   }
 
-  # El grupo de destinos no lleva etiquetas: lo que lo limita es que el proxy, revisado arriba, y la
-  # base sean los del entorno.
+  # El grupo de destinos no lleva etiquetas: lo que lo limita es que el proxy, revisado arriba con su
+  # etiqueta porque AWS también autoriza sobre él, y la base sean los del entorno.
   statement {
     sid       = "ApuntarElProxyALaBase"
     actions   = ["rds:DeregisterDBProxyTargets", "rds:ModifyDBProxyTargetGroup", "rds:RegisterDBProxyTargets"]
