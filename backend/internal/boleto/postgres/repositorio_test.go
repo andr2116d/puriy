@@ -107,7 +107,7 @@ func TestAnotar(t *testing.T) {
 
 	t.Run("avisa que hay boletos nuevos, con sus rutas", func(t *testing.T) {
 		quiere := `{"ventaId": "` + venta + `", "boletos": [{"asiento": 3, "clave": "` + clave("3") + `"}]}`
-		if n := contar(t, pool, "SELECT count(*) FROM eventos WHERE tipo = 'BoletosGenerados' AND tema = 'ventas' AND grupo = $1 AND datos = $2::jsonb", venta, quiere); n != 1 {
+		if n := contar(t, pool, "SELECT count(*) FROM eventos WHERE tipo = 'BoletoGenerado' AND tema = 'ventas' AND grupo = $1 AND datos = $2::jsonb", venta, quiere); n != 1 {
 			t.Errorf("avisos con %s = %d, quiere 1", quiere, n)
 		}
 	})
@@ -116,7 +116,7 @@ func TestAnotar(t *testing.T) {
 		if err := repo.Anotar(t.Context(), venta, []aplicacion.Archivo{{Asiento: 3, Clave: clave("3")}}, ahora); err != nil {
 			t.Fatalf("Anotar() = %v", err)
 		}
-		if n := contar(t, pool, "SELECT count(*) FROM eventos WHERE tipo = 'BoletosGenerados'"); n != 1 {
+		if n := contar(t, pool, "SELECT count(*) FROM eventos WHERE tipo = 'BoletoGenerado'"); n != 1 {
 			t.Errorf("avisos = %d, quiere 1", n)
 		}
 	})
@@ -125,7 +125,7 @@ func TestAnotar(t *testing.T) {
 		if err := repo.Anotar(t.Context(), venta, []aplicacion.Archivo{{Asiento: 3, Clave: clave("3")}, {Asiento: 41, Clave: clave("41")}}, ahora); err != nil {
 			t.Fatalf("Anotar() = %v", err)
 		}
-		if n := contar(t, pool, "SELECT count(*) FROM eventos WHERE tipo = 'BoletosGenerados' AND jsonb_array_length(datos->'boletos') = 1"); n != 2 {
+		if n := contar(t, pool, "SELECT count(*) FROM eventos WHERE tipo = 'BoletoGenerado' AND jsonb_array_length(datos->'boletos') = 1"); n != 2 {
 			t.Errorf("avisos de un boleto = %d, quiere 2", n)
 		}
 		if n := contar(t, pool, "SELECT count(*) FROM boletos WHERE venta_id = $1::uuid AND generado_en = $2", venta, ahora); n != 2 {

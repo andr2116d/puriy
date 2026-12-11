@@ -109,7 +109,7 @@ func (r *Repositorio) Anotar(ctx context.Context, ventaID string, archivos []apl
 	})
 }
 
-// avisar guarda BoletosGenerados en el tema de ventas, con el mismo grupo que la venta, así llega
+// avisar guarda BoletoGenerado en el tema de ventas, con el mismo grupo que la venta, así llega
 // después de VentaConfirmada. No lleva datos de personas.
 func avisar(ctx context.Context, tx pgx.Tx, ventaID string, boletos []boletoNuevo) error {
 	datos, err := json.Marshal(struct {
@@ -119,7 +119,7 @@ func avisar(ctx context.Context, tx pgx.Tx, ventaID string, boletos []boletoNuev
 	if err != nil {
 		return err
 	}
-	evento, err := eventos.Nuevo(temaVentas, "BoletosGenerados", ventaID, datos)
+	evento, err := eventos.Nuevo(temaVentas, "BoletoGenerado", ventaID, datos)
 	if err != nil {
 		return err
 	}
