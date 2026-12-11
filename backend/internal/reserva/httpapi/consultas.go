@@ -6,11 +6,12 @@ import (
 	"net/http"
 	"time"
 
+	accesohttp "github.com/andr2116d/puriy/backend/internal/acceso/httpapi"
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
 )
 
 type Consultas interface {
-	BuscarCompra(ctx context.Context, consulta dominio.Consulta) (dominio.CompraHecha, error)
+	BuscarCompra(ctx context.Context, conexion string, consulta dominio.Consulta) (dominio.CompraHecha, error)
 }
 
 type consulta struct {
@@ -37,7 +38,7 @@ func (m manejador) buscarCompra(w http.ResponseWriter, r *http.Request) {
 		pedidoInvalido(w, r)
 		return
 	}
-	encontrada, err := m.consultas.BuscarCompra(r.Context(), dominio.Consulta(cuerpo))
+	encontrada, err := m.consultas.BuscarCompra(r.Context(), accesohttp.Conexion(r, m.proxies), dominio.Consulta(cuerpo))
 	if err != nil {
 		responderError(w, r, err)
 		return

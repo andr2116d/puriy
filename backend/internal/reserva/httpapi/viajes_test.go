@@ -40,7 +40,7 @@ func (v *viajesEnMemoria) Ver(_ context.Context, usuarioID, codigo string) (domi
 
 func pedirMisViajes(viajes *viajesEnMemoria, token, consulta string) *httptest.ResponseRecorder {
 	ruteador := http.NewServeMux()
-	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificadorDeEmbarque{}), httpapi.Servicios{Viajes: viajes}, func() time.Time { return ahora })
+	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificadorDeEmbarque{}), httpapi.Servicios{Viajes: viajes}, 0, func() time.Time { return ahora })
 	r := httptest.NewRequest(http.MethodGet, "/api/mis-viajes"+consulta, nil)
 	if token != "" {
 		r.Header.Set("Authorization", "Bearer "+token)

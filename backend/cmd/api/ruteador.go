@@ -20,7 +20,7 @@ func nuevoRuteador(autorizacion *aplicacion.Autorizacion, programacion programac
 	httpapi.Registrar(ruteador, autorizacion)
 	programacionhttp.Registrar(ruteador, autorizacion, programacion)
 	busquedahttp.Registrar(ruteador, busqueda)
-	reservahttp.Registrar(ruteador, autorizacion, reserva, time.Now)
+	reservahttp.Registrar(ruteador, autorizacion, reserva, proxiesConfiables, time.Now)
 	cuentahttp.Registrar(ruteador, cuentas, proxiesConfiables)
 	return ruteador
 }

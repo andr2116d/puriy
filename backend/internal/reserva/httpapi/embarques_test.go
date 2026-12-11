@@ -48,7 +48,7 @@ func (verificadorDeEmbarque) Verificar(_ context.Context, token string) (identid
 
 func pedirEmbarque(escaneos *escaneosEnMemoria, salida, token, cuerpo string) *httptest.ResponseRecorder {
 	ruteador := http.NewServeMux()
-	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificadorDeEmbarque{}), httpapi.Servicios{Escaneos: escaneos}, func() time.Time { return ahora })
+	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificadorDeEmbarque{}), httpapi.Servicios{Escaneos: escaneos}, 0, func() time.Time { return ahora })
 	r := httptest.NewRequest(http.MethodPost, "/api/salidas/"+salida+"/embarques", strings.NewReader(cuerpo))
 	if token != "" {
 		r.Header.Set("Authorization", "Bearer "+token)

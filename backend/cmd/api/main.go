@@ -44,6 +44,7 @@ import (
 	reservakms "github.com/andr2116d/puriy/backend/internal/reserva/kms"
 	"github.com/andr2116d/puriy/backend/internal/reserva/pasarela"
 	reservapostgres "github.com/andr2116d/puriy/backend/internal/reserva/postgres"
+	reservavalkey "github.com/andr2116d/puriy/backend/internal/reserva/valkey"
 )
 
 const (
@@ -85,7 +86,7 @@ func run(ctx context.Context, variable func(string) string) error {
 	viajes, valkeyConectado, cerrarCache := viajesDeLaBusqueda(ctx, pool, config.cache)
 	defer cerrarCache()
 	buscador := busquedaaplicacion.NuevoBuscador(viajes, time.Now)
-	reserva, err := serviciosDeReserva(ctx, pool, config)
+	reserva, err := serviciosDeReserva(ctx, pool, config, valkeyConectado)
 	if err != nil {
 		return err
 	}
@@ -152,7 +153,7 @@ func viajesDeLaBusqueda(ctx context.Context, pool *pgxpool.Pool, config *valkey.
 
 // serviciosDeReserva arma los apartados y el guardado de los datos de los pasajeros, que se cifran
 // con las llaves de KMS antes de llegar a la base.
-func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configuracion) (reservahttp.Servicios, error) {
+func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configuracion, valkeyConectado func() valkeygo.Client) (reservahttp.Servicios, error) {
 	aws, err := awsconfig.LoadDefaultConfig(ctx)
 	if err != nil {
 		return reservahttp.Servicios{}, fmt.Errorf("leer las credenciales de AWS: %w", err)
@@ -169,8 +170,9 @@ func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configur
 		Anulaciones: reservaaplicacion.NuevasAnulaciones(repositorio, repositorio, pasarela.Simulador{}, time.Now),
 		// El agente de embarque escanea contra la misma base: cada boleto embarca una sola vez, y
 		// antes la llave de los boletos verifica la firma de su QR.
-		Escaneos:  reservaaplicacion.NuevosEscaneos(repositorio, boletokms.NuevaFirma(clienteKMS, config.llaveFirma), time.Now),
-		Consultas: reservaaplicacion.NuevasConsultas(repositorio, llaves),
+		Escaneos: reservaaplicacion.NuevosEscaneos(repositorio, boletokms.NuevaFirma(clienteKMS, config.llaveFirma), time.Now),
+		// Valkey cuenta las búsquedas fallidas de cada conexión; sin él, «Mis compras» no busca.
+		Consultas: reservaaplicacion.NuevasConsultas(repositorio, llaves, reservavalkey.NuevosIntentos(valkeyConectado)),
 		// «Mis viajes» lee de la misma base solo lo de quien tiene sesión.
 		Viajes: reservaaplicacion.NuevosMisViajes(repositorio, time.Now),
 	}, nil
