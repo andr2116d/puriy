@@ -17,8 +17,13 @@ variable "entorno" {
 
 variable "web_acl_arn" {
   type        = string
-  description = "WAF del entorno, del módulo proteccion, por donde pasa cada pedido de una foto."
+  description = "WAF de CloudFront del entorno, del módulo proteccion, por donde pasa cada pedido de una foto. Es obligatorio: la distribución no se crea sin él."
   nullable    = false
+
+  validation {
+    condition     = can(regex("^arn:aws:wafv2:us-east-1:[0-9]{12}:global/webacl/", var.web_acl_arn))
+    error_message = "El WAF debe ser de alcance CLOUDFRONT, en us-east-1; uno regional no se puede asociar a la distribución."
+  }
 }
 
 variable "funcion_redimensionar_arn" {
