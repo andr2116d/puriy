@@ -64,7 +64,7 @@ describe('apiReserva', () => {
   it('envía los pasajeros, y el RUC solo si pide factura', async () => {
     const pedir = responder(204, null)
     const persona = { asiento: 3, tipoDocumento: 'DNI' as const, numeroDocumento: '45678912', nombres: 'Ana', apellidos: 'Quispe', fechaNacimiento: '1990-03-02' }
-    const contacto = { correo: 'ana@correo.test', celular: '987654321' }
+    const contacto = { correo: 'ana@correo.test', celular: '987654321', tipoDocumento: 'DNI' as const, numeroDocumento: '45678912' }
 
     await crearApiReserva().guardarViajeros('c-1', quien, { pasajeros: [persona], contacto, factura: false, ruc: '20123456789' })
 

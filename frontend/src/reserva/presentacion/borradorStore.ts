@@ -1,13 +1,13 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 
-import { personaVacia, type Contacto, type Persona } from '../dominio/viajeros'
+import { contactoVacio, personaVacia, type Contacto, type Persona } from '../dominio/viajeros'
 
 // Lo escrito vive solo en memoria: sobrevive a volver al mapa, pero no queda ningún documento
 // guardado en el navegador.
 export const useBorradorStore = defineStore('borradorDeViajeros', () => {
   const tramos = ref<Persona[][]>([])
-  const contacto = ref<Contacto>({ correo: '', celular: '' })
+  const contacto = ref<Contacto>(contactoVacio())
   const factura = ref(false)
   const ruc = ref('')
 

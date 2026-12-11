@@ -9,9 +9,13 @@ export interface Persona {
   fechaNacimiento: string
 }
 
+// Contacto es quien compra, aunque no viaje. Con su correo y su documento encuentra la compra sin
+// cuenta, y la compra pasa a su cuenta si la crea después.
 export interface Contacto {
   correo: string
   celular: string
+  tipoDocumento: TipoDocumento
+  numeroDocumento: string
 }
 
 export interface Viajeros {
@@ -31,6 +35,14 @@ export const documentos: Record<TipoDocumento, { nombre: string; formato: RegExp
   },
   PAS: { nombre: 'Pasaporte', formato: /^[a-z0-9]{6,12}$/i, regla: 'El pasaporte tiene de 6 a 12 letras o números.' },
 }
+
+// reglaDocumento devuelve el mensaje si el número no tiene el formato de su tipo.
+export function reglaDocumento(tipo: TipoDocumento, numero: string): string | undefined {
+  const { formato, regla } = documentos[tipo]
+  return formato.test(numero.trim()) ? undefined : regla
+}
+
+export const contactoVacio = (): Contacto => ({ correo: '', celular: '', tipoDocumento: 'DNI', numeroDocumento: '' })
 
 export const personaVacia = (): Persona => ({
   tipoDocumento: 'DNI',
@@ -52,10 +64,10 @@ export function revisarViajeros({ pasajeros, contacto, factura, ruc }: Viajeros,
   const vistos = new Set<string>()
   pasajeros.forEach((persona, i) => {
     const marcar = (campo: keyof Persona, mensaje: string) => (errores[`pasajeros.${i}.${campo}`] = mensaje)
-    const { formato, regla } = documentos[persona.tipoDocumento]
     const numero = persona.numeroDocumento.trim().toUpperCase()
     const clave = `${persona.tipoDocumento} ${numero}`
-    if (!formato.test(numero)) marcar('numeroDocumento', regla)
+    const regla = reglaDocumento(persona.tipoDocumento, numero)
+    if (regla) marcar('numeroDocumento', regla)
     else if (vistos.has(clave)) marcar('numeroDocumento', 'Esta persona ya tiene un asiento en este viaje.')
     vistos.add(clave)
     if (!persona.nombres.trim()) marcar('nombres', 'Escribe los nombres.')
@@ -65,6 +77,8 @@ export function revisarViajeros({ pasajeros, contacto, factura, ruc }: Viajeros,
   })
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contacto.correo.trim())) errores['contacto.correo'] = 'Revisa el correo.'
   if (!/^9\d{8}$/.test(contacto.celular.trim())) errores['contacto.celular'] = 'El celular tiene 9 dígitos y empieza con 9.'
+  const reglaContacto = reglaDocumento(contacto.tipoDocumento, contacto.numeroDocumento)
+  if (reglaContacto) errores['contacto.numeroDocumento'] = reglaContacto
   if (factura && !/^\d{11}$/.test(ruc.trim())) errores.ruc = 'El RUC tiene 11 dígitos.'
   return errores
 }

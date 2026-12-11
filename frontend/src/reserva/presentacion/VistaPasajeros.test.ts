@@ -57,6 +57,7 @@ async function llenar(vista: Vista) {
   }
   await escribir(vista, 'contacto.correo', 'ana@correo.test')
   await escribir(vista, 'contacto.celular', '987654321')
+  await escribir(vista, 'contacto.numeroDocumento', '45678912')
 }
 
 beforeEach(() => vi.useFakeTimers({ now: new Date('2026-12-10T12:00:00-05:00') }))
@@ -91,6 +92,7 @@ describe('VistaPasajeros', () => {
       { salidaId: 7, origen: 1, destino: 2 },
       expect.objectContaining({
         factura: false,
+        contacto: { correo: 'ana@correo.test', celular: '987654321', tipoDocumento: 'DNI', numeroDocumento: '45678912' },
         pasajeros: [expect.objectContaining({ asiento: 3, numeroDocumento: '45678912' }), expect.objectContaining({ asiento: 4 })],
       }),
     )
@@ -132,6 +134,33 @@ describe('VistaPasajeros', () => {
     await enviar(vista)
 
     expect(vista.get('[role="alert"]').text()).toBe('Esta persona ya tiene un asiento en este viaje.')
+  })
+
+  it('pide el documento de quien compra con su propio tipo', async () => {
+    const reserva = reservaFalsa()
+    const vista = await montar(reserva)
+    await llenar(vista)
+    await vista.get('[name="contacto.tipoDocumento"]').setValue('PAS')
+    await escribir(vista, 'contacto.numeroDocumento', 'AB12')
+
+    await enviar(vista)
+
+    expect(texto(vista)).toContain('El pasaporte tiene de 6 a 12 letras o números.')
+    expect(reserva.guardarViajeros).not.toHaveBeenCalled()
+  })
+
+  it('avisa cuando ese correo o documento ya tiene compras en curso', async () => {
+    const reserva = reservaFalsa()
+    reserva.guardarViajeros.mockRejectedValue(
+      new ReservaRechazadaError('demasiadas-compras', 'Ya tienes 2 compras con asientos apartados. Termina o suelta una para seguir.'),
+    )
+    const vista = await montar(reserva)
+    await llenar(vista)
+
+    await enviar(vista)
+
+    expect(vista.get('[role="alert"]').text()).toContain('Ya tienes 2 compras con asientos apartados')
+    expect(texto(vista)).not.toContain('Tus asientos se liberaron')
   })
 
   it('al vencer los apartados pide elegir de nuevo sin borrar lo escrito', async () => {
