@@ -7,9 +7,10 @@
 // Para revisar el escenario contra la API local, con menos gente y menos asientos:
 //   k6 run -e PURIY_URL=http://localhost:8080 -e PERSONAS=10 -e ASIENTOS=4 pruebas/carga/integridad-ventas.js
 import http from 'k6/http'
-import { fail } from 'k6'
+import { check, fail } from 'k6'
+import { Counter } from 'k6/metrics'
 
-import { consultaDeFeriado, leerCiudades } from './comun.js'
+import { alAzarHasta, consultaDeFeriado, leerCiudades } from './comun.js'
 
 const url = __ENV.PURIY_URL
 const personas = Number(__ENV.PERSONAS || 300)
@@ -61,5 +62,42 @@ function asientosLibres(viaje) {
     .map((asiento) => asiento.numero)
 }
 
-// La compra se agrega en el siguiente paso.
-export default function () {}
+// Cada persona usa su propia sesión de navegador, como en la web: el límite de dos compras
+// apartadas es por titular y no debe frenar a las demás.
+export default function (viaje) {
+  const sesion = `k6-integridad-${String(__VU).padStart(6, '0')}-${Date.now()}`
+  intentarApartar(viaje, sesion)
+}
+
+// Prueba los asientos en orden al azar hasta que uno se aparta o todos están ocupados. Devuelve el
+// asiento y la compra, o null si no quedó ninguno.
+function intentarApartar(viaje, sesion) {
+  for (const asiento of barajar(viaje.asientos)) {
+    const respuesta = http.post(
+      `${url}/api/salidas/${viaje.salidaId}/apartados`,
+      JSON.stringify({ origen: viaje.origen, destino: viaje.destino, asiento }),
+      { headers: { 'Content-Type': 'application/json', 'X-Sesion-Compra': sesion }, tags: { nombre: 'apartar' } },
+    )
+    // Perder la carrera por un asiento es una respuesta correcta: la API dice «asiento ocupado».
+    const respondioBien = check(respuesta, {
+      'aparta o responde asiento ocupado': (r) => r.status === 201 || (r.status === 409 && r.json('codigo') === 'asiento-ocupado'),
+    })
+    if (!respondioBien) return null
+
+    if (respuesta.status === 201) {
+      apartadosLogrados.add(1)
+      return { asiento, compra: respuesta.json('id') }
+    }
+    rechazosPorAsientoOcupado.add(1)
+  }
+  return null
+}
+
+function barajar(lista) {
+  const copia = [...lista]
+  for (let i = copia.length - 1; i > 0; i--) {
+    const j = alAzarHasta(i + 1)
+    ;[copia[i], copia[j]] = [copia[j], copia[i]]
+  }
+  return copia
+}
