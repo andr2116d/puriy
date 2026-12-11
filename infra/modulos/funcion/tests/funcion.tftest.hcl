@@ -130,6 +130,11 @@ run "los_logs_van_a_la_ruta_del_entorno" {
     ])
     error_message = "El rol solo debe poder escribir en el grupo de logs de su Lambda."
   }
+
+  assert {
+    condition     = output.grupo_logs_name == aws_cloudwatch_log_group.this.name
+    error_message = "El módulo debe dar su grupo de logs, para contar en él lo que la Lambda registra."
+  }
 }
 
 run "una_invocacion_asincrona_que_falla_queda_en_su_cola_de_errores" {
