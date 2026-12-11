@@ -175,11 +175,6 @@ module "comprobantes" {
   proyecto = local.proyecto
   entorno  = local.entorno
   cola     = module.ventas.colas["emitir-comprobante"]
-  base_datos = {
-    host        = "postgres"
-    resource_id = "local"
-    contrasena  = "puriy_api"
-  }
   llave_datos = {
     alias = module.datos_personales.llave_cifrado_alias
     arn   = module.datos_personales.llave_cifrado_arn

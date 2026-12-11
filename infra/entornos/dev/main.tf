@@ -323,11 +323,6 @@ module "comprobantes" {
   proyecto = local.proyecto
   entorno  = local.entorno
   cola     = module.ventas.colas["emitir-comprobante"]
-  base_datos = {
-    host               = module.base_datos.proxy.endpoint
-    resource_id        = module.base_datos.proxy.resource_id
-    grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
-  }
   llave_datos = {
     alias = module.datos_personales.llave_cifrado_alias
     arn   = module.datos_personales.llave_cifrado_arn
@@ -340,6 +335,7 @@ module "comprobantes" {
   red = {
     vpc_id = module.red.vpc_id
   }
+  proxy_grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
 }
 
 module "emitir_comprobante" {
@@ -361,6 +357,10 @@ module "emitir_comprobante" {
   # el módulo sabe que debe crearla.
   permisos_json     = format("%s", module.comprobantes.permisos_json)
   variables_entorno = module.comprobantes.variables_entorno
+  base_datos = {
+    host        = module.base_datos.proxy.endpoint
+    resource_id = module.base_datos.proxy.resource_id
+  }
   red = {
     subred_ids         = module.red.subred_privada_ids
     grupo_seguridad_id = module.comprobantes.grupo_seguridad_id
