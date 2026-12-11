@@ -47,10 +47,13 @@ type Pasajero struct {
 	Nacimiento      time.Time
 }
 
-// Contacto es de quien compra, que puede no viajar.
+// Contacto es de quien compra, que puede no viajar. Su documento le deja encontrar la compra sin
+// cuenta y, al crear una, que sus compras pasen a ella.
 type Contacto struct {
-	Correo  string
-	Celular string
+	Correo          string
+	Celular         string
+	TipoDocumento   string
+	NumeroDocumento string
 }
 
 // Viajeros son los datos que se piden antes de pagar. Sin RUC el comprobante es una boleta.
@@ -84,15 +87,13 @@ func (v Viajeros) Revisar(asientos []int, ahora time.Time) error {
 		return DatoInvalido{Campo: "pasajeros", Regla: ErrFaltanPasajeros}
 	}
 	vistos := make(map[string]bool, len(v.Pasajeros))
-	formatos := formatosDeDocumento()
 	for i, p := range v.Pasajeros {
 		campo := func(nombre string, regla error) error {
 			return DatoInvalido{Campo: fmt.Sprintf("pasajeros.%d.%s", i, nombre), Regla: regla}
 		}
-		formato, conocido := formatos[p.TipoDocumento]
 		documento := p.TipoDocumento + " " + p.NumeroDocumento
 		switch {
-		case !conocido || !formato.MatchString(p.NumeroDocumento):
+		case !documentoValido(p.TipoDocumento, p.NumeroDocumento):
 			return campo("numeroDocumento", ErrDocumentoInvalido)
 		case vistos[documento]:
 			return campo("numeroDocumento", ErrDocumentoRepetido)
@@ -115,10 +116,17 @@ func (v Viajeros) revisarCompra() error {
 		return DatoInvalido{Campo: "contacto.correo", Regla: ErrCorreoInvalido}
 	case !formatoCelular.MatchString(v.Contacto.Celular):
 		return DatoInvalido{Campo: "contacto.celular", Regla: ErrCelularInvalido}
+	case !documentoValido(v.Contacto.TipoDocumento, v.Contacto.NumeroDocumento):
+		return DatoInvalido{Campo: "contacto.numeroDocumento", Regla: ErrDocumentoInvalido}
 	case v.RUC != "" && !formatoRUC.MatchString(v.RUC):
 		return DatoInvalido{Campo: "ruc", Regla: ErrRUCInvalido}
 	}
 	return nil
+}
+
+func documentoValido(tipo, numero string) bool {
+	formato, conocido := formatosDeDocumento()[tipo]
+	return conocido && formato.MatchString(numero)
 }
 
 func nombreValido(nombre string) bool {

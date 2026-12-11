@@ -38,7 +38,7 @@ func (c *comprasEnMemoria) GuardarViajeros(_ context.Context, _ dominio.Compra, 
 func TestGuardarViajeros(t *testing.T) {
 	viajeros := dominio.Viajeros{
 		Pasajeros: []dominio.Pasajero{{Asiento: 3, TipoDocumento: "pas", NumeroDocumento: " ab123456 ", Nombres: " Ana ", Apellidos: "Quispe", Nacimiento: time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC)}},
-		Contacto:  dominio.Contacto{Correo: "ana@correo.test", Celular: "987654321"},
+		Contacto:  dominio.Contacto{Correo: "ana@correo.test", Celular: "987654321", TipoDocumento: "DNI", NumeroDocumento: "70000001"},
 	}
 	compra := dominio.Compra{ID: "c-1", VenceEn: ahora.Add(time.Minute), Asientos: []dominio.Apartado{{Asiento: 3}}}
 
