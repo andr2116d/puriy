@@ -73,3 +73,55 @@ describe('apiViajes.misViajes', () => {
     await expect(crearApiViajes().misViajes('token-1', 'proximos', 0)).rejects.toThrow('400')
   })
 })
+describe('apiViajes.unViaje', () => {
+  it('pide el viaje por su código con el token', async () => {
+    const fetchSimulado = responderCon(200, viajeDeLaApi)
+
+    const viaje = await crearApiViajes().unViaje('token-1', 'K7Q2/MP')
+
+    expect(fetchSimulado).toHaveBeenCalledWith('/api/mis-viajes/K7Q2%2FMP', { headers: { Authorization: 'Bearer token-1' } })
+    expect(viaje).toEqual({ ...viajeDeLaApi, saleEn: new Date('2027-01-12T20:00:00Z') })
+  })
+
+  it('avisa el viaje que no es de la cuenta', async () => {
+    responderCon(404, { codigo: 'boleto-no-existe', error: 'No encontramos ese boleto.' })
+
+    await expect(crearApiViajes().unViaje('token-1', 'venta-9')).rejects.toMatchObject({ codigo: 'boleto-no-existe' })
+  })
+})
+
+describe('apiViajes.descargar', () => {
+  it('pide el enlace del boleto de un asiento con el token', async () => {
+    const fetchSimulado = responderCon(200, { enlace: 'https://documentos.s3/boleto?firma' })
+
+    const enlace = await crearApiViajes().descargar('token-1', 'K7Q2MP', { archivo: 'boleto', asiento: 3 })
+
+    expect(enlace).toBe('https://documentos.s3/boleto?firma')
+    expect(fetchSimulado).toHaveBeenCalledWith('/api/mis-viajes/K7Q2MP/descarga?archivo=boleto&asiento=3', {
+      headers: { Authorization: 'Bearer token-1' },
+    })
+  })
+
+  it('pide el comprobante sin asiento', async () => {
+    const fetchSimulado = responderCon(200, { enlace: 'https://documentos.s3/comprobante?firma' })
+
+    await crearApiViajes().descargar('token-1', 'K7Q2MP', { archivo: 'comprobante' })
+
+    expect(fetchSimulado.mock.calls[0]?.[0]).toBe('/api/mis-viajes/K7Q2MP/descarga?archivo=comprobante')
+  })
+
+  it.each([
+    [404, 'archivo-no-existe'],
+    [409, 'archivo-en-preparacion'],
+  ])('con %i falla con el código que la pantalla entiende', async (estado, codigo) => {
+    responderCon(estado, { codigo, error: 'mensaje de la API' })
+
+    await expect(crearApiViajes().descargar('token-1', 'K7Q2MP', { archivo: 'comprobante' })).rejects.toMatchObject({ codigo, message: 'mensaje de la API' })
+  })
+
+  it('rechaza un enlace que no es una dirección web', async () => {
+    responderCon(200, { enlace: 'javascript:alert(1)' })
+
+    await expect(crearApiViajes().descargar('token-1', 'K7Q2MP', { archivo: 'comprobante' })).rejects.toThrow('enlace de descarga')
+  })
+})

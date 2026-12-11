@@ -1,6 +1,8 @@
 import { pedirConToken } from '../../acceso/infraestructura/pedirConToken'
 import { campo, fecha, numero, texto } from '../../compartido/leerJson'
-import { aDocumentos } from '../../reserva/infraestructura/leerDocumentos'
+import type { Descarga } from '../../reserva/dominio/documentos'
+import { ReservaRechazadaError } from '../../reserva/dominio/errores'
+import { aDocumentos, aEnlace } from '../../reserva/infraestructura/leerDocumentos'
 import type { ApiViajes } from '../aplicacion/puertos'
 import type { EstadoDeViaje, Viaje } from '../dominio/viaje'
 
@@ -40,6 +42,22 @@ function aViaje(cuerpo: unknown): Viaje {
   return { codigo, origen, destino, saleEn, asientos, totalCentimos, estado, documentos }
 }
 
+// pedirOk deja pasar solo la respuesta 200. Un rechazo con código (el viaje o el archivo que no es
+// de la cuenta, el boleto que todavía se prepara) llega a la pantalla con el mensaje de la API.
+async function pedirOk(ruta: string, tokenAcceso: string): Promise<unknown> {
+  const { estado, cuerpo } = await pedirConToken(ruta, tokenAcceso)
+  if (estado === 200) return cuerpo
+  const codigo = texto(cuerpo, 'codigo')
+  if (codigo !== undefined) throw new ReservaRechazadaError(codigo, texto(cuerpo, 'error') ?? 'No se pudo completar el pedido.')
+  throw new Error(`la API respondió ${estado} en ${ruta}`)
+}
+
+function consultaDe(descarga: Descarga): URLSearchParams {
+  const consulta = new URLSearchParams({ archivo: descarga.archivo })
+  if (descarga.archivo === 'boleto') consulta.set('asiento', String(descarga.asiento))
+  return consulta
+}
+
 export function crearApiViajes(): ApiViajes {
   return {
     async misViajes(tokenAcceso, cuales, pagina) {
@@ -52,6 +70,14 @@ export function crearApiViajes(): ApiViajes {
         throw new Error('la API no devolvió la lista de viajes')
       }
       return { viajes: viajes.map(aViaje), hayMas }
+    },
+
+    async unViaje(tokenAcceso, codigo) {
+      return aViaje(await pedirOk(`/api/mis-viajes/${encodeURIComponent(codigo)}`, tokenAcceso))
+    },
+
+    async descargar(tokenAcceso, codigo, descarga) {
+      return aEnlace(await pedirOk(`/api/mis-viajes/${encodeURIComponent(codigo)}/descarga?${consultaDe(descarga)}`, tokenAcceso))
     },
   }
 }

@@ -22,7 +22,11 @@ const pagina: PaginaDeViajes = {
 }
 
 function armar(sesiones?: Sesiones) {
-  const api: ApiViajes = { misViajes: vi.fn<ApiViajes['misViajes']>(async () => pagina) }
+  const api: ApiViajes = {
+    misViajes: vi.fn<ApiViajes['misViajes']>(async () => pagina),
+    unViaje: vi.fn<ApiViajes['unViaje']>(async () => pagina.viajes[0]!),
+    descargar: vi.fn<ApiViajes['descargar']>(async () => 'https://s3/boleto'),
+  }
   const conSesion: Sesiones = sesiones ?? { conSesion: (usar) => usar('token-1') }
   return { api, viajes: crearViajes({ api, sesiones: conSesion }) }
 }
@@ -44,5 +48,20 @@ describe('viajes.misViajes', () => {
 
     await expect(viajes.misViajes('proximos', 1)).rejects.toBeInstanceOf(SesionVencidaError)
     expect(api.misViajes).not.toHaveBeenCalled()
+  })
+})
+describe('viajes con un solo viaje', () => {
+  it('lee de nuevo un viaje con el token de la sesión', async () => {
+    const { api, viajes } = armar()
+
+    expect(await viajes.unViaje('venta-1')).toBe(pagina.viajes[0])
+    expect(api.unViaje).toHaveBeenCalledWith('token-1', 'venta-1')
+  })
+
+  it('pide el enlace de un archivo con el token de la sesión', async () => {
+    const { api, viajes } = armar()
+
+    expect(await viajes.descargar('venta-1', { archivo: 'boleto', asiento: 2 })).toBe('https://s3/boleto')
+    expect(api.descargar).toHaveBeenCalledWith('token-1', 'venta-1', { archivo: 'boleto', asiento: 2 })
   })
 })

@@ -22,7 +22,7 @@ function viaje(codigo: string): Viaje {
   }
 }
 
-async function montar(servicio: Viajes) {
+async function montar(servicio: Pick<Viajes, 'misViajes'>) {
   let uso!: ReturnType<typeof useMisViajes>
   const Arnes = defineComponent({
     setup() {
