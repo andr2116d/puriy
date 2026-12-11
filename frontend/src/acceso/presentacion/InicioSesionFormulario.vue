@@ -65,5 +65,14 @@ function enviar() {
     >
       Iniciar sesión
     </BaseBoton>
+    <p class="text-center text-sm text-noche/70">
+      ¿No tienes cuenta?
+      <RouterLink
+        :to="{ name: 'crear-cuenta' }"
+        class="font-medium text-quemado underline-offset-4 hover:underline"
+      >
+        Crear cuenta
+      </RouterLink>
+    </p>
   </form>
 </template>

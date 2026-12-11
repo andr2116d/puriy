@@ -12,6 +12,7 @@ import {
   CodigoInvalidoError,
   CodigoVencidoError,
   ContrasenaDebilError,
+  CorreoSinConfirmarError,
   CredencialesInvalidasError,
   CuentaSinActivarError,
   DemasiadosIntentosError,
@@ -38,6 +39,8 @@ const erroresAlIniciar: Traducciones = {
   NotAuthorizedException: (mensaje) =>
     /attempts exceeded/i.test(mensaje) ? new DemasiadosIntentosError() : new CredencialesInvalidasError(),
   UserNotFoundException: () => new CredencialesInvalidasError(),
+  // Cognito solo lo dice con la contraseña correcta, así que no revela qué correos tienen cuenta.
+  UserNotConfirmedException: () => new CorreoSinConfirmarError(),
   TooManyRequestsException: demasiadosIntentos,
 }
 
