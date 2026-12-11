@@ -43,6 +43,7 @@ type Servicios struct {
 	Escaneos    Escaneos
 	Consultas   Consultas
 	Viajes      Viajes
+	Descargas   Descargas
 }
 
 type manejador struct {
@@ -54,13 +55,14 @@ type manejador struct {
 	escaneos    Escaneos
 	consultas   Consultas
 	viajes      Viajes
+	descargas   Descargas
 	// proxies son los saltos de confianza de X-Forwarded-For, con los que «Mis compras» cuenta los
 	// intentos de cada conexión.
 	proxies int
 }
 
 func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servicios Servicios, proxiesConfiables int, ahora func() time.Time) {
-	m := manejador{apartados: servicios.Apartados, datos: servicios.Datos, pagos: servicios.Pagos, anulaciones: servicios.Anulaciones, escaneos: servicios.Escaneos, consultas: servicios.Consultas, viajes: servicios.Viajes, proxies: proxiesConfiables, ahora: ahora}
+	m := manejador{apartados: servicios.Apartados, datos: servicios.Datos, pagos: servicios.Pagos, anulaciones: servicios.Anulaciones, escaneos: servicios.Escaneos, consultas: servicios.Consultas, viajes: servicios.Viajes, descargas: servicios.Descargas, proxies: proxiesConfiables, ahora: ahora}
 	admitir := accesohttp.Admitir(autorizacion)
 	for ruta, funcion := range map[string]http.HandlerFunc{
 		"GET /api/salidas/{salida}/asientos":              m.mapa,
@@ -71,6 +73,7 @@ func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servi
 		"GET /api/compras/{compra}/pago":                  m.resumenDePago,
 		"POST /api/compras/{compra}/pago":                 m.pagar,
 		"POST /api/mis-compras":                           m.buscarCompra,
+		"POST /api/mis-compras/descarga":                  m.descargarSinCuenta,
 	} {
 		ruteador.Handle(ruta, admitir(funcion))
 	}
@@ -85,6 +88,8 @@ func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servi
 	ruteador.Handle("GET /api/mis-viajes", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.misViajes)))
 
 	ruteador.Handle("GET /api/mis-viajes/{codigo}", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.unViaje)))
+
+	ruteador.Handle("GET /api/mis-viajes/{codigo}/descarga", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.descargarDeCuenta)))
 }
 
 type asiento struct {
@@ -227,6 +232,8 @@ func rechazos() []rechazo {
 	return []rechazo{
 		{dominio.ErrAsientoOcupado, http.StatusConflict, "asiento-ocupado", "Ese asiento acaba de ocuparse. Elige otro."},
 		{dominio.ErrDemasiadosAsientos, http.StatusBadRequest, "demasiados-asientos", "Puedes elegir hasta 5 asientos por compra."},
+		{dominio.ErrArchivoNoExiste, http.StatusNotFound, "archivo-no-existe", "No encontramos ese archivo."},
+		{dominio.ErrArchivoEnPreparacion, http.StatusConflict, "archivo-en-preparacion", "Todavía se está preparando. Inténtalo de nuevo en unos minutos."},
 		{dominio.ErrDemasiadosIntentos, http.StatusTooManyRequests, "demasiados-intentos", "Hiciste muchos intentos. Vuelve a buscar tu compra en 15 minutos."},
 		{dominio.ErrDemasiadasCompras, http.StatusTooManyRequests, "demasiadas-compras", "Ya tienes 2 compras con asientos apartados. Termina o suelta una para seguir."},
 		{dominio.ErrCompraVencida, http.StatusConflict, "compra-vencida", liberados},
