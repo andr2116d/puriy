@@ -4,6 +4,13 @@ mock_provider "aws" {
     defaults = {
       id       = "sa-east-1_Prueba123"
       endpoint = "cognito-idp.sa-east-1.amazonaws.com/sa-east-1_Prueba123"
+      arn      = "arn:aws:cognito-idp:sa-east-1:123456789012:userpool/sa-east-1_Prueba123"
+    }
+  }
+
+  mock_data "aws_iam_policy_document" {
+    defaults = {
+      json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
     }
   }
 }
@@ -48,8 +55,13 @@ run "los_pasajeros_se_registran_solos_sin_segundo_factor" {
   }
 
   assert {
-    condition     = toset(aws_cognito_user_pool.this["pasajeros"].auto_verified_attributes) == toset(["email"])
-    error_message = "El correo de los pasajeros debe confirmarse con un código."
+    condition     = length(aws_cognito_user_pool.this["pasajeros"].auto_verified_attributes) == 0
+    error_message = "El correo de los pasajeros lo confirma la API con su código de 15 minutos; Cognito no debe mandar el suyo, que dura 24 horas."
+  }
+
+  assert {
+    condition     = toset(aws_cognito_user_pool.this["personal"].auto_verified_attributes) == toset(["email"])
+    error_message = "El correo del personal lo sigue confirmando Cognito."
   }
 }
 
@@ -273,4 +285,115 @@ run "rechaza_un_id_fijo_sin_region" {
   }
 
   expect_failures = [var.ids_fijos]
+}
+
+run "sin_correo_propio_cognito_manda_con_el_suyo" {
+  command = plan
+
+  assert {
+    condition     = alltrue([for grupo in aws_cognito_user_pool.this : length(grupo.email_configuration) == 0 || grupo.email_configuration[0].email_sending_account == "COGNITO_DEFAULT"])
+    error_message = "Sin identidad de SES, Cognito debe usar su propio correo."
+  }
+}
+
+run "con_correo_propio_cognito_manda_desde_el_dominio" {
+  command = plan
+
+  variables {
+    correo = {
+      email_identity_arn = "arn:aws:ses:sa-east-1:123456789012:identity/dev.puriy.andr2116d.online"
+      remitente          = "no-reply@dev.puriy.andr2116d.online"
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      for grupo in aws_cognito_user_pool.this :
+      grupo.email_configuration[0].email_sending_account == "DEVELOPER" &&
+      grupo.email_configuration[0].source_arn == "arn:aws:ses:sa-east-1:123456789012:identity/dev.puriy.andr2116d.online" &&
+      grupo.email_configuration[0].from_email_address == "Puriy <no-reply@dev.puriy.andr2116d.online>"
+    ])
+    error_message = "Con identidad de SES, los dos grupos deben mandar sus correos como Puriy desde el dominio del entorno."
+  }
+}
+
+run "al_confirmar_una_cuenta_se_llama_al_disparador" {
+  command = plan
+
+  variables {
+    funcion_confirmacion_arn = "arn:aws:lambda:sa-east-1:123456789012:function:puriy-project-dev-confirmar-cuenta"
+  }
+
+  assert {
+    condition     = aws_cognito_user_pool.this["pasajeros"].lambda_config[0].post_confirmation == "arn:aws:lambda:sa-east-1:123456789012:function:puriy-project-dev-confirmar-cuenta"
+    error_message = "Confirmar una cuenta de pasajero debe llamar al disparador que crea su perfil."
+  }
+
+  assert {
+    condition     = length(aws_cognito_user_pool.this["personal"].lambda_config) == 0
+    error_message = "El personal no tiene perfil de pasajero, así que no debe llamar al disparador."
+  }
+}
+
+run "la_api_solo_registra_y_confirma_pasajeros" {
+  command = plan
+
+  variables {
+    rol_api_name = "puriy-project-dev-api-tarea"
+  }
+
+  assert {
+    condition = alltrue([
+      for sentencia in data.aws_iam_policy_document.registrar.statement :
+      !contains(sentencia.resources, "*") && alltrue([for accion in sentencia.actions : !strcontains(accion, "*")])
+    ])
+    error_message = "El permiso para registrar pasajeros no debe tener comodines."
+  }
+
+  assert {
+    condition     = toset(flatten(data.aws_iam_policy_document.registrar.statement[*].actions)) == toset(["cognito-idp:AdminConfirmSignUp", "cognito-idp:AdminDeleteUser", "cognito-idp:AdminGetUser", "cognito-idp:AdminUpdateUserAttributes"])
+    error_message = "La API solo debe poder confirmar, consultar y limpiar las cuentas que registra."
+  }
+
+  assert {
+    condition     = aws_iam_role_policy.registrar[0].role == "puriy-project-dev-api-tarea"
+    error_message = "El permiso debe quedar en el rol de la tarea de la API."
+  }
+}
+
+run "el_disparador_solo_sale_a_https_y_al_proxy" {
+  command = plan
+
+  variables {
+    red                      = { vpc_id = "vpc-0123456789abcdef0" }
+    proxy_grupo_seguridad_id = "sg-0123456789abcdef0"
+  }
+
+  assert {
+    condition     = aws_vpc_security_group_egress_rule.confirmacion_https[0].from_port == 443 && aws_vpc_security_group_egress_rule.confirmacion_https[0].to_port == 443
+    error_message = "El disparador solo debe salir por HTTPS a KMS."
+  }
+
+  assert {
+    condition     = aws_vpc_security_group_egress_rule.confirmacion_proxy[0].referenced_security_group_id == "sg-0123456789abcdef0" && aws_vpc_security_group_egress_rule.confirmacion_proxy[0].from_port == 5432
+    error_message = "El disparador solo debe entrar a PostgreSQL por el RDS Proxy."
+  }
+}
+
+run "el_disparador_solo_descifra_con_la_llave_de_los_datos" {
+  command = plan
+
+  variables {
+    llave_datos_arn = "arn:aws:kms:sa-east-1:123456789012:key/00000000-0000-0000-0000-000000000000"
+  }
+
+  assert {
+    condition     = toset(flatten(data.aws_iam_policy_document.confirmacion.statement[*].actions)) == toset(["kms:Decrypt"])
+    error_message = "El disparador solo debe descifrar el documento; nunca cifrar ni calcular huellas."
+  }
+
+  assert {
+    condition     = toset(flatten(data.aws_iam_policy_document.confirmacion.statement[*].resources)) == toset(["arn:aws:kms:sa-east-1:123456789012:key/00000000-0000-0000-0000-000000000000"])
+    error_message = "El disparador solo debe usar la llave de los datos personales."
+  }
 }
