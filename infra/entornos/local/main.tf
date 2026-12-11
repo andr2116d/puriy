@@ -33,8 +33,8 @@ module "identidad" {
   funcion_confirmacion_arn = module.confirmar_cuenta.lambda_function_arn
   llave_datos_arn          = module.datos_personales.llave_cifrado_arn
   correo = {
-    email_identity_arn = module.correo.email_identity_arn
-    remitente          = module.correo.remitente
+    email_identity_arn = aws_ses_email_identity.remitente.arn
+    remitente          = aws_ses_email_identity.remitente.email
   }
 }
 
@@ -287,14 +287,12 @@ module "conciliar_pagos" {
   }
 }
 
-# En local no hay zona de Route 53: la identidad del dominio se crea sin sus registros y LocalStack la
-# da por verificada. Los correos quedan en LocalStack y se leen en /_aws/ses.
-module "correo" {
-  source = "../../modulos/correo"
-
-  proyecto = local.proyecto
-  entorno  = local.entorno
-  dominio  = "puriy.local"
+# En local solo se verifica la dirección que manda, con la versión 1 de SES: la identidad de dominio
+# de la versión 2 lleva etiquetas, y LocalStack no deja leerlas sin el ID de la cuenta, que este
+# provider no pide porque con él las etiquetas de S3 van a un servidor que no existe. Las dos
+# versiones comparten las identidades, y los correos quedan en /_aws/ses.
+resource "aws_ses_email_identity" "remitente" {
+  email = "no-reply@puriy.local"
 }
 
 module "cuentas" {
