@@ -1668,10 +1668,20 @@ run "cada_despliegue_solo_toca_las_apis_de_su_entorno" {
       for entorno in ["dev", "qa", "prod"] : alltrue([
         for declaracion in data.aws_iam_policy_document.escritura_apis[entorno].statement :
         anytrue([for c in declaracion.condition : c.variable == "aws:ResourceTag/Entorno" && c.values == tolist([entorno])])
-        if anytrue([for recurso in declaracion.resources : strcontains(recurso, "/restapis/")])
+        if anytrue([for recurso in declaracion.resources : strcontains(recurso, "/restapis/")]) && declaracion.sid != "PonerElWafEnLosStages"
       ])
     ])
-    error_message = "Una API y sus partes solo se cambian con la etiqueta de su entorno, que heredan de la API."
+    error_message = "Una API y sus partes solo se cambian con la etiqueta de su entorno, que heredan de la API, salvo poner el WAF, que API Gateway no revisa por etiqueta."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_apis[entorno].statement :
+        declaracion.actions == toset(["apigateway:SetWebACL"]) && length(declaracion.condition) == 0
+      ])
+    ])
+    error_message = "API Gateway no revisa la etiqueta del stage al poner el WAF, así que esa sentencia no puede llevar la condición."
   }
 
   assert {

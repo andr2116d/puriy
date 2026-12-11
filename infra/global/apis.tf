@@ -148,19 +148,15 @@ data "aws_iam_policy_document" "escritura_apis" {
     resources = ["${local.arn_waf_regional}/managedruleset/*/*"]
   }
 
-  # Asociar el WAF a un stage pide permiso de WAF sobre el WAF, que ya va por su nombre, y de API
-  # Gateway sobre el stage, que lleva la etiqueta de su API. WAF no admite condiciones por etiqueta.
+  # Asociar el WAF a un stage pide permiso de WAF sobre el WAF, que va por su nombre, y de API Gateway
+  # sobre el stage. API Gateway no revisa la etiqueta del stage en esta acción aunque la tenga, así que
+  # no se puede acotar por entorno; lo que limita es que cada entorno solo asocia su propio WAF.
   statement {
-    sid       = "PonerElWafEnLosStagesDelEntorno"
+    sid       = "PonerElWafEnLosStages"
     actions   = ["apigateway:SetWebACL"]
     resources = ["${local.arn_apigateway}/restapis/*/stages/*"]
-
-    condition {
-      test     = "StringEquals"
-      variable = "aws:ResourceTag/Entorno"
-      values   = [each.key]
-    }
   }
+
 }
 
 resource "aws_iam_policy" "escritura_apis" {
