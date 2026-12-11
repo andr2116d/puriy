@@ -8,8 +8,13 @@ import { diasDespues, formatearDuracion, formatearHora, formatearSoles, textoDia
 const { viaje, enlace = undefined } = defineProps<{ viaje: Viaje; enlace?: RouteLocationRaw }>()
 
 const llegaDespues = computed(() => textoDiasDespues(diasDespues(viaje.sube.hora, viaje.baja.hora)))
+const agotado = computed(() => viaje.asientosLibres <= 0)
 const pocosAsientos = computed(() => viaje.asientosLibres <= 5)
-const asientos = computed(() => (viaje.asientosLibres === 1 ? '1 asiento libre' : `${viaje.asientosLibres} asientos libres`))
+const asientos = computed(() => {
+  if (agotado.value) return 'Agotado'
+  return viaje.asientosLibres === 1 ? '1 asiento libre' : `${viaje.asientosLibres} asientos libres`
+})
+const puedeElegirse = computed(() => enlace !== undefined && !agotado.value)
 </script>
 
 <template>
@@ -62,7 +67,7 @@ const asientos = computed(() => (viaje.asientosLibres === 1 ? '1 asiento libre' 
           {{ asientos }}
         </p>
         <RouterLink
-          v-if="enlace"
+          v-if="puedeElegirse && enlace"
           :to="enlace"
           class="enlace-tarjeta inline-flex min-h-11 items-center gap-2 rounded-lg bg-noche px-4 text-sm font-medium text-arena transition group-hover:bg-ruta"
         >
