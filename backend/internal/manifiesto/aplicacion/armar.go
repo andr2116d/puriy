@@ -4,6 +4,7 @@ package aplicacion
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -16,6 +17,9 @@ type Salida struct {
 	Ruta   string
 	SaleEn time.Time
 }
+
+// ErrSalidaNoExiste avisa que la salida pedida no está en la base.
+var ErrSalidaNoExiste = errors.New("la salida no existe")
 
 type Repositorio interface {
 	Salida(ctx context.Context, salidaID int64) (Salida, error)
