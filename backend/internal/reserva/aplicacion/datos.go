@@ -98,13 +98,17 @@ func (d *Datos) proteger(ctx context.Context, viajeros dominio.Viajeros) (Viajer
 		return ViajerosProtegidos{}, err
 	}
 	protegidos.Contacto = contacto
-	if protegidos.HuellaCorreo, err = d.llaves.Huella(ctx, []byte(viajeros.Contacto.Correo)); err != nil {
+	if protegidos.HuellaCorreo, err = huellaDeCorreo(ctx, d.llaves, viajeros.Contacto.Correo); err != nil {
 		return ViajerosProtegidos{}, err
 	}
 	if protegidos.HuellaDocumento, err = huellaDeDocumento(ctx, d.llaves, viajeros.Contacto.TipoDocumento, viajeros.Contacto.NumeroDocumento); err != nil {
 		return ViajerosProtegidos{}, err
 	}
 	return protegidos, nil
+}
+
+func huellaDeCorreo(ctx context.Context, huellas Huellas, correo string) ([]byte, error) {
+	return huellas.Huella(ctx, []byte(correo))
 }
 
 // huellaDeDocumento es la misma para un pasajero, para quien compra y para quien busca su compra,
