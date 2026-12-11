@@ -54,3 +54,16 @@ run "el_cierre_del_embarque_se_programa_desde_el_entorno" {
     error_message = "El entorno debe declarar la función generar-manifiesto con su propio nombre de entorno."
   }
 }
+run "las_cuentas_de_pasajeros_se_confirman_desde_el_entorno" {
+  command = plan
+
+  assert {
+    condition     = module.correo.remitente == "no-reply@puriy.andr2116d.online"
+    error_message = "Los correos deben salir del dominio del entorno."
+  }
+
+  assert {
+    condition     = module.confirmar_cuenta.lambda_function_name == "puriy-project-prod-confirmar-cuenta"
+    error_message = "El entorno debe declarar el disparador confirmar-cuenta con su propio nombre de entorno."
+  }
+}
