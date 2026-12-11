@@ -166,6 +166,69 @@ run "metricas_en_cada_regla" {
   }
 }
 
+run "desafia_a_quien_compra_sin_cuenta_muchas_veces" {
+  command = plan
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.this.rule :
+      regla.name == "desafio-compras-sin-cuenta" &&
+      one(regla.action[0].challenge[*]) != null &&
+      regla.statement[0].rate_based_statement[0].limit == 100 &&
+      regla.statement[0].rate_based_statement[0].evaluation_window_sec == 300 &&
+      regla.statement[0].rate_based_statement[0].aggregate_key_type == "IP"
+    ])
+    error_message = "Una IP que pasa de 100 pedidos de compra sin cuenta en 5 minutos debe resolver un desafío antes de seguir."
+  }
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.this.rule :
+      regla.name == "desafio-compras-sin-cuenta" &&
+      one(regla.statement[0].rate_based_statement[0].scope_down_statement[0].and_statement[0].statement[0].not_statement[0].statement[0].size_constraint_statement[0].field_to_match[0].single_header[*].name) == "authorization"
+    ])
+    error_message = "El desafío solo debe contar los pedidos sin sesión, porque quien compra con cuenta ya se identificó."
+  }
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.this.rule :
+      regla.name == "desafio-compras-sin-cuenta" &&
+      toset([
+        for condicion in regla.statement[0].rate_based_statement[0].scope_down_statement[0].and_statement[0].statement[1].or_statement[0].statement :
+        "${condicion.byte_match_statement[0].positional_constraint} ${condicion.byte_match_statement[0].search_string}"
+      ]) == toset(["ENDS_WITH /apartados", "STARTS_WITH /api/compras/"])
+    ])
+    error_message = "El desafío debe contar solo los pedidos que apartan asientos o avanzan una compra, no la búsqueda de viajes."
+  }
+}
+
+run "el_limite_del_desafio_cambia_por_entorno" {
+  command = plan
+
+  variables {
+    limite_compras_sin_cuenta_por_ip = 30
+  }
+
+  assert {
+    condition = anytrue([
+      for regla in aws_wafv2_web_acl.this.rule :
+      regla.name == "desafio-compras-sin-cuenta" && regla.statement[0].rate_based_statement[0].limit == 30
+    ])
+    error_message = "El límite del desafío debe salir de la variable."
+  }
+}
+
+run "rechaza_un_limite_de_desafio_menor_al_de_waf" {
+  command = plan
+
+  variables {
+    limite_compras_sin_cuenta_por_ip = 5
+  }
+
+  expect_failures = [var.limite_compras_sin_cuenta_por_ip]
+}
+
 run "rechaza_un_limite_menor_al_de_waf" {
   command = plan
 

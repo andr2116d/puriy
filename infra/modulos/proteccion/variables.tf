@@ -27,6 +27,18 @@ variable "limite_api_por_ip" {
   }
 }
 
+variable "limite_compras_sin_cuenta_por_ip" {
+  type        = number
+  description = "Pedidos de compra sin sesión que una misma IP puede hacer cada 5 minutos antes de tener que resolver un desafío. Es mucho menor que el límite de la API, porque una persona real aparta pocos asientos."
+  default     = 100
+  nullable    = false
+
+  validation {
+    condition     = var.limite_compras_sin_cuenta_por_ip >= 10 && floor(var.limite_compras_sin_cuenta_por_ip) == var.limite_compras_sin_cuenta_por_ip
+    error_message = "El límite del desafío debe ser un número entero de al menos 10, el mínimo que acepta WAF."
+  }
+}
+
 variable "retencion_logs_dias" {
   type        = number
   description = "Días que se guardan los pedidos que revisa el WAF."
