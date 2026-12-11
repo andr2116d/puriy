@@ -2,7 +2,8 @@
 import { computed } from 'vue'
 
 import BaseCampo from '../../ui/BaseCampo.vue'
-import { documentos, esMenor, type Persona } from '../dominio/viajeros'
+import { documentos } from '@/persona/dominio/persona'
+import { esMenor, type Persona } from '../dominio/viajeros'
 
 const { numero, asiento, campo, errores, hoy } = defineProps<{
   numero: number
