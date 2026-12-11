@@ -45,4 +45,27 @@ describe('VistaInicio', () => {
     await vi.waitFor(() => expect(ruteador.currentRoute.value.name).toBe('viajes'))
     expect(ruteador.currentRoute.value.query).toEqual({ origen: 'Lima', destino: 'Trujillo', fecha: '2026-12-09' })
   })
+
+  it('avisa que todavía no hay viajes a la venta cuando no hay ninguna ciudad', async () => {
+    vi.mocked(busqueda.ciudades).mockResolvedValueOnce([])
+    const ruteador = crearRuteador({ acceso, historial: createMemoryHistory() })
+    await ruteador.push('/')
+    const app = mount(App, {
+      global: { plugins: [ruteador], provide: { [llaveAcceso as symbol]: acceso, [llaveBusqueda as symbol]: busqueda } },
+    })
+    await flushPromises()
+
+    expect(app.get('[data-test="sin-ciudades"]').text()).toContain('Todavía no hay viajes a la venta')
+  })
+
+  it('no muestra el aviso mientras hay ciudades', async () => {
+    const ruteador = crearRuteador({ acceso, historial: createMemoryHistory() })
+    await ruteador.push('/')
+    const app = mount(App, {
+      global: { plugins: [ruteador], provide: { [llaveAcceso as symbol]: acceso, [llaveBusqueda as symbol]: busqueda } },
+    })
+    await flushPromises()
+
+    expect(app.find('[data-test="sin-ciudades"]').exists()).toBe(false)
+  })
 })

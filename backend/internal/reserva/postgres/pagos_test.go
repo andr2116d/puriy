@@ -212,4 +212,19 @@ func TestConfirmarVenta(t *testing.T) {
 			t.Errorf("Resumen() = (%q, %v), quiere en revisión", resumen.Estado, err)
 		}
 	})
+
+	t.Run("un cobro que empieza a segundos de vencer no pierde sus asientos", func(t *testing.T) {
+		cobrandose := conPasajero(t, repositorio, salida, "eva", 7, "dni-7", ahora)
+		if _, _, err := repositorio.Iniciar(t.Context(), cobrandose.ID, "eva", cobrandose.VenceEn.Add(-5*time.Second)); err != nil {
+			t.Fatalf("Iniciar() = %v", err)
+		}
+
+		if _, err := repositorio.LiberarVencidos(t.Context(), cobrandose.VenceEn.Add(5*time.Second)); err != nil {
+			t.Fatalf("LiberarVencidos() = %v", err)
+		}
+
+		if n := contar(t, pool, "SELECT count(*) FROM apartados WHERE asiento = 7"); n != 1 {
+			t.Errorf("apartados del asiento que se cobra = %d, quiere 1: soltarlo deja que otra persona lo tome y obliga a devolver el cobro", n)
+		}
+	})
 }

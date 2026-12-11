@@ -21,11 +21,12 @@ type Publicador struct {
 	region       string
 	credenciales aws.CredentialsProvider
 	firmante     *v4.Signer
+	ahora        func() time.Time
 }
 
 // NuevoPublicador recibe la dirección HTTP de la API de eventos, terminada en /event.
-func NuevoPublicador(cliente *http.Client, url, region string, credenciales aws.CredentialsProvider) *Publicador {
-	return &Publicador{cliente: cliente, url: url, region: region, credenciales: credenciales, firmante: v4.NewSigner()}
+func NuevoPublicador(cliente *http.Client, url, region string, credenciales aws.CredentialsProvider, ahora func() time.Time) *Publicador {
+	return &Publicador{cliente: cliente, url: url, region: region, credenciales: credenciales, firmante: v4.NewSigner(), ahora: ahora}
 }
 
 // Publicar envía el cambio al canal salidas/<id>, firmado con el rol de quien publica.
@@ -54,7 +55,7 @@ func (p *Publicador) publicar(ctx context.Context, salidaID int64, datos []byte)
 		return err
 	}
 	huella := sha256.Sum256(cuerpo)
-	if err := p.firmante.SignHTTP(ctx, credenciales, pedido, hex.EncodeToString(huella[:]), "appsync", p.region, time.Now()); err != nil {
+	if err := p.firmante.SignHTTP(ctx, credenciales, pedido, hex.EncodeToString(huella[:]), "appsync", p.region, p.ahora()); err != nil {
 		return err
 	}
 	respuesta, err := p.cliente.Do(pedido)

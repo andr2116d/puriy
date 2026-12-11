@@ -139,6 +139,9 @@ func (r *Repositorio) Iniciar(ctx context.Context, compraID, titular string, aho
 		if !compra.Vigente(ahora) {
 			return dominio.ErrCompraVencida
 		}
+		if _, err := tx.Exec(ctx, "UPDATE compras SET vence_en = $2 WHERE id::text = $1", compraID, compra.VenceAlCobrar(ahora)); err != nil {
+			return err
+		}
 		asientos, total, err := leerAsientos(ctx, tx, compraID)
 		if err != nil {
 			return err

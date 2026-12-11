@@ -68,3 +68,25 @@ func TestEstadoDe(t *testing.T) {
 		})
 	}
 }
+
+func TestCompraVenceAlCobrar(t *testing.T) {
+	inicio := time.Date(2027, 1, 10, 15, 0, 0, 0, time.UTC)
+	compra := dominio.NuevaCompra(7, programacion.Tramo{Origen: 1, Destino: 2}, "sub-1", inicio)
+
+	pruebas := []struct {
+		nombre string
+		cobro  time.Time
+		quiere time.Time
+	}{
+		{nombre: "con tiempo de sobra no cambia", cobro: inicio.Add(time.Minute), quiere: compra.VenceEn},
+		{nombre: "a segundos de vencer se alarga lo que dura el cobro", cobro: compra.VenceEn.Add(-5 * time.Second), quiere: compra.VenceEn.Add(-5 * time.Second).Add(dominio.TiempoParaCobrar)},
+		{nombre: "justo al vencer se alarga desde ese momento", cobro: compra.VenceEn, quiere: compra.VenceEn.Add(dominio.TiempoParaCobrar)},
+	}
+	for _, p := range pruebas {
+		t.Run(p.nombre, func(t *testing.T) {
+			if obtenido := compra.VenceAlCobrar(p.cobro); !obtenido.Equal(p.quiere) {
+				t.Errorf("VenceAlCobrar(%v) = %v, quiere %v", p.cobro, obtenido, p.quiere)
+			}
+		})
+	}
+}

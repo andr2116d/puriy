@@ -25,7 +25,7 @@ export const asientosPreferenciales = {
   confirmacion: 'El personal los confirma en el embarque.',
 } as const
 
-// Resumen de la postergación y el endoso (HU22) para leer antes de pagar.
+// Resumen de la postergación y del cambio de nombre, para leer antes de pagar.
 export const postergacion = {
   titulo: 'Postergar o cambiar de nombre',
   puntos: [
@@ -37,7 +37,7 @@ export const postergacion = {
   ],
 } as const
 
-// Resumen de la anulación (HU20) para leer antes de pagar.
+// Resumen de la anulación, para leer antes de pagar.
 export const anulacion = {
   titulo: 'Anular',
   puntos: [
