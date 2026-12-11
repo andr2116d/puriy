@@ -733,3 +733,27 @@ func TestEmbarques(t *testing.T) {
 		quiereCodigo(t, ejecutar(t, pool, "DELETE FROM embarques WHERE venta_id = $1", venta), codigoSinPrivilegios)
 	})
 }
+
+func TestBoletos(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	salida := insertarSalida(t, pool)
+	venta := insertarVenta(t, pool, salida, "BCD345")
+	const anotar = "INSERT INTO boletos (venta_id, asiento, clave) VALUES ($1, $2, $3)"
+	ejecutarSinError(t, pool, anotar, venta, 1, "boletos/"+venta+"/1.pdf")
+
+	t.Run("cada pasajero de una venta tiene un solo boleto", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, anotar, venta, 1, "boletos/otra.pdf"), codigoRepetido)
+	})
+
+	t.Run("otro asiento de la misma venta tiene el suyo", func(t *testing.T) {
+		ejecutarSinError(t, pool, anotar, venta, 2, "boletos/"+venta+"/2.pdf")
+	})
+
+	t.Run("la venta existe", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, anotar, "00000000-0000-0000-0000-000000000000", 1, "boletos/x.pdf"), codigoSinReferencia)
+	})
+
+	t.Run("el boleto dice dónde quedó su archivo", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, anotar, venta, 3, ""), codigoRestriccion)
+	})
+}
