@@ -48,10 +48,10 @@ describe('VistaMisViajes', () => {
   it('marca la pestaña elegida', async () => {
     const app = await montar()
 
-    await app.find('[data-test="pestana-anulados"]').trigger('click')
+    await app.find('[data-test="pestana-anteriores"]').trigger('click')
 
-    expect(app.find('[data-test="pestana-anulados"]').attributes('aria-pressed')).toBe('true')
-    expect(app.find('[data-test="pestana-todos"]').attributes('aria-pressed')).toBe('false')
+    expect(app.find('[data-test="pestana-anteriores"]').attributes('aria-pressed')).toBe('true')
+    expect(app.find('[data-test="pestana-proximos"]').attributes('aria-pressed')).toBe('false')
   })
 
   it('no muestra el historial si la API no lo permite', async () => {

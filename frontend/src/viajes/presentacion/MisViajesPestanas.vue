@@ -1,20 +1,20 @@
 <script setup lang="ts">
-export type Pestana = 'todos' | 'confirmados' | 'pendientes' | 'anulados'
+import type { CualesViajes } from '../dominio/viaje'
+
+export type Pestana = CualesViajes
 
 const pestanaElegida = defineModel<Pestana>({ required: true })
 
 const pestanas: { valor: Pestana; texto: string }[] = [
-  { valor: 'todos', texto: 'Todos' },
-  { valor: 'confirmados', texto: 'Confirmados' },
-  { valor: 'pendientes', texto: 'Pendientes' },
-  { valor: 'anulados', texto: 'Anulados' },
+  { valor: 'proximos', texto: 'Próximos' },
+  { valor: 'anteriores', texto: 'Anteriores' },
 ]
 </script>
 
 <template>
   <div
     role="group"
-    aria-label="Estado de los boletos"
+    aria-label="Qué viajes ver"
     class="-mx-6 flex gap-2 overflow-x-auto px-6 pb-1 sm:mx-0 sm:px-0"
   >
     <button

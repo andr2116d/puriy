@@ -9,7 +9,7 @@ import MisViajesPestanas, { type Pestana } from './MisViajesPestanas.vue'
 import MisViajesVacio from './MisViajesVacio.vue'
 
 const { cargando, error } = usePanel('mis-viajes')
-const pestana = ref<Pestana>('todos')
+const pestana = ref<Pestana>('proximos')
 </script>
 
 <template>
