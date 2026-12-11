@@ -78,3 +78,26 @@ func (r *Repositorio) Abordo(ctx context.Context, ventaID string) (bool, error) 
 	}
 	return abordo, nil
 }
+
+// Embarcados lista a quienes ya subieron a la salida, en orden de asiento, con su tramo. Un asiento
+// con embarque no se puede anular, así que sigue figurando vendido y sus datos siempre se leen.
+func (r *Repositorio) Embarcados(ctx context.Context, salidaID int64) ([]dominio.Embarcado, error) {
+	filas, err := r.pool.Query(ctx, `SELECT av.asiento, av.datos, tor.ciudad, tde.ciudad
+		FROM embarques e
+		JOIN asientos_vendidos av ON av.venta_id = e.venta_id AND av.asiento = e.asiento
+		JOIN salidas s ON s.id = e.salida_id
+		JOIN paradas por ON por.ruta_id = s.ruta_id AND por.orden = av.origen
+		JOIN terminales tor ON tor.id = por.terminal_id
+		JOIN paradas pde ON pde.ruta_id = s.ruta_id AND pde.orden = av.destino
+		JOIN terminales tde ON tde.id = pde.terminal_id
+		WHERE e.salida_id = $1
+		ORDER BY av.asiento`, salidaID)
+	if err != nil {
+		return nil, fmt.Errorf("leer los embarcados de la salida %d: %w", salidaID, err)
+	}
+	embarcados, err := pgx.CollectRows(filas, pgx.RowToStructByPos[dominio.Embarcado])
+	if err != nil {
+		return nil, fmt.Errorf("leer los embarcados de la salida %d: %w", salidaID, err)
+	}
+	return embarcados, nil
+}
