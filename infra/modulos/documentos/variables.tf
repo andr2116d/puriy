@@ -31,3 +31,14 @@ variable "rol_api_arn" {
     error_message = "El rol de la API debe ser el ARN de un rol de IAM."
   }
 }
+
+variable "llave_datos_arn" {
+  type        = string
+  description = "Llave de KMS que cifra los datos de los pasajeros. La Lambda del boleto solo la usa para descifrar el nombre y el documento. Sin esa Lambda, null."
+  default     = null
+
+  validation {
+    condition     = var.llave_datos_arn == null || can(regex("^arn:aws:kms:", var.llave_datos_arn))
+    error_message = "La llave de los datos debe ser el ARN de una llave de KMS."
+  }
+}

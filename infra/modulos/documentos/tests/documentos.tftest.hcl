@@ -190,6 +190,22 @@ run "la_lambda_del_boleto_solo_escribe_boletos_y_firma" {
   }
 }
 
+run "la_lambda_del_boleto_descifra_los_datos_de_los_pasajeros" {
+  command = apply
+
+  variables {
+    llave_datos_arn = "arn:aws:kms:sa-east-1:123456789012:key/11111111-1111-1111-1111-111111111111"
+  }
+
+  assert {
+    condition = anytrue([
+      for sentencia in data.aws_iam_policy_document.generar_boleto.statement :
+      sentencia.actions == toset(["kms:Decrypt"]) && sentencia.resources == toset([var.llave_datos_arn])
+    ])
+    error_message = "El boleto lleva el nombre y el documento del pasajero, que se guardan cifrados."
+  }
+}
+
 run "la_api_solo_verifica_las_firmas" {
   command = apply
 

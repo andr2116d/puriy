@@ -72,4 +72,15 @@ data "aws_iam_policy_document" "generar_boleto" {
     actions   = ["kms:Sign"]
     resources = [aws_kms_key.firma.arn]
   }
+
+  # El boleto lleva el nombre y el documento del pasajero, que la venta guarda cifrados.
+  dynamic "statement" {
+    for_each = var.llave_datos_arn == null ? [] : [var.llave_datos_arn]
+
+    content {
+      sid       = "DescifrarLosDatosDeLosPasajeros"
+      actions   = ["kms:Decrypt"]
+      resources = [statement.value]
+    }
+  }
 }
