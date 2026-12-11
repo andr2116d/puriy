@@ -8,6 +8,9 @@ locals {
     [for alarma in values(aws_cloudwatch_metric_alarm.servicios) : alarma.arn],
     [for alarma in values(aws_cloudwatch_metric_alarm.funciones) : alarma.arn],
     [for alarma in values(aws_cloudwatch_metric_alarm.colas_errores) : alarma.arn],
+    [aws_cloudwatch_metric_alarm.pagos_en_revision.arn, aws_cloudwatch_metric_alarm.comprobantes_atrasados.arn],
+    aws_cloudwatch_metric_alarm.pagos_atrasados[*].arn,
+    aws_cloudwatch_metric_alarm.avisos_con_errores[*].arn,
   )
 
   # El tablero tiene 24 columnas: arriba el estado de las alarmas, luego el balanceador (8 columnas

@@ -226,6 +226,13 @@ run "el_tablero_lleva_el_prefijo_del_entorno" {
 run "el_tablero_muestra_el_estado_de_todas_las_alarmas" {
   command = apply
 
+  variables {
+    conciliacion = {
+      grupo_logs_name         = "/puriy-project/dev/lambda/conciliar-pagos"
+      cola_errores_avisos_arn = "arn:aws:sqs:sa-east-1:123456789012:puriy-project-dev-avisos-pago-errores.fifo"
+    }
+  }
+
   assert {
     condition = toset(one([
       for widget in jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets : widget.properties.alarms if widget.type == "alarm"
@@ -234,8 +241,11 @@ run "el_tablero_muestra_el_estado_de_todas_las_alarmas" {
       [for alarma in values(aws_cloudwatch_metric_alarm.servicios) : alarma.arn],
       [for alarma in values(aws_cloudwatch_metric_alarm.funciones) : alarma.arn],
       [for alarma in values(aws_cloudwatch_metric_alarm.colas_errores) : alarma.arn],
+      [aws_cloudwatch_metric_alarm.pagos_en_revision.arn, aws_cloudwatch_metric_alarm.comprobantes_atrasados.arn],
+      aws_cloudwatch_metric_alarm.pagos_atrasados[*].arn,
+      aws_cloudwatch_metric_alarm.avisos_con_errores[*].arn,
     ))
-    error_message = "El tablero debe abrir con el estado de las 12 alarmas, sin que falte ninguna."
+    error_message = "El tablero debe abrir con el estado de todas las alarmas, también las de las ventas, sin que falte ninguna."
   }
 }
 
@@ -306,8 +316,8 @@ run "sin_funciones_el_tablero_no_tiene_graficos_de_lambda" {
   }
 
   assert {
-    condition     = length(one([for widget in jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets : widget.properties.alarms if widget.type == "alarm"])) == 9
-    error_message = "Sin Lambdas, el tablero solo debe mostrar las 9 alarmas del balanceador y los servicios."
+    condition     = length(one([for widget in jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets : widget.properties.alarms if widget.type == "alarm"])) == 11
+    error_message = "Sin Lambdas, el tablero solo debe mostrar las 9 alarmas del balanceador y los servicios, y las 2 de las ventas."
   }
 }
 
@@ -405,5 +415,43 @@ run "un_comprobante_atrasado_avisa_a_los_15_minutos" {
   assert {
     condition     = aws_cloudwatch_metric_alarm.comprobantes_atrasados.dimensions["QueueName"] == "puriy-project-dev-emitir-comprobante" && aws_cloudwatch_metric_alarm.comprobantes_atrasados.treat_missing_data == "notBreaching"
     error_message = "La alarma mira la cola de comprobantes por su nombre, y una cola vacía no es una alarma."
+  }
+}
+run "un_pago_sin_resolver_pasado_el_plazo_alerta_al_supervisor" {
+  command = apply
+
+  variables {
+    conciliacion = {
+      grupo_logs_name         = "/puriy-project/dev/lambda/conciliar-pagos"
+      cola_errores_avisos_arn = "arn:aws:sqs:sa-east-1:123456789012:puriy-project-dev-avisos-pago-errores.fifo"
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      aws_cloudwatch_log_metric_filter.pagos_atrasados[0].log_group_name == "/puriy-project/dev/lambda/conciliar-pagos",
+      strcontains(aws_cloudwatch_log_metric_filter.pagos_atrasados[0].pattern, "conciliación terminada"),
+      aws_cloudwatch_log_metric_filter.pagos_atrasados[0].metric_transformation[0].value == "$.atrasados",
+    ])
+    error_message = "La métrica debe contar los pagos atrasados que registra cada conciliación."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.pagos_atrasados[0].threshold == 1 && aws_cloudwatch_metric_alarm.pagos_atrasados[0].statistic == "Maximum" && aws_cloudwatch_metric_alarm.pagos_atrasados[0].alarm_actions == toset([aws_sns_topic.this.arn])
+    error_message = "Un solo pago sin resolver pasado el plazo debe avisar al tema de alarmas."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.avisos_con_errores[0].dimensions["QueueName"] == "puriy-project-dev-avisos-pago-errores.fifo" && aws_cloudwatch_metric_alarm.avisos_con_errores[0].threshold == 1
+    error_message = "Un aviso de pago que agotó sus intentos debe avisar al tema de alarmas."
+  }
+}
+
+run "sin_conciliacion_no_hay_alarmas_de_pagos_sin_resolver" {
+  command = apply
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.pagos_atrasados) == 0 && length(aws_cloudwatch_metric_alarm.avisos_con_errores) == 0
+    error_message = "Sin la conciliación no hay nada que vigilar."
   }
 }

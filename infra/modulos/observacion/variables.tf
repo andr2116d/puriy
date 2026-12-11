@@ -75,3 +75,11 @@ variable "funciones" {
     error_message = "Cada función debe tener una clave en minúsculas con guiones y el ARN de su cola de errores."
   }
 }
+variable "conciliacion" {
+  type = object({
+    grupo_logs_name         = string
+    cola_errores_avisos_arn = string
+  })
+  description = "Grupo de logs de la Lambda que concilia los pagos en revisión, donde registra cuántos siguen sin resolver pasado el plazo, y cola de errores de los avisos de la pasarela. Sin conciliación, null."
+  default     = null
+}
