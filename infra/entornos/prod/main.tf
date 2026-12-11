@@ -232,6 +232,10 @@ module "observacion" {
       lambda_function_name = module.publicar_asientos.lambda_function_name
       cola_errores_arn     = module.publicar_asientos.cola_errores_arn
     }
+    generar-manifiesto = {
+      lambda_function_name = module.generar_manifiesto.lambda_function_name
+      cola_errores_arn     = module.generar_manifiesto.cola_errores_arn
+    }
   }
 }
 
