@@ -63,3 +63,12 @@ run "la_lambda_emitir_comprobante_se_vigila_desde_el_entorno" {
     error_message = "El entorno debe vigilar la Lambda emitir-comprobante: sin sus alarmas, una venta sin comprobante pasaría sin aviso."
   }
 }
+
+run "la_lambda_publicar_asientos_se_vigila_desde_el_entorno" {
+  command = plan
+
+  assert {
+    condition     = contains(module.observacion.funciones_vigiladas, "publicar-asientos")
+    error_message = "El entorno debe vigilar la Lambda publicar-asientos: si falla, el mapa de asientos deja de enterarse de lo que se aparta o se libera."
+  }
+}
