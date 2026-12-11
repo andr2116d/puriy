@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/aws/aws-lambda-go/events"
+
+	eventos "github.com/andr2116d/puriy/backend/internal/eventos/cola"
 )
 
 const (
@@ -83,7 +85,7 @@ func (m *Manejador) atender(ctx context.Context, mensaje events.SQSMessage) erro
 	if evento.VentaID == "" {
 		return errors.New("el evento no dice de qué venta es")
 	}
-	switch tipo := tipoDe(mensaje); tipo {
+	switch tipo := eventos.Tipo(mensaje); tipo {
 	case "VentaConfirmada":
 		return m.emisor.Emitir(ctx, evento.VentaID)
 	case "VentaAnulada":
@@ -103,12 +105,4 @@ func (m *Manejador) postergar(ctx context.Context, mensaje events.SQSMessage, ca
 	if err := m.postergador.Postergar(ctx, mensaje.ReceiptHandle, espera); err != nil {
 		slog.ErrorContext(ctx, "no se pudo postergar el reintento", "mensaje", mensaje.MessageId, "error", err)
 	}
-}
-
-func tipoDe(mensaje events.SQSMessage) string {
-	atributo, ok := mensaje.MessageAttributes["tipo"]
-	if !ok || atributo.StringValue == nil {
-		return ""
-	}
-	return *atributo.StringValue
 }
