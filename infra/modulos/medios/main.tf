@@ -12,7 +12,8 @@ resource "aws_s3_bucket" "this" {
   #checkov:skip=CKV_AWS_18:son fotos de los buses, sin datos de personas, y CloudFront ya pasa por el WAF que registra los pedidos
   #checkov:skip=CKV_AWS_144:una foto perdida se vuelve a subir; la copia en otra región llega con el plan de respaldo
   # El nombre de un bucket es único en todo AWS; la cuenta evita chocar con el de otra persona.
-  bucket = "${local.nombre}-${data.aws_caller_identity.this.account_id}"
+  bucket        = "${local.nombre}-${data.aws_caller_identity.this.account_id}"
+  force_destroy = !var.proteccion_borrado_habilitada
 
   tags = {
     Name = local.nombre

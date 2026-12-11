@@ -63,7 +63,7 @@ resource "aws_secretsmanager_secret" "this" {
   name                    = "${local.nombre}-cache"
   description             = "Contraseña de Valkey de ${local.nombre}."
   kms_key_id              = aws_kms_key.this.arn
-  recovery_window_in_days = 7
+  recovery_window_in_days = var.proteccion_borrado_habilitada ? 7 : 0
 
   tags = {
     Name = "${local.nombre}-cache"

@@ -43,3 +43,9 @@ variable "rol_subida_name" {
   description = "Rol que firma los enlaces para subir fotos, el de la tarea de la API. Recibe permiso solo para subir originales. Queda vacío en local, donde la API no corre en AWS."
   default     = null
 }
+
+variable "proteccion_borrado_habilitada" {
+  type        = bool
+  description = "Si Terraform se niega a borrar el bucket mientras tenga archivos. Sin protección, el entorno se puede destruir y volver a crear, como dev cada noche."
+  nullable    = false
+}

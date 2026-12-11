@@ -498,3 +498,25 @@ run "rechaza_mas_respaldos_de_los_que_permite_rds" {
 
   expect_failures = [var.retencion_respaldos_dias]
 }
+
+run "sin_proteccion_se_borra_sin_copia_final" {
+  command = apply
+
+  variables {
+    proteccion_borrado_habilitada = false
+  }
+
+  assert {
+    condition     = aws_db_instance.this.skip_final_snapshot && aws_db_instance.this.final_snapshot_identifier == null
+    error_message = "Sin protección, el entorno se destruye cada noche: una copia final con nombre fijo haría fallar el segundo borrado."
+  }
+}
+
+run "con_proteccion_deja_una_copia_final" {
+  command = apply
+
+  assert {
+    condition     = !aws_db_instance.this.skip_final_snapshot && aws_db_instance.this.final_snapshot_identifier == "puriy-project-dev-final"
+    error_message = "Con protección, borrar la base debe dejar una copia final."
+  }
+}

@@ -100,6 +100,8 @@ data "aws_iam_policy_document" "red" {
 }
 
 resource "aws_iam_role_policy" "red" {
+  #checkov:skip=CKV_AWS_290:Lambda crea y borra su interfaz de red con IDs que todavía no existen, por eso AWS la documenta sobre *
+  #checkov:skip=CKV_AWS_355:Lambda crea y borra su interfaz de red con IDs que todavía no existen, por eso AWS la documenta sobre *
   count = var.red == null ? 0 : 1
 
   name   = "interfaz-de-red"

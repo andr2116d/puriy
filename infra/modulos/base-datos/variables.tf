@@ -104,7 +104,7 @@ variable "multi_az" {
 
 variable "proteccion_borrado_habilitada" {
   type        = bool
-  description = "Si la base no puede borrarse mientras la protección esté puesta, ni siquiera con Terraform."
+  description = "Si la base no puede borrarse mientras la protección esté puesta, ni siquiera con Terraform, y si al borrarla queda una copia final. Sin protección, el entorno se puede destruir y volver a crear, como dev cada noche."
   default     = true
   nullable    = false
 }

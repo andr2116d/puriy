@@ -26,6 +26,9 @@ const vigencia = 15 * time.Second
 // espera es lo más que se espera a Valkey: si tarda más, se busca en la base.
 const espera = 200 * time.Millisecond
 
+// esperaBase es lo más que dura una lectura de la base que comparten varias búsquedas.
+const esperaBase = 10 * time.Second
+
 // version va en cada llave: si cambia la forma de lo guardado, se sube y lo viejo deja de leerse.
 const version = "v1"
 
@@ -110,19 +113,19 @@ func (c *Cache) Ciudades(ctx context.Context) ([]string, error) {
 }
 
 func (c *Cache) Viajes(ctx context.Context, origen, destino string, desde, hasta time.Time) ([]dominio.Viaje, error) {
-	return c.leer(ctx, llave("viajes", origen, destino, desde, hasta), func() ([]dominio.Viaje, error) {
+	return c.leer(ctx, llave("viajes", origen, destino, desde, hasta), func(ctx context.Context) ([]dominio.Viaje, error) {
 		return c.base.Viajes(ctx, origen, destino, desde, hasta)
 	})
 }
 
 func (c *Cache) ViajesDesde(ctx context.Context, origen string, desde, hasta time.Time) ([]dominio.Viaje, error) {
-	return c.leer(ctx, llave("desde", origen, "", desde, hasta), func() ([]dominio.Viaje, error) {
+	return c.leer(ctx, llave("desde", origen, "", desde, hasta), func(ctx context.Context) ([]dominio.Viaje, error) {
 		return c.base.ViajesDesde(ctx, origen, desde, hasta)
 	})
 }
 
 func (c *Cache) ViajesHacia(ctx context.Context, destino string, desde, hasta time.Time) ([]dominio.Viaje, error) {
-	return c.leer(ctx, llave("hacia", "", destino, desde, hasta), func() ([]dominio.Viaje, error) {
+	return c.leer(ctx, llave("hacia", "", destino, desde, hasta), func(ctx context.Context) ([]dominio.Viaje, error) {
 		return c.base.ViajesHacia(ctx, destino, desde, hasta)
 	})
 }
@@ -133,15 +136,19 @@ func llave(tipo, origen, destino string, desde, hasta time.Time) string {
 }
 
 // Lo que devuelve lo comparten todas las búsquedas que se juntaron: quien lo recibe no lo modifica.
-func (c *Cache) leer(ctx context.Context, llave string, deLaBase func() ([]dominio.Viaje, error)) ([]dominio.Viaje, error) {
+// La lectura no usa el plazo de quien la empezó, porque si esa persona se va, las que se juntaron a
+// esperarla recibirían su error; cada una deja de esperar cuando termina su propio plazo.
+func (c *Cache) leer(ctx context.Context, llave string, deLaBase func(context.Context) ([]dominio.Viaje, error)) ([]dominio.Viaje, error) {
 	cliente := c.conectado()
 	if cliente != nil {
 		if viajes, ok := guardados(ctx, cliente, llave); ok {
 			return viajes, nil
 		}
 	}
-	leidos, err, _ := c.lecturas.Do(llave, func() (any, error) {
-		viajes, err := deLaBase()
+	lectura := c.lecturas.DoChan(llave, func() (any, error) {
+		ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), esperaBase)
+		defer cancelar()
+		viajes, err := deLaBase(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -150,11 +157,16 @@ func (c *Cache) leer(ctx context.Context, llave string, deLaBase func() ([]domin
 		}
 		return viajes, nil
 	})
-	if err != nil {
-		return nil, err
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case leido := <-lectura:
+		if leido.Err != nil {
+			return nil, leido.Err
+		}
+		viajes, _ := leido.Val.([]dominio.Viaje)
+		return viajes, nil
 	}
-	viajes, _ := leidos.([]dominio.Viaje)
-	return viajes, nil
 }
 
 func guardados(ctx context.Context, cliente valkeygo.Client, llave string) ([]dominio.Viaje, bool) {

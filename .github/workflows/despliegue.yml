@@ -3,6 +3,11 @@ name: Despliegue
 on:
   push:
     branches: [dev, qa, main]
+  # A las 7 de Lima vuelve a crear dev, que el apagado nocturno destruyó a la medianoche, con lo
+  # último que se mergeó.
+  schedule:
+    - cron: "0 12 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,8 +21,31 @@ env:
   TF_VAR_cuenta_id: ${{ vars.CUENTA_AWS_ID }}
 
 jobs:
+  # De la medianoche a las 7 de Lima dev está destruido: un push en ese rato no lo levanta y queda
+  # para el despliegue de las 7. A mano se puede desplegar a cualquier hora.
+  horario:
+    name: Horario de dev
+    runs-on: ubuntu-latest
+    outputs:
+      apagado: ${{ steps.hora.outputs.apagado }}
+    steps:
+      - name: Revisar si dev está apagado
+        id: hora
+        env:
+          HORA_DE_ENCENDIDO: 7
+        run: |
+          hora=$(TZ=America/Lima date +%-H)
+          if [[ "$GITHUB_REF_NAME" == dev && "$GITHUB_EVENT_NAME" == push && $hora -lt $HORA_DE_ENCENDIDO ]]; then
+            echo "::notice::Dev está apagado hasta las $HORA_DE_ENCENDIDO:00 de Lima; este cambio se despliega entonces."
+            echo "apagado=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "apagado=false" >> "$GITHUB_OUTPUT"
+          fi
+
   plan:
     name: Plan
+    needs: horario
+    if: needs.horario.outputs.apagado != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -87,7 +115,8 @@ jobs:
         if: steps.plan.outputs.hay_cambios == 'true' && github.event.before != '0000000000000000000000000000000000000000'
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.before }}
+          # Encender dev de nuevo o desplegar a mano no aumenta el costo: se compara con el mismo commit.
+          ref: ${{ github.event_name == 'push' && github.event.before || github.sha }}
           path: anterior
 
       - name: Revisar el aumento de costo

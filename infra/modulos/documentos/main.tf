@@ -10,7 +10,8 @@ resource "aws_s3_bucket" "this" {
   #checkov:skip=CKV_AWS_144:la copia en otra región llega con el plan de respaldo
   #checkov:skip=CKV2_AWS_62:nadie reacciona a un archivo nuevo: la Lambda que lo sube ya marca el comprobante como emitido
   # El nombre de un bucket es único en todo AWS; la cuenta evita chocar con el de otra persona.
-  bucket = "${local.nombre}-${data.aws_caller_identity.this.account_id}"
+  bucket        = "${local.nombre}-${data.aws_caller_identity.this.account_id}"
+  force_destroy = !var.proteccion_borrado_habilitada
 
   tags = {
     Name = local.nombre

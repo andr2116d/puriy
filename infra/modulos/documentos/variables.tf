@@ -14,3 +14,9 @@ variable "entorno" {
     error_message = "El entorno debe ser local, dev, qa o prod."
   }
 }
+
+variable "proteccion_borrado_habilitada" {
+  type        = bool
+  description = "Si Terraform se niega a borrar el bucket con comprobantes y si el secreto borrado se puede recuperar por 7 días. Sin protección, el entorno se puede destruir y volver a crear, como dev cada noche y local cada vez que se levanta."
+  nullable    = false
+}

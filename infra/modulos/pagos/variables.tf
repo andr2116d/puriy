@@ -20,3 +20,9 @@ variable "rol_api_name" {
   description = "Rol de la tarea de la API, que puede leer la llave de la pasarela. En local no hay tarea y va en null."
   default     = null
 }
+
+variable "proteccion_borrado_habilitada" {
+  type        = bool
+  description = "Si el secreto borrado se puede recuperar por 7 días. Sin protección, su nombre queda libre al instante y el entorno se puede destruir y volver a crear, como dev cada noche."
+  nullable    = false
+}

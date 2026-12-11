@@ -117,3 +117,9 @@ variable "origenes_subida" {
     error_message = "Cada origen de subida debe ser https:// con un nombre de servidor, sin ruta."
   }
 }
+
+variable "proteccion_borrado_habilitada" {
+  type        = bool
+  description = "Si Terraform se niega a borrar el bucket mientras tenga archivos. Sin protección, el entorno se puede destruir y volver a crear, como dev cada noche."
+  nullable    = false
+}

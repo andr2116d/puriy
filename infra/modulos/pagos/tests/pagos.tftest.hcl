@@ -31,9 +31,10 @@ mock_provider "aws" {
 }
 
 variables {
-  proyecto     = "puriy-project"
-  entorno      = "dev"
-  rol_api_name = "puriy-project-dev-api-tarea"
+  proyecto                      = "puriy-project"
+  entorno                       = "dev"
+  rol_api_name                  = "puriy-project-dev-api-tarea"
+  proteccion_borrado_habilitada = true
 }
 
 run "la_llave_de_la_pasarela_se_cifra_con_una_llave_propia_que_rota" {
@@ -78,5 +79,27 @@ run "sin_tarea_de_la_api_no_se_da_el_permiso" {
   assert {
     condition     = length(aws_iam_role_policy.leer) == 0
     error_message = "En local no hay rol de la API al que dar el permiso."
+  }
+}
+
+run "sin_proteccion_el_nombre_del_secreto_queda_libre" {
+  command = apply
+
+  variables {
+    proteccion_borrado_habilitada = false
+  }
+
+  assert {
+    condition     = aws_secretsmanager_secret.this.recovery_window_in_days == 0
+    error_message = "Sin protección, el entorno se vuelve a crear cada día y el nombre del secreto debe quedar libre al borrarlo."
+  }
+}
+
+run "con_proteccion_el_secreto_se_puede_recuperar" {
+  command = apply
+
+  assert {
+    condition     = aws_secretsmanager_secret.this.recovery_window_in_days == 7
+    error_message = "Con protección, un secreto borrado debe poder recuperarse por 7 días."
   }
 }

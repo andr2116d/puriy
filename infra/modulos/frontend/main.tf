@@ -65,7 +65,8 @@ resource "aws_s3_bucket" "this" {
   #checkov:skip=CKV_AWS_18:cada pedido a la web ya queda en los registros del WAF de CloudFront, la única entrada al bucket
   #checkov:skip=CKV_AWS_144:la web se vuelve a construir y subir desde el repo; no hace falta una copia en otra región
   #checkov:skip=CKV2_AWS_62:nada necesita reaccionar cuando cambia un archivo de la web
-  bucket = "${local.nombre}-web-${data.aws_caller_identity.this.account_id}"
+  bucket        = "${local.nombre}-web-${data.aws_caller_identity.this.account_id}"
+  force_destroy = !var.proteccion_borrado_habilitada
 
   tags = {
     Name = "${local.nombre}-web"

@@ -96,6 +96,7 @@ variables {
       cliente_personal  = "cliente-personal"
     }
   }
+  proteccion_borrado_habilitada = true
 }
 
 run "el_bucket_es_privado_cifrado_y_versionado" {
@@ -428,5 +429,27 @@ run "con_tiempo_real_la_web_puede_abrir_su_websocket" {
       url  = "wss://abc.appsync-realtime-api.sa-east-1.amazonaws.com/event/realtime"
     }
     error_message = "config.json debe llevar las direcciones del tiempo real con los nombres que lee la web."
+  }
+}
+
+run "sin_proteccion_el_bucket_se_borra_con_sus_archivos" {
+  command = apply
+
+  variables {
+    proteccion_borrado_habilitada = false
+  }
+
+  assert {
+    condition     = aws_s3_bucket.this.force_destroy
+    error_message = "Sin protección, el entorno se destruye cada noche y el bucket debe poder borrarse aunque tenga archivos."
+  }
+}
+
+run "con_proteccion_el_bucket_con_archivos_no_se_borra" {
+  command = apply
+
+  assert {
+    condition     = !aws_s3_bucket.this.force_destroy
+    error_message = "Con protección, Terraform no debe borrar un bucket que todavía tiene archivos."
   }
 }

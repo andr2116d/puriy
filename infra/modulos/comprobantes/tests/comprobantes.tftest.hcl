@@ -90,7 +90,8 @@ variables {
     vpc_id     = "vpc-0123456789abcdef0"
     subred_ids = ["subnet-0123456789abcdef0", "subnet-0fedcba9876543210"]
   }
-  retencion_logs_dias = 30
+  retencion_logs_dias           = 30
+  proteccion_borrado_habilitada = true
 }
 
 run "la_cola_dispara_la_lambda_que_lee_de_la_base_por_el_proxy" {
