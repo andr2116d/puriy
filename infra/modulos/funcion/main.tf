@@ -165,7 +165,7 @@ resource "aws_lambda_function" "this" {
 
     content {
       subnet_ids         = vpc_config.value.subred_ids
-      security_group_ids = [vpc_config.value.grupo_seguridad_id]
+      security_group_ids = [aws_security_group.this[0].id]
     }
   }
 

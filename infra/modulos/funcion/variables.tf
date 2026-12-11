@@ -97,11 +97,22 @@ variable "concurrencia_maxima" {
 
 variable "red" {
   type = object({
-    subred_ids         = list(string)
-    grupo_seguridad_id = string
+    vpc_id     = string
+    subred_ids = list(string)
   })
-  description = "Subredes privadas y grupo de seguridad, si la Lambda necesita llegar a la base o a otro recurso de la VPC. Sin red, null."
+  description = "VPC y subredes privadas, si la Lambda necesita llegar a la base. Es un objeto y no los ID sueltos porque Terraform debe saber desde el plan si hay red, aunque la VPC todavía no exista. Con red, la Lambda tiene su propio grupo de seguridad. Sin red, null."
   default     = null
+}
+
+variable "proxy_grupo_seguridad_id" {
+  type        = string
+  description = "Grupo de seguridad del RDS Proxy, el único lugar de la VPC al que llega la Lambda. Va aparte de la red porque el proxy también deja entrar al grupo de la Lambda. Sin red, null."
+  default     = null
+
+  validation {
+    condition     = var.red == null || var.proxy_grupo_seguridad_id != null
+    error_message = "Una Lambda en la VPC llega a la base por el proxy, así que necesita el grupo de seguridad del proxy."
+  }
 }
 
 variable "retencion_logs_dias" {

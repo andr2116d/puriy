@@ -19,8 +19,6 @@ mock_provider "aws" {
 }
 
 variables {
-  proyecto = "puriy-project"
-  entorno  = "dev"
   cola = {
     arn = "arn:aws:sqs:sa-east-1:123456789012:puriy-project-dev-ventas-emitir-comprobante.fifo"
     url = "https://sqs.sa-east-1.amazonaws.com/123456789012/puriy-project-dev-ventas-emitir-comprobante.fifo"
@@ -34,10 +32,6 @@ variables {
     secreto_proveedor_arn = "arn:aws:secretsmanager:sa-east-1:123456789012:secret:puriy-project-dev-proveedor-comprobantes-AbCdEf"
     permisos_emitir_json  = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"EscribirLosDocumentos\",\"Effect\":\"Allow\",\"Action\":\"s3:PutObject\",\"Resource\":\"arn:aws:s3:::puriy-project-dev-documentos-123456789012/ventas/*\"}]}"
   }
-  red = {
-    vpc_id = "vpc-0123456789abcdef0"
-  }
-  proxy_grupo_seguridad_id = "sg-0proxy0000000000"
 }
 
 run "la_lambda_recibe_su_cola_la_llave_y_los_documentos" {
@@ -76,37 +70,11 @@ run "solo_descifra_los_datos_y_usa_los_documentos" {
   }
 }
 
-run "dentro_de_la_vpc_solo_sale_por_https_y_al_proxy" {
-  command = apply
-
-  assert {
-    condition     = aws_vpc_security_group_egress_rule.proxy[0].referenced_security_group_id == var.proxy_grupo_seguridad_id && aws_vpc_security_group_egress_rule.proxy[0].to_port == 5432
-    error_message = "La Lambda debe llegar a PostgreSQL solo en el proxy."
-  }
-
-  assert {
-    condition     = aws_vpc_security_group_egress_rule.https[0].to_port == 443
-    error_message = "La Lambda debe salir por HTTPS a los servicios de AWS."
-  }
-
-  assert {
-    condition     = output.grupo_seguridad_id == aws_security_group.this[0].id
-    error_message = "El grupo de la Lambda debe salir del módulo, para la red de la Lambda y para que el proxy la deje entrar."
-  }
-}
-
-run "en_local_no_entra_a_ninguna_vpc" {
+run "en_local_habla_con_localstack" {
   command = apply
 
   variables {
-    entorno         = "local"
-    red             = null
     variables_extra = { AWS_ENDPOINT_URL_S3 = "http://s3.localhost.localstack.cloud:4566" }
-  }
-
-  assert {
-    condition     = length(aws_security_group.this) == 0 && output.grupo_seguridad_id == null
-    error_message = "Sin red no hay grupo de seguridad."
   }
 
   assert {

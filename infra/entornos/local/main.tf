@@ -179,9 +179,7 @@ module "documentos" {
 module "comprobantes" {
   source = "../../modulos/comprobantes"
 
-  proyecto = local.proyecto
-  entorno  = local.entorno
-  cola     = module.ventas.colas["emitir-comprobante"]
+  cola = module.ventas.colas["emitir-comprobante"]
   llave_datos = {
     alias = module.datos_personales.llave_cifrado_alias
     arn   = module.datos_personales.llave_cifrado_arn
@@ -311,8 +309,6 @@ module "cuentas" {
 module "vinculacion" {
   source = "../../modulos/vinculacion"
 
-  proyecto = local.proyecto
-  entorno  = local.entorno
   llave_huella = {
     alias = module.datos_personales.llave_huella_alias
     arn   = module.datos_personales.llave_huella_arn
