@@ -430,3 +430,22 @@ run "una_devolucion_pendiente_se_cuenta_en_los_logs_de_la_api" {
     error_message = "La métrica debe llamarse DevolucionesPendientes y vivir en el espacio de ventas del entorno."
   }
 }
+
+run "una_devolucion_pendiente_avisa_con_la_primera" {
+  command = apply
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.devolucion_pendiente.metric_name == "DevolucionesPendientes" && aws_cloudwatch_metric_alarm.devolucion_pendiente.namespace == "puriy-project-dev/ventas" && aws_cloudwatch_metric_alarm.devolucion_pendiente.threshold == 1
+    error_message = "Una sola devolución pendiente en 5 minutos debe sonar: hay un cliente al que no se le devolvió el dinero."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.devolucion_pendiente.treat_missing_data == "notBreaching" && aws_cloudwatch_metric_alarm.devolucion_pendiente.period == 300
+    error_message = "Sin devoluciones pendientes no hay datos, y eso es lo normal: un dato que falta no cuenta como alarma."
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.devolucion_pendiente.alarm_actions) == 1 && contains(aws_cloudwatch_metric_alarm.devolucion_pendiente.alarm_actions, aws_sns_topic.this.arn)
+    error_message = "La alarma debe avisar al tema de alarmas del entorno."
+  }
+}

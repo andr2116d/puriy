@@ -73,3 +73,25 @@ resource "aws_cloudwatch_log_metric_filter" "devolucion_pendiente" {
     value     = "1"
   }
 }
+
+# Una sola devolución pendiente ya es un cliente esperando su dinero. Sin anulaciones fallidas no hay
+# datos, y eso es lo normal: un dato que falta no cuenta como alarma.
+resource "aws_cloudwatch_metric_alarm" "devolucion_pendiente" {
+  alarm_name          = "${local.nombre}-devolucion-pendiente"
+  alarm_description   = "Una anulación quedó con la devolución pendiente: la pasarela falló y hay que reintentar o devolver el dinero a mano."
+  namespace           = aws_cloudwatch_log_metric_filter.devolucion_pendiente.metric_transformation[0].namespace
+  metric_name         = aws_cloudwatch_log_metric_filter.devolucion_pendiente.metric_transformation[0].name
+  statistic           = "Sum"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = 1
+  period              = 300
+  evaluation_periods  = 1
+  treat_missing_data  = "notBreaching"
+  actions_enabled     = true
+  alarm_actions       = [aws_sns_topic.this.arn]
+  ok_actions          = [aws_sns_topic.this.arn]
+
+  tags = {
+    Name = "${local.nombre}-devolucion-pendiente"
+  }
+}
