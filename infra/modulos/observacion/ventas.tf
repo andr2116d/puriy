@@ -58,3 +58,18 @@ resource "aws_cloudwatch_metric_alarm" "comprobantes_atrasados" {
     Name = "${local.nombre}-comprobantes-atrasados"
   }
 }
+
+# Cuando anula una venta, la API devuelve el dinero por la pasarela. Si la pasarela falla, la venta
+# queda anulada y la devolución pendiente, y la API lo anota para que la conciliación lo reintente.
+# Aquí solo se cuenta ese aviso; la alarma que lo vigila va aparte.
+resource "aws_cloudwatch_log_metric_filter" "devolucion_pendiente" {
+  name           = "${local.nombre}-devolucion-pendiente"
+  log_group_name = var.grupo_logs_api_name
+  pattern        = "{ $.msg = \"devolución pendiente\" }"
+
+  metric_transformation {
+    name      = "DevolucionesPendientes"
+    namespace = "${local.nombre}/ventas"
+    value     = "1"
+  }
+}

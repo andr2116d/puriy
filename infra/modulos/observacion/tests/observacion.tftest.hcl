@@ -416,3 +416,17 @@ run "el_modulo_dice_que_lambdas_vigila" {
     error_message = "El módulo debe devolver la clave de cada Lambda que vigila, para que el entorno compruebe que ninguna quedó sin alarmas."
   }
 }
+
+run "una_devolucion_pendiente_se_cuenta_en_los_logs_de_la_api" {
+  command = plan
+
+  assert {
+    condition     = aws_cloudwatch_log_metric_filter.devolucion_pendiente.log_group_name == "/puriy-project/dev/api" && aws_cloudwatch_log_metric_filter.devolucion_pendiente.pattern == "{ $.msg = \"devolución pendiente\" }"
+    error_message = "El filtro debe contar los mensajes «devolución pendiente» del grupo de logs de la API."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_log_metric_filter.devolucion_pendiente.metric_transformation[0].name == "DevolucionesPendientes" && aws_cloudwatch_log_metric_filter.devolucion_pendiente.metric_transformation[0].namespace == "puriy-project-dev/ventas"
+    error_message = "La métrica debe llamarse DevolucionesPendientes y vivir en el espacio de ventas del entorno."
+  }
+}
