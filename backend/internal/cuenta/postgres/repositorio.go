@@ -55,6 +55,13 @@ func (r *Repositorio) GuardarRegistro(ctx context.Context, p aplicacion.Pendient
 	return nil
 }
 
+func (r *Repositorio) BorrarRegistro(ctx context.Context, usuario string) error {
+	if _, err := r.pool.Exec(ctx, "DELETE FROM registros WHERE usuario = $1", usuario); err != nil {
+		return fmt.Errorf("borrar el registro de la cuenta sin confirmar: %w", err)
+	}
+	return nil
+}
+
 func (r *Repositorio) EnTransaccion(ctx context.Context, hacer func(aplicacion.TransaccionPerfiles) error) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		return hacer(&transaccion{tx: tx})

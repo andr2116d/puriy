@@ -26,7 +26,8 @@ const (
 
 // Identidad es el grupo de usuarios de los pasajeros.
 type Identidad interface {
-	Estado(ctx context.Context, correo string) (EstadoCuenta, error)
+	// Estado dice si el correo tiene cuenta y, si la tiene, su usuario.
+	Estado(ctx context.Context, correo string) (EstadoCuenta, string, error)
 	// Registrar crea la cuenta sin confirmar y devuelve su usuario, el sub de los tokens.
 	Registrar(ctx context.Context, correo, contrasena string) (string, error)
 	Borrar(ctx context.Context, correo string) error
@@ -47,6 +48,7 @@ type Registros interface {
 	DocumentoConCuenta(ctx context.Context, huella []byte) (bool, error)
 	// GuardarRegistro reemplaza el registro del mismo usuario, si lo hay.
 	GuardarRegistro(ctx context.Context, p Pendiente) error
+	BorrarRegistro(ctx context.Context, usuario string) error
 }
 
 // Llaves protege los datos personales antes de que lleguen a la base.
@@ -146,7 +148,7 @@ func (c *Cuentas) Registrar(ctx context.Context, conexion string, r dominio.Regi
 // liberarCorreo borra la cuenta que alguien dejó sin confirmar, así el correo se puede volver a
 // registrar. Una confirmada nunca se toca.
 func (c *Cuentas) liberarCorreo(ctx context.Context, correo string) error {
-	estado, err := c.p.Identidad.Estado(ctx, correo)
+	estado, usuario, err := c.p.Identidad.Estado(ctx, correo)
 	if err != nil {
 		return err
 	}
@@ -154,9 +156,21 @@ func (c *Cuentas) liberarCorreo(ctx context.Context, correo string) error {
 	case Confirmada:
 		return dominio.ErrCorreoRegistrado
 	case SinConfirmar:
-		return c.p.Identidad.Borrar(ctx, correo)
+		return c.olvidarCuentaSinConfirmar(ctx, correo, usuario)
 	}
 	return nil
+}
+
+// olvidarCuentaSinConfirmar borra primero el código y el registro, y al final la cuenta: si algo
+// falla a la mitad, ningún código viejo puede confirmar una cuenta que ya no tiene sus datos.
+func (c *Cuentas) olvidarCuentaSinConfirmar(ctx context.Context, correo, usuario string) error {
+	if err := c.p.Codigos.Borrar(ctx, correo); err != nil {
+		return err
+	}
+	if err := c.p.Registros.BorrarRegistro(ctx, usuario); err != nil {
+		return err
+	}
+	return c.p.Identidad.Borrar(ctx, correo)
 }
 
 func (c *Cuentas) guardarRegistro(ctx context.Context, usuario string, huella []byte, r dominio.Registro) error {
@@ -191,7 +205,7 @@ func (c *Cuentas) ReenviarCodigo(ctx context.Context, conexion, correo string) e
 		return err
 	}
 	correo = dominio.Registro{Correo: correo}.Normalizar().Correo
-	estado, err := c.p.Identidad.Estado(ctx, correo)
+	estado, _, err := c.p.Identidad.Estado(ctx, correo)
 	if err != nil || estado != SinConfirmar {
 		return err
 	}

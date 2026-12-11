@@ -63,6 +63,18 @@ func TestGuardarRegistro(t *testing.T) {
 			t.Errorf("registros con la huella nueva = %d, quiere 1", n)
 		}
 	})
+
+	t.Run("borra el registro de una cuenta que se vuelve a crear", func(t *testing.T) {
+		if err := repositorio.BorrarRegistro(t.Context(), ana); err != nil {
+			t.Fatalf("BorrarRegistro() = %v", err)
+		}
+		if n := contar(t, pool, "SELECT count(*) FROM registros"); n != 0 {
+			t.Errorf("registros = %d, quiere 0", n)
+		}
+		if err := repositorio.BorrarRegistro(t.Context(), ana); err != nil {
+			t.Errorf("BorrarRegistro() de nuevo = %v, quiere nil", err)
+		}
+	})
 }
 
 func TestConfirmarPerfil(t *testing.T) {

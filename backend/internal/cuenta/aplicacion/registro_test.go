@@ -22,8 +22,12 @@ type identidadEnMemoria struct {
 	falla       error
 }
 
-func (i *identidadEnMemoria) Estado(_ context.Context, correo string) (aplicacion.EstadoCuenta, error) {
-	return i.estados[correo], nil
+func (i *identidadEnMemoria) Estado(_ context.Context, correo string) (aplicacion.EstadoCuenta, string, error) {
+	estado := i.estados[correo]
+	if estado == aplicacion.SinCuenta {
+		return estado, "", nil
+	}
+	return estado, "usuario-" + correo, nil
 }
 
 func (i *identidadEnMemoria) Registrar(_ context.Context, correo, _ string) (string, error) {
@@ -55,6 +59,11 @@ type registrosEnMemoria struct {
 
 func (r *registrosEnMemoria) DocumentoConCuenta(_ context.Context, huella []byte) (bool, error) {
 	return slices.ContainsFunc(r.conCuenta, func(h []byte) bool { return bytes.Equal(h, huella) }), nil
+}
+
+func (r *registrosEnMemoria) BorrarRegistro(_ context.Context, usuario string) error {
+	r.pendientes = slices.DeleteFunc(r.pendientes, func(p aplicacion.Pendiente) bool { return p.Usuario == usuario })
+	return nil
 }
 
 func (r *registrosEnMemoria) GuardarRegistro(_ context.Context, p aplicacion.Pendiente) error {
@@ -218,15 +227,20 @@ func TestRegistrar(t *testing.T) {
 		}
 	})
 
-	t.Run("una cuenta que nunca se confirmó se vuelve a crear", func(t *testing.T) {
+	t.Run("una cuenta que nunca se confirmó se vuelve a crear sin dejar su registro viejo", func(t *testing.T) {
 		e := nuevoEscenario()
-		e.identidad.estados["ana@correo.pe"] = aplicacion.SinConfirmar
-
 		if err := e.cuentas.Registrar(t.Context(), "200.1.1.1", registro()); err != nil {
 			t.Fatalf("Registrar() = %v, quiere nil", err)
 		}
-		if !slices.Equal(e.identidad.borrados, []string{"ana@correo.pe"}) || len(e.identidad.registrados) != 1 {
+
+		if err := e.cuentas.Registrar(t.Context(), "200.1.1.1", registro()); err != nil {
+			t.Fatalf("Registrar() otra vez = %v, quiere nil", err)
+		}
+		if !slices.Equal(e.identidad.borrados, []string{"ana@correo.pe"}) || len(e.identidad.registrados) != 2 {
 			t.Errorf("borrados = %v, registrados = %v; quiere borrar la vieja y crear una nueva", e.identidad.borrados, e.identidad.registrados)
+		}
+		if len(e.registros.pendientes) != 1 {
+			t.Errorf("registros pendientes = %d, quiere 1: el de la cuenta borrada no debe quedar", len(e.registros.pendientes))
 		}
 	})
 

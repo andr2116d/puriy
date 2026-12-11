@@ -60,6 +60,15 @@ func nueva(cliente *clienteDePrueba) *cognito.Identidad {
 	return cognito.NuevaIdentidad(cliente, "sa-east-1_Pasajeros", "clienteweb")
 }
 
+// conSub es un usuario de Cognito con el sub que usan los tokens, distinto de su nombre, el correo.
+func conSub(estado types.UserStatusType) *cip.AdminGetUserOutput {
+	return &cip.AdminGetUserOutput{
+		Username:       aws.String("ana@correo.pe"),
+		UserStatus:     estado,
+		UserAttributes: []types.AttributeType{{Name: aws.String("email"), Value: aws.String("ana@correo.pe")}, {Name: aws.String("sub"), Value: aws.String("sub-ana")}},
+	}
+}
+
 func TestEstado(t *testing.T) {
 	pruebas := []struct {
 		nombre  string
@@ -68,15 +77,19 @@ func TestEstado(t *testing.T) {
 		quiere  aplicacion.EstadoCuenta
 	}{
 		{nombre: "sin cuenta", err: &types.UserNotFoundException{}, quiere: aplicacion.SinCuenta},
-		{nombre: "sin confirmar", usuario: &cip.AdminGetUserOutput{UserStatus: types.UserStatusTypeUnconfirmed}, quiere: aplicacion.SinConfirmar},
-		{nombre: "confirmada", usuario: &cip.AdminGetUserOutput{UserStatus: types.UserStatusTypeConfirmed}, quiere: aplicacion.Confirmada},
-		{nombre: "con la contraseña por cambiar también es de alguien", usuario: &cip.AdminGetUserOutput{UserStatus: types.UserStatusTypeResetRequired}, quiere: aplicacion.Confirmada},
+		{nombre: "sin confirmar", usuario: conSub(types.UserStatusTypeUnconfirmed), quiere: aplicacion.SinConfirmar},
+		{nombre: "confirmada", usuario: conSub(types.UserStatusTypeConfirmed), quiere: aplicacion.Confirmada},
+		{nombre: "con la contraseña por cambiar también es de alguien", usuario: conSub(types.UserStatusTypeResetRequired), quiere: aplicacion.Confirmada},
 	}
 	for _, p := range pruebas {
 		t.Run(p.nombre, func(t *testing.T) {
-			estado, err := nueva(&clienteDePrueba{usuario: p.usuario, errUsuario: p.err}).Estado(t.Context(), "ana@correo.pe")
-			if err != nil || estado != p.quiere {
-				t.Errorf("Estado() = (%v, %v), quiere (%v, nil)", estado, err, p.quiere)
+			estado, usuario, err := nueva(&clienteDePrueba{usuario: p.usuario, errUsuario: p.err}).Estado(t.Context(), "ana@correo.pe")
+			quiereUsuario := ""
+			if p.quiere != aplicacion.SinCuenta {
+				quiereUsuario = "sub-ana"
+			}
+			if err != nil || estado != p.quiere || usuario != quiereUsuario {
+				t.Errorf("Estado() = (%v, %q, %v), quiere (%v, %q, nil)", estado, usuario, err, p.quiere, quiereUsuario)
 			}
 		})
 	}

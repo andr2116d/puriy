@@ -38,19 +38,31 @@ func NuevaIdentidad(cliente Cliente, grupo, clienteWeb string) *Identidad {
 	return &Identidad{cliente: cliente, grupo: grupo, web: clienteWeb}
 }
 
-func (i *Identidad) Estado(ctx context.Context, correo string) (aplicacion.EstadoCuenta, error) {
+// Estado devuelve el sub de la cuenta, porque el nombre de usuario es el correo y los registros se
+// guardan con el sub.
+func (i *Identidad) Estado(ctx context.Context, correo string) (aplicacion.EstadoCuenta, string, error) {
 	usuario, err := i.cliente.AdminGetUser(ctx, &cip.AdminGetUserInput{UserPoolId: aws.String(i.grupo), Username: aws.String(correo)})
 	var noExiste *types.UserNotFoundException
 	if errors.As(err, &noExiste) {
-		return aplicacion.SinCuenta, nil
+		return aplicacion.SinCuenta, "", nil
 	}
 	if err != nil {
-		return aplicacion.SinCuenta, fmt.Errorf("consultar la cuenta en Cognito: %w", err)
+		return aplicacion.SinCuenta, "", fmt.Errorf("consultar la cuenta en Cognito: %w", err)
 	}
+	estado := aplicacion.Confirmada
 	if usuario.UserStatus == types.UserStatusTypeUnconfirmed {
-		return aplicacion.SinConfirmar, nil
+		estado = aplicacion.SinConfirmar
 	}
-	return aplicacion.Confirmada, nil
+	return estado, sub(usuario.UserAttributes), nil
+}
+
+func sub(atributos []types.AttributeType) string {
+	for _, a := range atributos {
+		if aws.ToString(a.Name) == "sub" {
+			return aws.ToString(a.Value)
+		}
+	}
+	return ""
 }
 
 func (i *Identidad) Registrar(ctx context.Context, correo, contrasena string) (string, error) {
