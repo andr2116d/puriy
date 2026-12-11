@@ -820,6 +820,11 @@ run "con_cache_la_api_llega_a_valkey_con_su_contrasena" {
     condition     = aws_vpc_security_group_egress_rule.cache[0].referenced_security_group_id == "sg-0cache00000000000" && aws_vpc_security_group_egress_rule.cache[0].from_port == 6379 && aws_vpc_security_group_egress_rule.cache[0].to_port == 6379
     error_message = "Las tareas deben poder llegar a la caché solo por el puerto de Valkey."
   }
+
+  assert {
+    condition     = can(regex("^[a-zA-Z0-9. _:/()#,@+=&;{}!$*-]*$", aws_vpc_security_group_egress_rule.cache[0].description))
+    error_message = "EC2 rechaza la descripción de una regla con tildes u otros caracteres fuera de los que acepta."
+  }
 }
 
 run "el_grupo_de_logs_de_la_api_se_publica" {
