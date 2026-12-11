@@ -74,6 +74,16 @@ run "el_tema_de_alarmas_es_normal_y_cifrado" {
   }
 
   assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.llave.statement :
+      anytrue([for principal in declaracion.principals : principal.identifiers == toset(["cloudwatch.amazonaws.com"])])
+      && anytrue([for condicion in declaracion.condition : condicion.variable == "aws:SourceAccount" && condicion.values == tolist(["123456789012"])])
+      && anytrue([for condicion in declaracion.condition : condicion.variable == "aws:SourceArn" && condicion.values == tolist(["arn:aws:cloudwatch:sa-east-1:123456789012:alarm:*"])])
+    ])
+    error_message = "CloudWatch solo debe usar la llave para las alarmas de esta cuenta, así otra cuenta no la usa a través del servicio."
+  }
+
+  assert {
     condition     = output.tema_alarmas_arn == aws_sns_topic.this.arn && output.llave_arn == aws_kms_key.this.arn
     error_message = "Las salidas deben dar el tema, para suscribirse a los avisos, y su llave."
   }

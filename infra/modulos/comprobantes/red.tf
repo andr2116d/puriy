@@ -1,7 +1,7 @@
 # Nadie entra a la Lambda: solo sale por HTTPS a SQS, KMS, S3 y Secrets Manager, y a PostgreSQL en
 # el proxy.
 resource "aws_security_group" "this" {
-  #checkov:skip=CKV2_AWS_5:va en la red de la Lambda por el módulo funcion, que la revisión no sigue
+  #checkov:skip=CKV2_AWS_5:el entorno lo pone en la red de la Lambda, que la revisión del módulo no ve
   count = var.red == null ? 0 : 1
 
   name        = local.nombre

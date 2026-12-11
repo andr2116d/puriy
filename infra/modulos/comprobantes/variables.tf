@@ -6,16 +6,7 @@ variable "proyecto" {
 
 variable "entorno" {
   type        = string
-  description = "Entorno donde se despliega: local, dev, qa o prod. En local la Lambda, la cola y el bucket viven en LocalStack."
-  nullable    = false
-}
-
-variable "codigo" {
-  type = object({
-    bucket = string
-    clave  = string
-  })
-  description = "Zip de la Lambda emitir-comprobante, que sube el pipeline."
+  description = "Entorno donde se despliega: local, dev, qa o prod."
   nullable    = false
 }
 
@@ -24,7 +15,7 @@ variable "cola" {
     arn = string
     url = string
   })
-  description = "Cola FIFO de comprobantes del tema de ventas: la que dispara la Lambda y donde posterga los reintentos."
+  description = "Cola FIFO de comprobantes del tema de ventas, donde la Lambda posterga los reintentos."
   nullable    = false
 }
 
@@ -50,15 +41,6 @@ variable "llave_datos" {
   nullable    = false
 }
 
-variable "red" {
-  type = object({
-    vpc_id     = string
-    subred_ids = list(string)
-  })
-  description = "VPC y subredes privadas donde corre la Lambda para llegar al proxy. En local, null."
-  default     = null
-}
-
 variable "variables_extra" {
   type        = map(string)
   description = "Variables de entorno que solo hacen falta en un entorno, como la dirección de LocalStack."
@@ -73,14 +55,20 @@ variable "proveedor_caido" {
   nullable    = false
 }
 
-variable "retencion_logs_dias" {
-  type        = number
-  description = "Días que se guardan los logs de la Lambda."
+variable "documentos" {
+  type = object({
+    bucket_id             = string
+    secreto_proveedor_arn = string
+    permisos_emitir_json  = string
+  })
+  description = "Bucket de los documentos, credencial del proveedor y permisos para emitir, que da el módulo documentos."
   nullable    = false
 }
 
-variable "proteccion_borrado_habilitada" {
-  type        = bool
-  description = "Si el bucket de los comprobantes y la credencial del proveedor quedan protegidos al borrar. Sin protección, el entorno se puede destruir y volver a crear, como dev cada noche y local cada vez que se levanta."
-  nullable    = false
+variable "red" {
+  type = object({
+    vpc_id = string
+  })
+  description = "VPC donde corre la Lambda para llegar al proxy. Es un objeto y no el ID suelto porque Terraform debe saber desde el plan si hay red, aunque el ID de la VPC todavía no exista. En local, null, y la Lambda no tiene grupo de seguridad."
+  default     = null
 }

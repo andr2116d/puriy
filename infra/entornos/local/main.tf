@@ -161,17 +161,20 @@ module "ventas" {
 
 # En local la Lambda corre en un contenedor de LocalStack en la red de compose: entra al PostgreSQL
 # de compose con la contraseña de prueba y sin TLS, y el proveedor es el simulado.
-module "comprobantes" {
-  source = "../../modulos/comprobantes"
+module "documentos" {
+  source = "../../modulos/documentos"
 
   proyecto                      = local.proyecto
   entorno                       = local.entorno
   proteccion_borrado_habilitada = false
-  codigo = {
-    bucket = aws_s3_object.emitir_comprobante.bucket
-    clave  = aws_s3_object.emitir_comprobante.key
-  }
-  cola = module.ventas.colas["emitir-comprobante"]
+}
+
+module "comprobantes" {
+  source = "../../modulos/comprobantes"
+
+  proyecto = local.proyecto
+  entorno  = local.entorno
+  cola     = module.ventas.colas["emitir-comprobante"]
   base_datos = {
     host        = "postgres"
     resource_id = "local"
@@ -181,10 +184,46 @@ module "comprobantes" {
     alias = module.datos_personales.llave_cifrado_alias
     arn   = module.datos_personales.llave_cifrado_arn
   }
-  proveedor_caido     = var.proveedor_caido
-  retencion_logs_dias = 30
+  documentos = {
+    bucket_id             = module.documentos.bucket_id
+    secreto_proveedor_arn = module.documentos.secreto_proveedor_arn
+    permisos_emitir_json  = module.documentos.permisos_emitir_json
+  }
+  proveedor_caido = var.proveedor_caido
   variables_extra = {
     # LocalStack solo reconoce el bucket en el nombre del servidor si empieza con s3.
     AWS_ENDPOINT_URL_S3 = "http://s3.localhost.localstack.cloud:4566"
   }
+}
+
+module "emitir_comprobante" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "emitir-comprobante"
+  descripcion            = "Emite la boleta o la factura de cada venta y la nota de crédito de cada anulación."
+  memoria_mb             = 256
+  tiempo_limite_segundos = 60
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = aws_s3_object.emitir_comprobante.bucket
+    clave  = aws_s3_object.emitir_comprobante.key
+  }
+  cola = { arn = module.ventas.colas["emitir-comprobante"].arn }
+  # La política nombra el bucket y la llave nuevos; format la marca como texto desde el plan, así
+  # el módulo sabe que debe crearla.
+  permisos_json     = format("%s", module.comprobantes.permisos_json)
+  variables_entorno = module.comprobantes.variables_entorno
+}
+
+# Los documentos y la Lambda vivían dentro del módulo comprobantes; se mueven sin volver a crearlos.
+moved {
+  from = module.comprobantes.module.documentos
+  to   = module.documentos
+}
+
+moved {
+  from = module.comprobantes.module.funcion
+  to   = module.emitir_comprobante
 }
