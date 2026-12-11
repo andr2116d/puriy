@@ -189,13 +189,13 @@ func (m manejador) aCompra(c dominio.Compra) compra {
 // titularDe es la cuenta de quien tiene sesión o, sin ella, su navegador.
 func titularDe(r *http.Request) (string, bool) {
 	if identidad, ok := accesohttp.IdentidadDe(r.Context()); ok {
-		return "cuenta:" + identidad.UsuarioID, true
+		return dominio.TitularDeCuenta(identidad.UsuarioID), true
 	}
 	sesion := r.Header.Get(cabeceraSesion)
 	if len(sesion) < minimoSesion || len(sesion) > maximoSesion {
 		return "", false
 	}
-	return "navegador:" + sesion, true
+	return dominio.TitularDeNavegador(sesion), true
 }
 
 type rechazo struct {
