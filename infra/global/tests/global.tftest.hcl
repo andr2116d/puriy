@@ -1763,3 +1763,15 @@ run "dev_y_qa_pueden_soltar_la_ip_del_nat_al_destruirse" {
     error_message = "Prod no se destruye: su despliegue no debe poder soltar IP sin recurso, porque podría soltar la de otro entorno."
   }
 }
+
+run "se_puede_esperar_que_se_borre_la_conexion_de_una_lambda" {
+  command = apply
+
+  assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.lectura_conexiones.statement :
+      declaracion.actions == toset(["lambda:GetEventSourceMapping"]) && declaracion.resources == toset(["*"])
+    ])
+    error_message = "Mientras espera que se borre la conexión de una Lambda con su cola, AWS revisa la lectura sobre *."
+  }
+}
