@@ -247,13 +247,26 @@ run "la_web_recibe_la_direccion_del_sdk_del_desafio" {
   command = apply
 
   assert {
-    condition     = output.integracion_url == "https://abc123.edge.sdk.awswaf.com/abc123/def456/"
-    error_message = "La web debe recibir la dirección del SDK con que resuelve el desafío."
+    condition     = output.desafio == { url = "https://abc123.edge.sdk.awswaf.com/abc123/def456/", origen = "https://abc123.edge.sdk.awswaf.com" }
+    error_message = "La web debe recibir la dirección del SDK con que resuelve el desafío, y su CSP solo el origen, sin la ruta."
+  }
+}
+
+run "sin_la_direccion_del_sdk_la_web_no_recibe_el_desafio" {
+  command   = apply
+  state_key = "waf-sin-regla-de-desafio"
+
+  override_resource {
+    target = aws_wafv2_web_acl.this
+    values = {
+      arn                         = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/puriy-project-dev-web/00000000-0000-0000-0000-000000000000"
+      application_integration_url = ""
+    }
   }
 
   assert {
-    condition     = output.integracion_origen == "https://abc123.edge.sdk.awswaf.com"
-    error_message = "La CSP de la web debe recibir solo el origen del SDK, sin su ruta."
+    condition     = output.desafio == null
+    error_message = "AWS deja la dirección vacía hasta que el WAF tiene la regla de desafío; mientras tanto el plan no debe fallar y la web no recibe el SDK."
   }
 }
 
