@@ -23,7 +23,8 @@ SELECT v.codigo, o.ciudad, d.ciudad, h.en,
 		WHEN EXISTS (SELECT 1 FROM anulaciones a WHERE a.venta_id = v.id) THEN 'anulado'
 		WHEN EXISTS (SELECT 1 FROM embarques e WHERE e.venta_id = v.id) THEN 'embarcado'
 		ELSE 'pagado'
-	END
+	END,
+	` + documentosDeLaVenta + `
 FROM ventas v
 JOIN salidas s ON s.id = v.salida_id
 CROSS JOIN LATERAL (SELECT s.sale_en + make_interval(mins => (
@@ -63,7 +64,8 @@ func (r *Repositorio) MisViajes(ctx context.Context, titular string, ahora time.
 			viaje  dominio.Viaje
 			estado string
 		)
-		if err := filas.Scan(&viaje.Codigo, &viaje.Origen, &viaje.Destino, &viaje.SaleEn, &viaje.Asientos, &viaje.TotalCentimos, &estado); err != nil {
+		if err := filas.Scan(&viaje.Codigo, &viaje.Origen, &viaje.Destino, &viaje.SaleEn, &viaje.Asientos, &viaje.TotalCentimos, &estado,
+			&viaje.Documentos.BoletosListos, &viaje.Documentos.ComprobanteListo); err != nil {
 			return nil, fmt.Errorf("leer un viaje de la cuenta: %w", err)
 		}
 		viaje.Estado = dominio.EstadoDeViaje(estado)
@@ -83,7 +85,8 @@ func (r *Repositorio) MiViaje(ctx context.Context, titular, codigo string) (domi
 		estado string
 	)
 	err := r.pool.QueryRow(ctx, viajesDeCuenta+`v.codigo = $2`, titular, codigo).
-		Scan(&viaje.Codigo, &viaje.Origen, &viaje.Destino, &viaje.SaleEn, &viaje.Asientos, &viaje.TotalCentimos, &estado)
+		Scan(&viaje.Codigo, &viaje.Origen, &viaje.Destino, &viaje.SaleEn, &viaje.Asientos, &viaje.TotalCentimos, &estado,
+			&viaje.Documentos.BoletosListos, &viaje.Documentos.ComprobanteListo)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return dominio.Viaje{}, dominio.ErrBoletoNoExiste
 	}
