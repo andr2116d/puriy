@@ -91,6 +91,8 @@ func TestEmbarque(t *testing.T) {
 			quiere: map[string]any{"error": "Este boleto fue anulado.", "codigo": "boleto-anulado"}, llamadas: 1},
 		{nombre: "un boleto ya usado responde 409", salida: "7", token: "embarque", cuerpo: codigo, err: dominio.ErrBoletoYaUsado, codigo: 409,
 			quiere: map[string]any{"error": "Este boleto ya se usó.", "codigo": "boleto-usado"}, llamadas: 1},
+		{nombre: "una salida con el embarque cerrado responde 409", salida: "7", token: "embarque", cuerpo: codigo, err: dominio.ErrEmbarqueCerrado, codigo: 409,
+			quiere: map[string]any{"error": "El embarque de esta salida ya se cerró.", "codigo": "embarque-cerrado"}, llamadas: 1},
 		{nombre: "un error inesperado no cuenta detalles", salida: "7", token: "embarque", cuerpo: codigo, err: errors.New("se cayó la base"), codigo: 500,
 			quiere: map[string]any{"error": "Internal Server Error"}, llamadas: 1},
 	}

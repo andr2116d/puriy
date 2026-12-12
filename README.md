@@ -189,6 +189,7 @@ Cada pasajero de una venta confirmada recibe su boleto en PDF con un QR. La Lamb
 - **Embarque**: la API verifica la firma con KMS antes de buscar el boleto en la base. Un QR con un carácter cambiado, firmado para otro asiento o sin firma se rechaza con «El código del boleto no es válido.», y un boleto ya escaneado, con «Este boleto ya se usó.».
 - **Reintentos**: el PDF va en una ruta fija, así un reintento lo reescribe en lugar de duplicarlo, y si el evento llega dos veces solo se hacen los boletos que faltan. Tras cinco fallos, el mensaje pasa a la cola de errores, que tiene alarma.
 - **Venta anulada**: si se anula antes de que la Lambda llegue, ya no tiene asientos vendidos y no sale ningún boleto.
+- **Cierre del embarque**: un horario invoca `generar-manifiesto` cada 5 minutos. Cierra cada salida 10 minutos después de que el bus pasa por la última parada donde alguien sube, no al salir de la primera, así nadie de un tramo intermedio queda fuera. Desde ese momento un escaneo responde «El embarque de esta salida ya se cerró.», y el manifiesto con quienes subieron queda en `salidas/<salida>/manifiesto.pdf`. Si el PDF falla, la salida sigue cerrada y el manifiesto se vuelve a intentar en la siguiente vuelta. En local el horario dispara una sola vez, así que se invoca a mano con `awslocal lambda invoke --function-name puriy-project-local-generar-manifiesto`.
 
 En local, los boletos quedan en el S3 de LocalStack y se bajan con las credenciales de prueba:
 

@@ -41,6 +41,7 @@ module "base_datos" {
     conciliar-pagos    = module.conciliar_pagos.grupo_seguridad_id
     confirmar-cuenta   = module.confirmar_cuenta.grupo_seguridad_id
     vincular-compras   = module.vincular_compras.grupo_seguridad_id
+    generar-manifiesto = module.generar_manifiesto.grupo_seguridad_id
   }
   clase_instancia               = "db.t4g.micro"
   almacenamiento_gb             = 20
@@ -343,12 +344,13 @@ module "datos_personales" {
   proyecto    = local.proyecto
   entorno     = local.entorno
   rol_api_arn = "arn:aws:iam::${var.cuenta_id}:role/${module.api.rol_tarea_name}"
-  # La Lambda de comprobantes lee el contacto y el primer pasajero de cada venta, y la del boleto el
-  # nombre y el documento de cada pasajero.
+  # La Lambda de comprobantes lee el contacto y el primer pasajero de cada venta; la del boleto y la
+  # del manifiesto, el nombre y el documento de cada pasajero.
   roles_descifrar_arns = [
     "arn:aws:iam::${var.cuenta_id}:role/${module.emitir_comprobante.rol_name}",
     "arn:aws:iam::${var.cuenta_id}:role/${module.generar_boleto.rol_name}",
     "arn:aws:iam::${var.cuenta_id}:role/${module.confirmar_cuenta.rol_name}",
+    "arn:aws:iam::${var.cuenta_id}:role/${module.generar_manifiesto.rol_name}",
   ]
   # La Lambda de vinculación busca las compras por la huella del correo y del documento.
   roles_huella_arns = ["arn:aws:iam::${var.cuenta_id}:role/${module.vincular_compras.rol_name}"]
@@ -486,17 +488,17 @@ moved {
   to   = module.emitir_comprobante
 }
 
-# Cierra el embarque de cada salida 10 minutos después de que sale el bus. La función recibe el aviso del
-# horario; los horarios de cada salida los crea la API, y este módulo le deja el grupo y el rol.
+# Cada 5 minutos cierra el embarque de las salidas cuyo bus ya pasó por la última parada donde se sube,
+# y guarda en el bucket de documentos el manifiesto con quienes subieron.
 module "generar_manifiesto" {
   source = "../../modulos/funcion"
 
   proyecto               = local.proyecto
   entorno                = local.entorno
   nombre                 = "generar-manifiesto"
-  descripcion            = "Cierra el embarque de una salida cuando EventBridge Scheduler lo programa."
+  descripcion            = "Cierra el embarque de las salidas que ya pasaron y guarda su manifiesto."
   memoria_mb             = 256
-  tiempo_limite_segundos = 60
+  tiempo_limite_segundos = 120
   retencion_logs_dias    = 90
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
