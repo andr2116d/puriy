@@ -41,7 +41,15 @@ export function useDescargas({ archivos, pedirEnlace, revisar, alFallar, abrir =
     }, esperaEntreRevisiones)
   }
 
-  watch(preparando, programar, { immediate: true })
+  // Buscar de nuevo una compra empieza otra espera, aunque la anterior haya llegado al máximo.
+  watch(
+    preparando,
+    () => {
+      revisiones.value = 0
+      programar()
+    },
+    { immediate: true },
+  )
   onUnmounted(() => {
     montado = false
     clearTimeout(espera)

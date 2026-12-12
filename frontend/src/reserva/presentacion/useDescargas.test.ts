@@ -113,6 +113,20 @@ describe('useDescargas mientras se preparan', () => {
     expect(uso.dejoDeRevisar.value).toBe(true)
   })
 
+  it('vuelve a revisar desde cero si aparece otra compra con archivos por preparar', async () => {
+    const { uso, actuales, revisar } = montar(porPreparar)
+    await vi.advanceTimersByTimeAsync(esperaEntreRevisiones * maximoDeRevisiones)
+    actuales.value = listos
+    await flushPromises()
+
+    actuales.value = porPreparar
+    await flushPromises()
+    expect(uso.dejoDeRevisar.value).toBe(false)
+    await vi.advanceTimersByTimeAsync(esperaEntreRevisiones)
+
+    expect(revisar).toHaveBeenCalledTimes(maximoDeRevisiones + 1)
+  })
+
   it('una revisión que falla no detiene las siguientes', async () => {
     const { revisar } = montar(porPreparar)
     revisar.mockRejectedValueOnce(new Error('sin red'))
