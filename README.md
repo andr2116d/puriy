@@ -342,6 +342,24 @@ docker run --rm -v "$PWD:/repo" -w /repo bridgecrew/checkov:3.4.14 \
   -d infra --framework terraform --external-checks-dir .github/checkov --compact --quiet
 ```
 
+## Pruebas en cada entorno
+
+No todas las pruebas corren en todas partes. Lo que revisa el código corre una sola vez, en el PR, antes de que llegue a cualquier entorno. Lo que revisa un entorno ya desplegado cambia según lo que ese entorno puede aguantar sin que se note.
+
+| Prueba | PR | dev | qa | prod |
+|---|---|---|---|---|
+| Lint, pruebas de Go contra PostgreSQL real, Vitest y `terraform test` | siempre | — | — | — |
+| Checkov, Trivy y gitleaks | siempre | Checkov sobre el plan | Checkov sobre el plan | Checkov sobre el plan |
+| Costo con Infracost | siempre | aprobación si sube más de 20 USD | aprobación si sube más de 50 USD | aprobación siempre |
+| Humo | — | después de cada despliegue | después de cada despliegue | después de cada despliegue |
+| Carga: búsqueda, feriado y elegir servicio | — | a mano, 20 personas | a mano, 1 800 personas | nunca |
+| Integridad de las ventas | — | a mano, 10 personas por 4 asientos | a mano, 300 personas por 40 asientos | nunca |
+| Probar las historias a mano | — | con las rutas de ejemplo | con rutas creadas desde administración | no |
+
+El humo sale en el resumen del despliegue: revisa que la web cargue, que HTTP pase a HTTPS, las cabeceras de seguridad, el `config.json` del entorno, que la API responda y que llegue a PostgreSQL por TLS. Solo lee, por eso es lo único que corre en prod después de desplegar.
+
+Las pruebas de carga se lanzan desde Actions con «Pruebas de carga», eligiendo el entorno y el escenario. Prod no aparece entre las opciones, y aunque alguien las corra desde su máquina, k6 se detiene al arrancar si la dirección no es la de local, dev o qa. En realidad prod no las necesita: integridad compra asientos de verdad, así que dejaría ventas falsas con su comprobante, y la carga haría escalar la API y la base solo para medir. Además, su WAF frena a una sola IP con tanto tráfico, que es justo lo que debe hacer con un ataque. QA tiene dos tareas sin Spot como prod y un WAF que deja pasar a k6, por eso las cifras que valen son las de qa. Dev va con poca gente porque su WAF es igual de estricto que el de prod: ahí solo se ve que el escenario funciona antes de gastar una corrida en qa. Las dos necesitan un viaje con asientos libres, creado antes desde administración.
+
 ## Desplegar
 
 Cada merge a `dev`, `qa` o `main` despliega su entorno: dev, qa o prod. Antes de aplicar, Checkov revisa también el plan, con los valores que se conocen recién ahí. Infracost compara el costo con el último commit que de verdad llegó al entorno: si el aumento pasa de 20 USD al mes en dev o de 50 en qa, el despliegue espera una aprobación, y prod siempre la pide. Volver a encender dev no es un aumento; lo mergeado de noche, sí. Una excepción con `#checkov:skip` vale también en el plan, pero solo para el recurso de su módulo.
