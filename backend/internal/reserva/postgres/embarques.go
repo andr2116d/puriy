@@ -31,6 +31,17 @@ func (r *Repositorio) Embarcar(ctx context.Context, salidaID int64, ventaID stri
 		if salidaDeLaVenta != salidaID {
 			return dominio.ErrOtraSalida
 		}
+		// La salida se comparte con los demás embarques y se bloquea frente al cierre: un embarque
+		// en curso termina antes de cerrar, y uno que llega después encuentra la salida cerrada.
+		var cerrada bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM cierres_de_embarque WHERE salida_id = s.id)
+			FROM salidas s WHERE s.id = $1 FOR SHARE OF s`, salidaID).Scan(&cerrada)
+		if err != nil {
+			return err
+		}
+		if cerrada {
+			return dominio.ErrEmbarqueCerrado
+		}
 		var vendido int
 		err = tx.QueryRow(ctx, "SELECT 1 FROM asientos_vendidos WHERE venta_id = $1 AND asiento = $2 FOR SHARE", id, asiento).Scan(&vendido)
 		if errors.Is(err, pgx.ErrNoRows) {
