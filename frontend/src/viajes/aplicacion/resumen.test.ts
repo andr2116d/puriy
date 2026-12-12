@@ -20,14 +20,14 @@ function armar(sesiones?: Sesiones) {
 }
 
 describe('resumen.miResumen', () => {
-  it('pide el resumen con el token de la sesion', async () => {
+  it('pide el resumen con el token de la sesión', async () => {
     const { api, servicio } = armar()
 
     expect(await servicio.miResumen()).toBe(resumen)
     expect(api.miResumen).toHaveBeenCalledWith('token-1')
   })
 
-  it('no pide nada si no hay sesion', async () => {
+  it('no pide nada si no hay sesión', async () => {
     const { api, servicio } = armar({
       conSesion: async () => {
         throw new SesionVencidaError()

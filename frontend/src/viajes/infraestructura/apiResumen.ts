@@ -17,7 +17,7 @@ export function crearApiResumen(): ApiResumen {
     async miResumen(tokenAcceso) {
       const ruta = '/api/mis-viajes/resumen'
       const { estado, cuerpo } = await pedirConToken(ruta, tokenAcceso)
-      if (estado !== 200) throw new Error(`la API respondio ${estado} en ${ruta}`)
+      if (estado !== 200) throw new Error(`la API respondió ${estado} en ${ruta}`)
       const viajes = numero(cuerpo, 'viajes')
       const totalCentimos = numero(cuerpo, 'totalCentimos')
       const rutaFrecuente = aRuta(campo(cuerpo, 'rutaFrecuente'))
@@ -28,7 +28,7 @@ export function crearApiResumen(): ApiResumen {
         rutaFrecuente === undefined ||
         (asientoMasUsado !== null && typeof asientoMasUsado !== 'number')
       ) {
-        throw new Error('la API no devolvio el resumen de viajes')
+        throw new Error('la API no devolvió el resumen de viajes')
       }
       return { viajes, totalCentimos, rutaFrecuente, asientoMasUsado }
     },
