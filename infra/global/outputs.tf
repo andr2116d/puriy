@@ -32,3 +32,8 @@ output "bucket_artefactos_id" {
   description = "Bucket donde el pipeline sube los zip de las Lambdas, compartido por los tres entornos."
   value       = aws_s3_bucket.artefactos.id
 }
+
+output "etiquetas_de_costo" {
+  description = "Etiquetas por las que Facturación separa el gasto de Puriy y el de cada entorno."
+  value       = sort([for etiqueta in aws_ce_cost_allocation_tag.this : etiqueta.tag_key])
+}
