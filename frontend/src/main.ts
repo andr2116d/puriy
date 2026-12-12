@@ -8,10 +8,31 @@ import { crearAlmacenNavegador } from './acceso/infraestructura/almacenNavegador
 import { crearApiAcceso } from './acceso/infraestructura/apiAcceso'
 import { crearProveedorCognito } from './acceso/infraestructura/proveedorCognito'
 import { llaveAcceso } from './acceso/presentacion/llaveAcceso'
+import { crearBusqueda } from './busqueda/aplicacion/busqueda'
+import { crearApiBusqueda } from './busqueda/infraestructura/apiBusqueda'
+import { llaveBusqueda } from './busqueda/presentacion/llaveBusqueda'
+import { crearConsultas } from './reserva/aplicacion/consultas'
+import { crearReserva } from './reserva/aplicacion/reserva'
+import { crearAlmacenCompra } from './reserva/infraestructura/almacenCompra'
+import { crearApiReserva } from './reserva/infraestructura/apiReserva'
+import { crearAvisosAppSync } from './reserva/infraestructura/avisosAppSync'
+import { llaveConsultas } from './reserva/presentacion/llaveConsultas'
+import { llaveReserva } from './reserva/presentacion/llaveReserva'
+import { crearProgramacion } from './programacion/aplicacion/programacion'
+import { crearApiProgramacion } from './programacion/infraestructura/apiProgramacion'
+import { llaveProgramacion } from './programacion/presentacion/llaveProgramacion'
+import { cargarDesafio } from './compartido/desafioWaf'
 import { cargarConfiguracion } from './configuracion'
 import { crearRuteador } from './router'
+import { crearCuentas } from './cuenta/aplicacion/cuentas'
+import { crearApiCuentas } from './cuenta/infraestructura/apiCuentas'
+import { llaveCuentas } from './cuenta/presentacion/llaveCuentas'
+import { crearViajes } from './viajes/aplicacion/viajes'
+import { crearApiViajes } from './viajes/infraestructura/apiViajes'
+import { llaveViajes } from './viajes/presentacion/llaveViajes'
 
-const { cognito } = await cargarConfiguracion()
+const { cognito, tiempoReal, desafio } = await cargarConfiguracion()
+if (desafio) cargarDesafio(desafio)
 const cliente = new CognitoIdentityProviderClient({ region: cognito.region, endpoint: cognito.endpoint })
 const ahora = () => Date.now()
 
@@ -25,8 +46,28 @@ const acceso = crearAcceso({
   ahora,
 })
 
+const cuentas = crearCuentas({ api: crearApiCuentas(), sesiones: acceso })
+const viajes = crearViajes({ api: crearApiViajes(), sesiones: acceso })
+const programacion = crearProgramacion({ api: crearApiProgramacion(), sesiones: acceso })
+const busqueda = crearBusqueda({ api: crearApiBusqueda(), ahora: () => new Date() })
+const apiReserva = crearApiReserva()
+const reserva = crearReserva({
+  api: apiReserva,
+  almacen: crearAlmacenCompra(localStorage, () => crypto.randomUUID()),
+  sesiones: acceso,
+  ...(tiempoReal ? { avisos: crearAvisosAppSync(tiempoReal) } : {}),
+})
+
+const consultas = crearConsultas({ api: apiReserva })
+
 createApp(App)
   .provide(llaveAcceso, acceso)
+  .provide(llaveProgramacion, programacion)
+  .provide(llaveBusqueda, busqueda)
+  .provide(llaveReserva, reserva)
+  .provide(llaveConsultas, consultas)
+  .provide(llaveCuentas, cuentas)
+  .provide(llaveViajes, viajes)
   .use(createPinia())
   .use(crearRuteador({ acceso }))
   .mount('#app')

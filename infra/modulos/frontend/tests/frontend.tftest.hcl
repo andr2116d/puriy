@@ -96,6 +96,7 @@ variables {
       cliente_personal  = "cliente-personal"
     }
   }
+  proteccion_borrado_habilitada = true
 }
 
 run "el_bucket_es_privado_cifrado_y_versionado" {
@@ -221,6 +222,34 @@ run "la_api_va_por_el_origen_privado" {
   }
 }
 
+run "la_lista_de_ciudades_se_guarda_una_hora" {
+  command = apply
+
+  assert {
+    condition = (
+      aws_cloudfront_distribution.this.ordered_cache_behavior[0].path_pattern == "/api/ciudades"
+      && aws_cloudfront_distribution.this.ordered_cache_behavior[0].target_origin_id == "api"
+      && aws_cloudfront_distribution.this.ordered_cache_behavior[0].cache_policy_id == aws_cloudfront_cache_policy.ciudades.id
+      && toset(aws_cloudfront_distribution.this.ordered_cache_behavior[0].allowed_methods) == toset(["GET", "HEAD"])
+    )
+    error_message = "/api/ciudades debe ir a la API con su propia caché y antes que /api/*, porque CloudFront toma el primer patrón que coincide."
+  }
+
+  assert {
+    condition     = aws_cloudfront_cache_policy.ciudades.default_ttl == 3600 && aws_cloudfront_cache_policy.ciudades.max_ttl == 3600
+    error_message = "La lista de ciudades debe guardarse una hora."
+  }
+
+  assert {
+    condition = (
+      one(aws_cloudfront_cache_policy.ciudades.parameters_in_cache_key_and_forwarded_to_origin[0].cookies_config).cookie_behavior == "none"
+      && one(aws_cloudfront_cache_policy.ciudades.parameters_in_cache_key_and_forwarded_to_origin[0].headers_config).header_behavior == "none"
+      && one(aws_cloudfront_cache_policy.ciudades.parameters_in_cache_key_and_forwarded_to_origin[0].query_strings_config).query_string_behavior == "none"
+    )
+    error_message = "La lista es la misma para todos, así que la llave de la caché no debe llevar cookies, cabeceras ni parámetros."
+  }
+}
+
 run "las_rutas_de_la_web_devuelven_index" {
   command = apply
 
@@ -343,4 +372,137 @@ run "rechaza_un_waf_que_no_es_de_cloudfront" {
   }
 
   expect_failures = [var.web_acl_arn]
+}
+
+run "la_web_muestra_y_sube_fotos_solo_desde_sus_origenes" {
+  command = plan
+
+  variables {
+    origenes_imagenes = ["https://d0123456789abc.cloudfront.net"]
+    origenes_subida   = ["https://puriy-project-dev-medios-123456789012.s3.sa-east-1.amazonaws.com"]
+  }
+
+  assert {
+    condition = alltrue([
+      for directiva in [
+        "img-src 'self' data: https://d0123456789abc.cloudfront.net",
+        "connect-src 'self' https://cognito-idp.sa-east-1.amazonaws.com https://puriy-project-dev-medios-123456789012.s3.sa-east-1.amazonaws.com",
+      ] : strcontains(one(one(aws_cloudfront_response_headers_policy.this.security_headers_config).content_security_policy).content_security_policy, directiva)
+    ])
+    error_message = "La CSP debe dejar ver las fotos de CloudFront y subir el original al bucket, y nada más."
+  }
+}
+
+run "rechaza_un_origen_de_imagenes_sin_https" {
+  command = plan
+
+  variables {
+    origenes_imagenes = ["http://d0123456789abc.cloudfront.net"]
+  }
+
+  expect_failures = [var.origenes_imagenes]
+}
+
+run "con_tiempo_real_la_web_puede_abrir_su_websocket" {
+  variables {
+    configuracion = {
+      cognito = {
+        region            = "sa-east-1"
+        cliente_pasajeros = "pasajeros"
+        cliente_personal  = "personal"
+      }
+      tiempo_real = {
+        host    = "abc.appsync-api.sa-east-1.amazonaws.com"
+        dominio = "abc.appsync-realtime-api.sa-east-1.amazonaws.com"
+      }
+    }
+  }
+
+  assert {
+    condition     = strcontains(one(one(aws_cloudfront_response_headers_policy.this.security_headers_config).content_security_policy).content_security_policy, "wss://abc.appsync-realtime-api.sa-east-1.amazonaws.com")
+    error_message = "La política de contenido debe dejar abrir el WebSocket del tiempo real."
+  }
+
+  assert {
+    condition = jsondecode(aws_s3_object.configuracion.content).tiempoReal == {
+      host = "abc.appsync-api.sa-east-1.amazonaws.com"
+      url  = "wss://abc.appsync-realtime-api.sa-east-1.amazonaws.com/event/realtime"
+    }
+    error_message = "config.json debe llevar las direcciones del tiempo real con los nombres que lee la web."
+  }
+}
+
+run "sin_proteccion_el_bucket_se_borra_con_sus_archivos" {
+  command = apply
+
+  variables {
+    proteccion_borrado_habilitada = false
+  }
+
+  assert {
+    condition     = aws_s3_bucket.this.force_destroy
+    error_message = "Sin protección, el entorno se destruye cada noche y el bucket debe poder borrarse aunque tenga archivos."
+  }
+}
+
+run "con_proteccion_el_bucket_con_archivos_no_se_borra" {
+  command = apply
+
+  assert {
+    condition     = !aws_s3_bucket.this.force_destroy
+    error_message = "Con protección, Terraform no debe borrar un bucket que todavía tiene archivos."
+  }
+}
+
+run "con_desafio_la_web_carga_el_sdk_de_waf" {
+  command = apply
+
+  variables {
+    configuracion = {
+      cognito = {
+        region            = "sa-east-1"
+        cliente_pasajeros = "cliente-pasajeros"
+        cliente_personal  = "cliente-personal"
+      }
+      desafio = {
+        url    = "https://abc123.edge.sdk.awswaf.com/abc123/def456/"
+        origen = "https://abc123.edge.sdk.awswaf.com"
+      }
+    }
+  }
+
+  assert {
+    condition     = jsondecode(aws_s3_object.configuracion.content).desafio == { url = "https://abc123.edge.sdk.awswaf.com/abc123/def456/" }
+    error_message = "config.json debe llevar la dirección del SDK con que la web resuelve el desafío."
+  }
+
+  assert {
+    condition     = strcontains(one(one(aws_cloudfront_response_headers_policy.this.security_headers_config).content_security_policy).content_security_policy, "script-src 'self' https://abc123.edge.sdk.awswaf.com;")
+    error_message = "La CSP debe dejar cargar el script del SDK de WAF y nada más fuera de la web."
+  }
+
+  assert {
+    condition     = can(regex("connect-src [^;]*https://abc123.edge.sdk.awswaf.com", one(one(aws_cloudfront_response_headers_policy.this.security_headers_config).content_security_policy).content_security_policy))
+    error_message = "La CSP debe dejar que el SDK pida su token."
+  }
+}
+
+run "rechaza_un_sdk_de_desafio_sin_https" {
+  command = plan
+
+  variables {
+    configuracion = {
+      cognito = {
+        region            = "sa-east-1"
+        cliente_pasajeros = "cliente-pasajeros"
+        cliente_personal  = "cliente-personal"
+      }
+      desafio = {
+        url    = "http://abc123.edge.sdk.awswaf.com/abc123/def456/"
+        origen = "http://abc123.edge.sdk.awswaf.com"
+      }
+    }
+  }
+
+  expect_failures = [var.configuracion]
 }

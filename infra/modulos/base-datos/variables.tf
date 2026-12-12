@@ -104,7 +104,26 @@ variable "multi_az" {
 
 variable "proteccion_borrado_habilitada" {
   type        = bool
-  description = "Si la base no puede borrarse mientras la protección esté puesta, ni siquiera con Terraform."
+  description = "Si la base no puede borrarse mientras la protección esté puesta, ni siquiera con Terraform, y si al borrarla queda una copia final. Sin protección, el entorno se puede destruir y volver a crear, como dev cada noche."
   default     = true
+  nullable    = false
+}
+
+variable "clientes_proxy_ids" {
+  type        = map(string)
+  description = "Grupos de seguridad que entran a la base por el RDS Proxy, como el de una Lambda, cada uno con un nombre fijo. El proxy reparte pocas conexiones entre muchas Lambdas. Sin clientes no se crea, porque cobra por hora."
+  default     = {}
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for nombre in keys(var.clientes_proxy_ids) : can(regex("^[a-z][a-z0-9-]*$", nombre))])
+    error_message = "El nombre de cada cliente del proxy debe ir en minúsculas, con letras, números o guiones."
+  }
+}
+
+variable "usuarios_proxy" {
+  type        = list(string)
+  description = "Usuarios de PostgreSQL con los que el proxy entra a la base, el mismo con el que entra cada cliente."
+  default     = ["puriy_api"]
   nullable    = false
 }

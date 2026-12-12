@@ -27,6 +27,15 @@ describe('crearRuteador', () => {
     expect((await navegar('/ruta/que/no/existe', null)).name).toBe('no-encontrada')
   })
 
+  it.each([
+    ['/viajes/7/asientos', 'asientos'],
+    ['/viajes/siete/asientos', 'no-encontrada'],
+    ['/viajes/7/pasajeros', 'pasajeros'],
+    ['/viajes/7/pago', 'pago'],
+  ])('en %s muestra %s, también sin cuenta', async (direccion, nombre) => {
+    expect((await navegar(direccion, null)).name).toBe(nombre)
+  })
+
   it('manda a iniciar sesión con la dirección completa a quien entra sin sesión a un panel', async () => {
     const ruta = await navegar('/mis-viajes?pestana=proximos', null)
 
@@ -44,6 +53,14 @@ describe('crearRuteador', () => {
     expect((await navegar('/iniciar-sesion', rol)).name).toBe(panel)
   })
 
+  it('lleva a su panel a quien ya tiene sesión y entra a crear una cuenta', async () => {
+    expect((await navegar('/crear-cuenta', 'pasajero')).name).toBe('mis-viajes')
+  })
+
+  it.each([['/crear-cuenta', 'crear-cuenta'], ['/terminos', 'terminos']])('abre %s sin sesión', async (direccion, nombre) => {
+    expect((await navegar(direccion, null)).name).toBe(nombre)
+  })
+
   it('devuelve a su panel a quien entra al panel de otro rol', async () => {
     expect((await navegar('/venta-terminal', 'pasajero')).name).toBe('mis-viajes')
   })
@@ -54,6 +71,16 @@ describe('crearRuteador', () => {
 
   it('deja ver las páginas públicas sin sesión', async () => {
     expect((await navegar('/recuperar-acceso', null)).name).toBe('recuperar-acceso')
+  })
+
+  it('deja buscar una compra sin cuenta y también con ella', async () => {
+    expect((await navegar('/mis-compras', null)).name).toBe('mis-compras')
+    expect((await navegar('/mis-compras', 'pasajero')).name).toBe('mis-compras')
+  })
+
+  it('deja buscar viajes sin sesión', async () => {
+    expect((await navegar('/', null)).name).toBe('inicio')
+    expect((await navegar('/viajes?origen=Lima&destino=Trujillo&fecha=2026-12-11', null)).name).toBe('viajes')
   })
 
   it('guarda el rol de la sesión para el resto de la web', async () => {

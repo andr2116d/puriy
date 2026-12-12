@@ -184,6 +184,33 @@ data "aws_iam_policy_document" "permisos_ejecucion" {
       values   = ["secretsmanager.${data.aws_region.this.region}.amazonaws.com"]
     }
   }
+
+  # La contraseña de Valkey también la lee ECS al arrancar, y se la da solo al contenedor de la API.
+  dynamic "statement" {
+    for_each = var.cache == null ? [] : [var.cache]
+
+    content {
+      sid       = "LeerElSecretoDeLaCache"
+      actions   = ["secretsmanager:GetSecretValue"]
+      resources = [statement.value.secreto_arn]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.cache == null ? [] : [var.cache]
+
+    content {
+      sid       = "DescifrarElSecretoDeLaCache"
+      actions   = ["kms:Decrypt"]
+      resources = [statement.value.llave_arn]
+
+      condition {
+        test     = "StringEquals"
+        variable = "kms:ViaService"
+        values   = ["secretsmanager.${data.aws_region.this.region}.amazonaws.com"]
+      }
+    }
+  }
 }
 
 resource "aws_iam_role" "ejecucion" {
@@ -238,5 +265,20 @@ resource "aws_vpc_security_group_egress_rule" "base_datos" {
 
   tags = {
     Name = "${local.nombre}-api-base-datos"
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "cache" {
+  count = var.cache == null ? 0 : 1
+
+  security_group_id            = aws_security_group.tareas.id
+  description                  = "Valkey en la cache."
+  ip_protocol                  = "tcp"
+  from_port                    = var.cache.puerto
+  to_port                      = var.cache.puerto
+  referenced_security_group_id = var.cache.grupo_seguridad_id
+
+  tags = {
+    Name = "${local.nombre}-api-cache"
   }
 }

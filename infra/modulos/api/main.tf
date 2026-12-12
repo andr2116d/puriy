@@ -13,6 +13,7 @@ locals {
     BASE_DATOS_NOMBRE = var.base_datos.nombre
     BASE_DATOS_TLS    = "true"
   }
+  cache = var.cache == null ? {} : { CACHE_DIRECCION = "${var.cache.direccion}:${var.cache.puerto}" }
   logs = {
     logDriver = "awslogs"
     options = {
@@ -78,7 +79,8 @@ resource "aws_ecs_task_definition" "this" {
       portMappings           = [{ containerPort = local.puerto, protocol = "tcp" }]
       dependsOn              = [{ containerName = "migraciones", condition = "SUCCESS" }]
       # La base y el puerto van al final para que ninguna variable del entorno los cambie.
-      environment      = [for nombre, valor in merge(var.variables_entorno, local.base_datos, { BASE_DATOS_USUARIO = local.usuario_base_datos, PUERTO = tostring(local.puerto) }) : { name = nombre, value = valor }]
+      environment      = [for nombre, valor in merge(var.variables_entorno, local.cache, local.base_datos, { BASE_DATOS_USUARIO = local.usuario_base_datos, PUERTO = tostring(local.puerto) }) : { name = nombre, value = valor }]
+      secrets          = var.cache == null ? [] : [{ name = "CACHE_CONTRASENA", valueFrom = var.cache.secreto_arn }]
       logConfiguration = local.logs
     },
   ])
@@ -130,6 +132,12 @@ resource "aws_ecs_service" "this" {
 
   tags = {
     Name = "${local.nombre}-api"
+  }
+
+  # La cantidad de tareas la maneja el autoescalado; si Terraform la volviera a fijar, un despliegue
+  # en pleno feriado bajaría las tareas que el autoescalado sumó.
+  lifecycle {
+    ignore_changes = [desired_count]
   }
 
   depends_on = [aws_lb_listener.this, aws_iam_role_policy.ejecucion, aws_iam_role_policy.tarea, aws_ecs_cluster_capacity_providers.this]

@@ -18,6 +18,19 @@ services:
       timeout: 5s
       retries: 30
 
+  cache:
+    # La misma versión de Valkey que ElastiCache, para que la búsqueda pase en local por el mismo camino
+    # que en AWS. Allá la conexión va con TLS; aquí no, por eso la API recibe CACHE_TLS en false.
+    image: valkey/valkey:8.0
+    command: ["valkey-server", "--requirepass", "puriy"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "-a", "puriy", "--no-auth-warning", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
   migraciones:
     # La misma imagen de la API corre las migraciones con el usuario dueño de las tablas, igual que en
     # AWS.
@@ -40,6 +53,8 @@ services:
       PERSISTENCE: "1"
       # La web de Vite habla directo con Cognito, igual que en AWS.
       EXTRA_CORS_ALLOWED_ORIGINS: http://localhost:5173
+      # Las Lambdas corren en la red de compose, así emitir-comprobante llega al PostgreSQL de aquí.
+      LAMBDA_DOCKER_NETWORK: puriy_default
     ports:
       - "127.0.0.1:4566:4566"
       - "127.0.0.1:4510-4559:4510-4559"
@@ -59,6 +74,21 @@ services:
       timeout: 5s
       retries: 20
 
+  funciones:
+    # Compila el zip de cada función con el mismo script que el pipeline, para que la
+    # infraestructura local las suba a LocalStack.
+    image: golang:1.27
+    working_dir: /repo
+    entrypoint: ["bash", ".github/scripts/compilar-funciones.sh", "/funciones"]
+    environment:
+      GOMODCACHE: /cache-go/mod
+      GOCACHE: /cache-go/compilacion
+    volumes:
+      - ./backend:/repo/backend:ro
+      - ./.github/scripts:/repo/.github/scripts:ro
+      - cache-go:/cache-go
+      - funciones:/funciones
+
   infra-local:
     image: hashicorp/terraform:1.17.3
     working_dir: /infra/entornos/local
@@ -73,13 +103,21 @@ services:
       AWS_ENDPOINT_URL: http://localstack:4566
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test
+      # Con PROVEEDOR_CAIDO=true el proveedor simulado responde 503: se ven los reintentos y la alarma.
+      TF_VAR_proveedor_caido: ${PROVEEDOR_CAIDO:-false}
+      # PASARELA_CONSULTA elige qué responde la pasarela simulada al conciliar un pago en revisión:
+      # aprobado, rechazado o sin_cobro.
+      TF_VAR_pasarela_consulta: ${PASARELA_CONSULTA:-aprobado}
     volumes:
       - ./infra:/infra:ro
       - cache-terraform:/cache-terraform
       - estado-infra-local:/estado
+      - funciones:/funciones:ro
     depends_on:
       localstack:
         condition: service_healthy
+      funciones:
+        condition: service_completed_successfully
 
   api:
     build: ./backend
@@ -94,9 +132,36 @@ services:
       BASE_DATOS_USUARIO: puriy_api
       BASE_DATOS_CONTRASENA: puriy_api
       BASE_DATOS_TLS: "false"
+      BUCKET_MEDIOS: puriy-project-local-medios-000000000000
+      # En local las fotos se sirven desde el S3 de LocalStack, que no pide firma para leerlas.
+      ORIGEN_FOTOS: http://puriy-project-local-medios-000000000000.s3.localhost.localstack.cloud:4566
+      DATOS_DE_EJEMPLO: "true"
+      CACHE_DIRECCION: cache:6379
+      CACHE_CONTRASENA: puriy
+      CACHE_TLS: "false"
+      # LocalStack acepta cualquier credencial; un enlace firmado con estas solo sirve contra él. El
+      # nombre del servidor empieza con s3 para que reconozca el bucket en la dirección.
+      AWS_REGION: sa-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_ENDPOINT_URL_S3: http://s3.localhost.localstack.cloud:4566
+      AWS_ENDPOINT_URL_KMS: http://localstack:4566
+      LLAVE_DATOS_PERSONALES: alias/puriy-project-local-datos-personales
+      LLAVE_HUELLA_DOCUMENTOS: alias/puriy-project-local-datos-personales-huella
+      LLAVE_FIRMA_BOLETOS: alias/puriy-project-local-documentos-firma
+      # Las cuentas se crean en el grupo de pasajeros de LocalStack y el código sale por su SES, que
+      # guarda los correos en http://localhost:4566/_aws/ses en lugar de mandarlos.
+      COGNITO_GRUPO_PASAJEROS: sa-east-1_PasajerosLocal
+      CORREO_REMITENTE: no-reply@puriy.local
+      AWS_ENDPOINT_URL_COGNITO_IDENTITY_PROVIDER: http://localstack:4566
+      AWS_ENDPOINT_URL_SESV2: http://localstack:4566
+      # En local nadie se pone delante de la API, así que la conexión es la que llega.
+      PROXIES_CONFIABLES: "0"
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
+      cache:
+        condition: service_healthy
       migraciones:
         condition: service_completed_successfully
       infra-local:
@@ -113,7 +178,7 @@ services:
       BASE_DATOS_USUARIO: puriy_api
       BASE_DATOS_CONTRASENA: puriy_api
       BASE_DATOS_TLS: "false"
-      TEMAS_EVENTOS: "{}"
+      TEMAS_EVENTOS: '{"salidas": "arn:aws:sns:sa-east-1:000000000000:puriy-project-local-salidas.fifo", "asientos": "arn:aws:sns:sa-east-1:000000000000:puriy-project-local-asientos.fifo", "ventas": "arn:aws:sns:sa-east-1:000000000000:puriy-project-local-ventas.fifo", "cuentas": "arn:aws:sns:sa-east-1:000000000000:puriy-project-local-cuentas.fifo"}'
       AWS_ENDPOINT_URL: http://localstack:4566
       AWS_REGION: sa-east-1
       AWS_ACCESS_KEY_ID: test
@@ -129,3 +194,5 @@ volumes:
   cache-terraform:
   datos-localstack:
   estado-infra-local:
+  cache-go:
+  funciones:

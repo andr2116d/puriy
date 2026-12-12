@@ -23,9 +23,54 @@ export function crearRuteador({ acceso, historial = createWebHistory(import.meta
     history: historial,
     routes: [
       {
+        path: '/',
+        name: 'inicio',
+        component: () => import('./busqueda/presentacion/VistaInicio.vue'),
+      },
+      {
+        path: '/viajes',
+        name: 'viajes',
+        component: () => import('./busqueda/presentacion/VistaViajes.vue'),
+      },
+      {
+        path: '/viajes/:salida(\\d+)',
+        name: 'viaje',
+        component: () => import('./busqueda/presentacion/VistaViaje.vue'),
+      },
+      {
+        path: '/viajes/:salida(\\d+)/asientos',
+        name: 'asientos',
+        component: () => import('./busqueda/presentacion/VistaAsientos.vue'),
+      },
+      {
+        path: '/viajes/:salida(\\d+)/pasajeros',
+        name: 'pasajeros',
+        component: () => import('./reserva/presentacion/VistaPasajeros.vue'),
+      },
+      {
+        path: '/viajes/:salida(\\d+)/pago',
+        name: 'pago',
+        component: () => import('./reserva/presentacion/VistaPago.vue'),
+      },
+      {
+        path: '/mis-compras',
+        name: 'mis-compras',
+        component: () => import('./reserva/presentacion/VistaMisCompras.vue'),
+      },
+      {
         path: rutaInicioSesion,
         name: 'iniciar-sesion',
         component: () => import('./acceso/presentacion/VistaInicioSesion.vue'),
+      },
+      {
+        path: '/crear-cuenta',
+        name: 'crear-cuenta',
+        component: () => import('./cuenta/presentacion/VistaCrearCuenta.vue'),
+      },
+      {
+        path: '/terminos',
+        name: 'terminos',
+        component: () => import('./cuenta/presentacion/VistaTerminos.vue'),
       },
       {
         path: '/recuperar-acceso',
@@ -60,6 +105,12 @@ export function crearRuteador({ acceso, historial = createWebHistory(import.meta
         meta: { roles: ['supervisor', 'administracion'] },
       },
       {
+        path: '/programacion',
+        name: 'programacion',
+        component: () => import('./programacion/presentacion/VistaProgramacion.vue'),
+        meta: { roles: ['administracion'] },
+      },
+      {
         path: '/:pathMatch(.*)*',
         name: 'no-encontrada',
         component: () => import('./VistaNoEncontrada.vue'),
@@ -72,7 +123,7 @@ export function crearRuteador({ acceso, historial = createWebHistory(import.meta
     const sesion = await acceso.sesionVigente()
     useSesionStore().rol = sesion?.rol ?? null
 
-    if (destino.name === 'iniciar-sesion') {
+    if (destino.name === 'iniciar-sesion' || destino.name === 'crear-cuenta') {
       return sesion ? { name: panelDe(sesion.rol) } : undefined
     }
     const roles = destino.meta.roles

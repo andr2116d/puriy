@@ -1,17 +1,12 @@
 import type { ApiAcceso } from '../aplicacion/puertos'
-import { SesionVencidaError, SinPermisoError } from '../dominio/errores'
 import { esRol, type Panel } from '../dominio/rol'
+import { campo } from '../../compartido/leerJson'
+import { pedirConToken } from './pedirConToken'
 
 async function pedir(ruta: string, tokenAcceso: string): Promise<unknown> {
-  const respuesta = await fetch(ruta, { headers: { Authorization: `Bearer ${tokenAcceso}` } })
-  if (respuesta.status === 401) throw new SesionVencidaError()
-  if (respuesta.status === 403) throw new SinPermisoError()
-  if (!respuesta.ok) throw new Error(`la API respondió ${respuesta.status} en ${ruta}`)
-  return respuesta.json()
-}
-
-function campo(cuerpo: unknown, nombre: string): unknown {
-  return typeof cuerpo === 'object' && cuerpo !== null ? (cuerpo as Record<string, unknown>)[nombre] : undefined
+  const { estado, cuerpo } = await pedirConToken(ruta, tokenAcceso)
+  if (estado !== 200) throw new Error(`la API respondió ${estado} en ${ruta}`)
+  return cuerpo
 }
 
 export function crearApiAcceso(): ApiAcceso {

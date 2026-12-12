@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/andr2116d/puriy/backend/internal/eventos/aplicacion"
 	"github.com/andr2116d/puriy/backend/internal/eventos/postgres"
 	"github.com/andr2116d/puriy/backend/internal/eventos/sns"
+	reserva "github.com/andr2116d/puriy/backend/internal/reserva/postgres"
 )
 
 const (
@@ -25,6 +27,8 @@ const (
 	eventosPorVuelta = 10
 	// Sin pendientes, un evento espera a lo sumo un segundo antes de salir hacia sus consumidores.
 	esperaSinPendientes = time.Second
+	// Cada cuánto se borran los apartados vencidos.
+	pausaEntreLiberaciones = 15 * time.Second
 )
 
 func main() {
@@ -61,5 +65,14 @@ func run(ctx context.Context, variable func(string) string) error {
 		eventosPorVuelta,
 	)
 	slog.InfoContext(ctx, "trabajador publicando eventos", "temas", len(config.temas))
+	var limpieza sync.WaitGroup
+	defer limpieza.Wait()
+	apartados := reserva.NuevoRepositorio(pool)
+	limpieza.Go(func() {
+		repetir(ctx, pausaEntreLiberaciones, func(ctx context.Context) error {
+			_, err := apartados.LiberarVencidos(ctx, time.Now())
+			return err
+		})
+	})
 	return trabajar(ctx, publicacion.PublicarPendientes, esperaSinPendientes)
 }

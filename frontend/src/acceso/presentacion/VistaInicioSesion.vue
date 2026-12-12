@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import type { DesafioPendiente, ResultadoInicio } from '../aplicacion/acceso'
 import { destinoSeguro } from '../dominio/destino'
-import { CodigoVencidoError } from '../dominio/errores'
+import { CodigoVencidoError, CorreoSinConfirmarError } from '../dominio/errores'
 import { panelDe } from '../dominio/rol'
 import CodigoAutenticador from './CodigoAutenticador.vue'
 import InicioSesionFormulario from './InicioSesionFormulario.vue'
@@ -46,8 +46,18 @@ function intentar(paso: () => Promise<ResultadoInicio>) {
   )
 }
 
-function iniciar(correo: string, contrasena: string) {
-  return intentar(() => acceso.iniciarSesion(correo, contrasena))
+// Quien acaba de confirmar su correo sin entrar a la vez llega aquí con el aviso.
+const confirmada = computed(() => (typeof ruta.query.confirmada === 'string' ? ruta.query.confirmada : ''))
+
+async function iniciar(correo: string, contrasena: string) {
+  let sinConfirmar = false
+  await intentar(() =>
+    acceso.iniciarSesion(correo, contrasena).catch((causa: unknown) => {
+      sinConfirmar = causa instanceof CorreoSinConfirmarError
+      throw causa
+    }),
+  )
+  if (sinConfirmar) await ruteador.push({ name: 'crear-cuenta', query: { correo } })
 }
 
 function confirmar(codigo: string) {
@@ -67,6 +77,13 @@ function usarOtraCuenta() {
     :titulo="titulo"
     :descripcion="descripcion"
   >
+    <p
+      v-if="confirmada && !pideCodigo"
+      role="status"
+      class="mb-5 rounded-md border border-noche/10 bg-white px-4 py-3 text-sm text-noche/80"
+    >
+      Confirmamos {{ confirmada }}. Inicia sesión para ver tus viajes.
+    </p>
     <CodigoAutenticador
       v-if="pideCodigo"
       :enviando="enviando"

@@ -419,7 +419,7 @@ run "prod_corre_mas_tareas_y_mas_grandes" {
   }
 
   assert {
-    condition     = aws_ecs_task_definition.this.cpu == "4096" && aws_ecs_task_definition.this.memory == "30720" && aws_ecs_service.this.desired_count == 2
+    condition     = aws_ecs_task_definition.this.cpu == "4096" && aws_ecs_task_definition.this.memory == "30720" && aws_appautoscaling_target.this.min_capacity == 2
     error_message = "Prod debe aceptar el tamaño más grande de Fargate y una tarea por zona."
   }
 }
@@ -706,4 +706,132 @@ run "rechaza_un_tema_que_no_es_fifo" {
   }
 
   expect_failures = [var.temas_eventos]
+}
+
+run "sin_maximo_corre_siempre_la_misma_cantidad_de_tareas" {
+  command = apply
+
+  assert {
+    condition     = aws_appautoscaling_target.this.min_capacity == 1 && aws_appautoscaling_target.this.max_capacity == 1
+    error_message = "Sin un máximo, el servicio debe quedarse en la cantidad de tareas del entorno."
+  }
+
+  assert {
+    condition     = length(aws_appautoscaling_policy.cpu) == 0
+    error_message = "Sin un máximo no hay a dónde escalar, así que no debe haber política."
+  }
+}
+
+run "escala_de_2_a_8_tareas_segun_la_cpu" {
+  command = apply
+
+  variables {
+    tareas         = 2
+    tareas_maximas = 8
+  }
+
+  assert {
+    condition     = aws_appautoscaling_target.this.min_capacity == 2 && aws_appautoscaling_target.this.max_capacity == 8
+    error_message = "El servicio debe correr entre 2 y 8 tareas."
+  }
+
+  assert {
+    condition = (
+      aws_appautoscaling_target.this.service_namespace == "ecs"
+      && aws_appautoscaling_target.this.scalable_dimension == "ecs:service:DesiredCount"
+      && aws_appautoscaling_target.this.resource_id == "service/${aws_ecs_cluster.this.name}/${aws_ecs_service.this.name}"
+    )
+    error_message = "El autoescalado debe cambiar la cantidad de tareas del servicio de la API."
+  }
+
+  assert {
+    condition = (
+      one(aws_appautoscaling_policy.cpu).policy_type == "TargetTrackingScaling"
+      && one(one(aws_appautoscaling_policy.cpu).target_tracking_scaling_policy_configuration).target_value == 60
+      && one(one(one(aws_appautoscaling_policy.cpu).target_tracking_scaling_policy_configuration).predefined_metric_specification).predefined_metric_type == "ECSServiceAverageCPUUtilization"
+    )
+    error_message = "Debe sumar tareas cuando la CPU promedio pasa del 60 %."
+  }
+}
+
+run "rechaza_un_maximo_menor_que_las_tareas" {
+  command = plan
+
+  variables {
+    tareas         = 2
+    tareas_maximas = 1
+  }
+
+  expect_failures = [var.tareas_maximas]
+}
+
+run "sin_cache_la_api_no_sale_hacia_valkey" {
+  command = apply
+
+  assert {
+    condition     = length(aws_vpc_security_group_egress_rule.cache) == 0 && !anytrue([for variable in one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "api"]).environment : variable.name == "CACHE_DIRECCION"])
+    error_message = "Sin caché, la API debe buscar directo en la base y no abrir salida hacia Valkey."
+  }
+}
+
+run "con_cache_la_api_llega_a_valkey_con_su_contrasena" {
+  command = apply
+
+  variables {
+    cache = {
+      direccion          = "master.puriy-project-dev-cache.abc.sae1.cache.amazonaws.com"
+      puerto             = 6379
+      secreto_arn        = "arn:aws:secretsmanager:sa-east-1:123456789012:secret:puriy-project-dev-cache-AbCdEf"
+      llave_arn          = "arn:aws:kms:sa-east-1:123456789012:key/22222222-2222-2222-2222-222222222222"
+      grupo_seguridad_id = "sg-0cache00000000000"
+    }
+  }
+
+  assert {
+    condition     = contains(one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "api"]).environment, { name = "CACHE_DIRECCION", value = "master.puriy-project-dev-cache.abc.sae1.cache.amazonaws.com:6379" })
+    error_message = "La API debe recibir la dirección y el puerto de Valkey."
+  }
+
+  assert {
+    condition = one([for contenedor in jsondecode(aws_ecs_task_definition.this.container_definitions) : contenedor if contenedor.name == "api"]).secrets == [
+      { name = "CACHE_CONTRASENA", valueFrom = "arn:aws:secretsmanager:sa-east-1:123456789012:secret:puriy-project-dev-cache-AbCdEf" },
+    ]
+    error_message = "La API debe recibir solo la contraseña de Valkey, leída de su secreto al arrancar."
+  }
+
+  assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.permisos_ejecucion.statement :
+      declaracion.actions == toset(["secretsmanager:GetSecretValue"]) && declaracion.resources == toset(["arn:aws:secretsmanager:sa-east-1:123456789012:secret:puriy-project-dev-cache-AbCdEf"])
+    ])
+    error_message = "El rol de ejecución debe poder leer el secreto de la caché para dárselo a la API."
+  }
+
+  assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.permisos_ejecucion.statement :
+      declaracion.actions == toset(["kms:Decrypt"]) && declaracion.resources == toset(["arn:aws:kms:sa-east-1:123456789012:key/22222222-2222-2222-2222-222222222222"])
+      && anytrue([for condicion in declaracion.condition : condicion.variable == "kms:ViaService" && condicion.values == tolist(["secretsmanager.sa-east-1.amazonaws.com"])])
+    ])
+    error_message = "La llave de la caché solo se debe poder usar a través de Secrets Manager."
+  }
+
+  assert {
+    condition     = aws_vpc_security_group_egress_rule.cache[0].referenced_security_group_id == "sg-0cache00000000000" && aws_vpc_security_group_egress_rule.cache[0].from_port == 6379 && aws_vpc_security_group_egress_rule.cache[0].to_port == 6379
+    error_message = "Las tareas deben poder llegar a la caché solo por el puerto de Valkey."
+  }
+
+  assert {
+    condition     = can(regex("^[a-zA-Z0-9. _:/()#,@+=&;{}!$*-]*$", aws_vpc_security_group_egress_rule.cache[0].description))
+    error_message = "EC2 rechaza la descripción de una regla con tildes u otros caracteres fuera de los que acepta."
+  }
+}
+
+run "el_grupo_de_logs_de_la_api_se_publica" {
+  command = apply
+
+  assert {
+    condition     = output.grupo_logs_name == "/puriy-project/dev/api"
+    error_message = "La API debe publicar el nombre de su grupo de logs para que observacion vigile sus errores."
+  }
 }

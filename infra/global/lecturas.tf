@@ -17,6 +17,7 @@ locals {
         data.aws_iam_policy_document.lectura_api.json,
         data.aws_iam_policy_document.lectura_frontend.json,
         data.aws_iam_policy_document.lectura_funciones.json,
+        data.aws_iam_policy_document.lectura_conexiones.json,
         data.aws_iam_policy_document.lectura_mensajeria.json,
       ]
     }
@@ -25,8 +26,10 @@ locals {
       documentos = [
         data.aws_iam_policy_document.lectura_almacenamiento.json,
         data.aws_iam_policy_document.lectura_cache.json,
+        data.aws_iam_policy_document.lectura_apis.json,
         data.aws_iam_policy_document.lectura_tiempo_real.json,
         data.aws_iam_policy_document.lectura_operacion.json,
+        data.aws_iam_policy_document.lectura_correo.json,
       ]
     }
   }

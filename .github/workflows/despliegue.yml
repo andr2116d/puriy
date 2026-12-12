@@ -3,6 +3,11 @@ name: Despliegue
 on:
   push:
     branches: [dev, qa, main]
+  # A las 7 de Lima vuelve a crear dev, que el apagado nocturno destruyó a la medianoche, con lo
+  # último que se mergeó.
+  schedule:
+    - cron: "0 12 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,11 +21,35 @@ env:
   TF_VAR_cuenta_id: ${{ vars.CUENTA_AWS_ID }}
 
 jobs:
+  # De la medianoche a las 7 de Lima dev está destruido: un push en ese rato no lo levanta y queda
+  # para el despliegue de las 7. A mano se puede desplegar a cualquier hora.
+  horario:
+    name: Horario de dev
+    runs-on: ubuntu-latest
+    outputs:
+      apagado: ${{ steps.hora.outputs.apagado }}
+    steps:
+      - name: Revisar si dev está apagado
+        id: hora
+        env:
+          HORA_DE_ENCENDIDO: 7
+        run: |
+          hora=$(TZ=America/Lima date +%-H)
+          if [[ "$GITHUB_REF_NAME" == dev && "$GITHUB_EVENT_NAME" == push && $hora -lt $HORA_DE_ENCENDIDO ]]; then
+            echo "::notice::Dev está apagado hasta las $HORA_DE_ENCENDIDO:00 de Lima; este cambio se despliega entonces."
+            echo "apagado=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "apagado=false" >> "$GITHUB_OUTPUT"
+          fi
+
   plan:
     name: Plan
+    needs: horario
+    if: needs.horario.outputs.apagado != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      deployments: read
       id-token: write
     outputs:
       hay_cambios: ${{ steps.plan.outputs.hay_cambios }}
@@ -59,11 +88,18 @@ jobs:
           echo "huella=$(.github/scripts/huella-plan.sh "$directorio" plan.tfplan)" >> "$GITHUB_OUTPUT"
           terraform -chdir="$directorio" show -json plan.tfplan > plan.json
 
+      # Las excepciones se leen de la revisión del código del entorno, que ubica cada recurso en su
+      # módulo; la del plan las confunde entre recursos con el mismo nombre en distintos módulos.
       - name: Revisar el plan con Checkov
         if: steps.plan.outputs.hay_cambios == 'true'
         run: |
           docker run --rm -v "$PWD:/repo" -w /repo bridgecrew/checkov:3.4.14 \
-            -f plan.json --framework terraform_plan --repo-root-for-plan-enrichment /repo --compact
+            -f plan.json --framework terraform_plan --repo-root-for-plan-enrichment /repo \
+            -o json --output-file-path checkov-plan --soft-fail > /dev/null
+          docker run --rm -v "$PWD:/repo" -w /repo bridgecrew/checkov:3.4.14 \
+            -d "infra/entornos/$ENTORNO" --framework terraform --external-checks-dir .github/checkov \
+            -o json --output-file-path checkov-codigo --soft-fail > /dev/null
+          .github/scripts/revisar-plan-checkov.sh checkov-plan/results_json.json checkov-codigo/results_json.json
 
       - name: Instalar Infracost
         if: steps.plan.outputs.hay_cambios == 'true'
@@ -76,11 +112,21 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$archivo" -C "$RUNNER_TEMP" infracost
           sudo install "$RUNNER_TEMP/infracost" /usr/local/bin/infracost
 
+      # El costo se compara con el último commit que de verdad llegó al entorno, el de su último
+      # despliegue exitoso, y no con el push anterior: de noche dev no despliega, y al encenderlo a
+      # las 7 lo mergeado en la noche sí debe contar como aumento.
+      - name: Buscar el último commit desplegado
+        id: desplegado
+        if: steps.plan.outputs.hay_cambios == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "sha=$(.github/scripts/ultimo-desplegado.sh "$ENTORNO")" >> "$GITHUB_OUTPUT"
+
       - name: Traer la versión desplegada antes
-        if: steps.plan.outputs.hay_cambios == 'true' && github.event.before != '0000000000000000000000000000000000000000'
+        if: steps.plan.outputs.hay_cambios == 'true' && steps.desplegado.outputs.sha != ''
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.before }}
+          ref: ${{ steps.desplegado.outputs.sha }}
           path: anterior
 
       - name: Revisar el aumento de costo

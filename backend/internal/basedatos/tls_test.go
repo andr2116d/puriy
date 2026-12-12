@@ -2,6 +2,7 @@ package basedatos
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"testing"
 )
 
@@ -28,6 +29,13 @@ func TestConfiguracionDelPoolConTLS(t *testing.T) {
 	}
 	if len(pool.ConnConfig.Fallbacks) != 0 {
 		t.Errorf("Fallbacks = %d, quiere 0: sin TLS no debe intentar conectarse", len(pool.ConnConfig.Fallbacks))
+	}
+	// RDS Proxy presenta un certificado de ACM, firmado por las raíces de Amazon que trae el sistema
+	// y no por las de RDS.
+	soloRDS := x509.NewCertPool()
+	soloRDS.AppendCertsFromPEM(certificadosRDS)
+	if cifrado.RootCAs.Equal(soloRDS) {
+		t.Error("RootCAs solo tiene los certificados de RDS, quiere también las raíces del sistema para RDS Proxy")
 	}
 }
 

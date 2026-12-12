@@ -73,9 +73,22 @@ variable "configuracion" {
       cliente_pasajeros = string
       cliente_personal  = string
     })
+    tiempo_real = optional(object({
+      host    = string
+      dominio = string
+    }))
+    desafio = optional(object({
+      url    = string
+      origen = string
+    }))
   })
-  description = "Configuración pública que la web lee al arrancar desde config.json. Nunca lleva secretos: cualquiera puede leerla."
+  description = "Configuración pública que la web lee al arrancar desde config.json. Nunca lleva secretos: cualquiera puede leerla. El desafío es el SDK de WAF, que la web carga para resolverlo cuando compra sin cuenta."
   nullable    = false
+
+  validation {
+    condition     = alltrue([for desafio in var.configuracion.desafio[*] : startswith(desafio.url, "${desafio.origen}/") && can(regex("^https://[a-z0-9.-]+$", desafio.origen))])
+    error_message = "El SDK del desafío debe ir por HTTPS y su dirección debe estar dentro de su origen."
+  }
 }
 
 variable "retencion_versiones_dias" {
@@ -88,4 +101,34 @@ variable "retencion_versiones_dias" {
     condition     = var.retencion_versiones_dias >= 1
     error_message = "Las versiones viejas deben guardarse al menos un día."
   }
+}
+
+variable "origenes_imagenes" {
+  type        = list(string)
+  description = "Orígenes además de la propia web desde donde se muestran imágenes, como el CloudFront de las fotos de los buses."
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for origen in var.origenes_imagenes : can(regex("^https://[a-z0-9.-]+$", origen))])
+    error_message = "Cada origen de imágenes debe ser https:// con un nombre de servidor, sin ruta."
+  }
+}
+
+variable "origenes_subida" {
+  type        = list(string)
+  description = "Orígenes además de la propia API a los que el navegador sube archivos con un enlace firmado, como el bucket de las fotos."
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for origen in var.origenes_subida : can(regex("^https://[a-z0-9.-]+$", origen))])
+    error_message = "Cada origen de subida debe ser https:// con un nombre de servidor, sin ruta."
+  }
+}
+
+variable "proteccion_borrado_habilitada" {
+  type        = bool
+  description = "Si Terraform se niega a borrar el bucket mientras tenga archivos. Sin protección, el entorno se puede destruir y volver a crear, como dev cada noche."
+  nullable    = false
 }

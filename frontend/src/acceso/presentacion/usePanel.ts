@@ -1,15 +1,13 @@
 import { onMounted, ref, toValue, type MaybeRefOrGetter } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
 
-import { SesionVencidaError } from '../dominio/errores'
 import type { Panel } from '../dominio/rol'
 import { useAcceso } from './llaveAcceso'
 import { mensajeDeError } from './mensajes'
+import { useSesionVencida } from './useSesionVencida'
 
 export function usePanel(panel: MaybeRefOrGetter<Panel>) {
   const acceso = useAcceso()
-  const ruta = useRoute()
-  const ruteador = useRouter()
+  const volverSiVencio = useSesionVencida()
 
   const nombre = ref('')
   const cargando = ref(true)
@@ -21,10 +19,7 @@ export function usePanel(panel: MaybeRefOrGetter<Panel>) {
     try {
       nombre.value = await acceso.abrirPanel(toValue(panel))
     } catch (causa) {
-      if (causa instanceof SesionVencidaError) {
-        await ruteador.replace({ name: 'iniciar-sesion', query: { volver: ruta.fullPath } })
-        return
-      }
+      if (await volverSiVencio(causa)) return
       error.value = mensajeDeError(causa)
     } finally {
       cargando.value = false

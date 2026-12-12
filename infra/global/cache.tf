@@ -41,6 +41,14 @@ data "aws_iam_policy_document" "lectura_cache" {
     actions   = ["elasticache:DescribeCacheEngineVersions", "elasticache:DescribeEngineDefaultParameters"]
     resources = ["*"]
   }
+
+  # Las contraseñas que Terraform inventa para sus secretos, como la de la caché, se piden en cada
+  # plan; AWS no deja limitar el pedido por recurso porque todavía no guarda nada.
+  statement {
+    sid       = "InventarContrasenas"
+    actions   = ["secretsmanager:GetRandomPassword"]
+    resources = ["*"]
+  }
 }
 
 data "aws_iam_policy_document" "escritura_cache" {
@@ -78,15 +86,24 @@ data "aws_iam_policy_document" "escritura_cache" {
     )
   }
 
+  # Al crear la caché, ElastiCache revisa el permiso sobre cualquier grupo de parámetros aunque use el
+  # de AWS por defecto. Solo crear lo pide; el grupo de replicación sigue limitado por su nombre.
+  statement {
+    sid       = "CrearLaCacheConCualquierGrupoDeParametros"
+    actions   = ["elasticache:CreateReplicationGroup"]
+    resources = ["${local.arn_elasticache}:parametergroup:*"]
+  }
+
   statement {
     sid       = "CifrarLaCacheDelEntorno"
     actions   = ["kms:CreateGrant", "kms:Decrypt", "kms:DescribeKey", "kms:GenerateDataKey"]
     resources = ["${local.arn_kms}:key/*"]
 
+    # ElastiCache pide el grant de la llave a través del servicio de DAX, y AWS documenta los dos.
     condition {
       test     = "StringEquals"
       variable = "kms:ViaService"
-      values   = ["elasticache.${var.region}.amazonaws.com"]
+      values   = ["dax.${var.region}.amazonaws.com", "elasticache.${var.region}.amazonaws.com"]
     }
 
     condition {

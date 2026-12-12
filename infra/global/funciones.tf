@@ -3,6 +3,25 @@ locals {
   arn_sqs    = "arn:aws:sqs:${var.region}:${var.cuenta_id}"
 }
 
+# Una Lambda que lee de una cola necesita además la conexión entre las dos, un recurso cuyo ID
+# inventa AWS; por eso se lee aparte de lo que se puede nombrar con el prefijo de Puriy.
+data "aws_iam_policy_document" "lectura_conexiones" {
+  #checkov:skip=CKV_AWS_356:mientras espera que se borre una conexión, AWS revisa la lectura sobre * y no sobre la conexión, que ya no existe
+  statement {
+    sid       = "LeerLasConexionesConColas"
+    actions   = ["lambda:GetEventSourceMapping", "lambda:ListTags"]
+    resources = ["${local.arn_lambda}:event-source-mapping:*"]
+  }
+
+  # Mientras espera que una conexión borrada desaparezca, AWS revisa la lectura sobre * y no sobre
+  # la conexión, que ya no existe. Es solo lectura.
+  statement {
+    sid       = "EsperarQueSeBorreUnaConexion"
+    actions   = ["lambda:GetEventSourceMapping"]
+    resources = ["*"]
+  }
+}
+
 data "aws_iam_policy_document" "lectura_funciones" {
   statement {
     sid = "LeerLasFunciones"
@@ -44,6 +63,37 @@ data "aws_iam_policy_document" "escritura_funciones" {
       "lambda:UpdateFunctionConfiguration",
     ]
     resources = ["${local.arn_lambda}:function:${local.proyecto}-${each.key}-*"]
+  }
+
+  #checkov:skip=CKV_AWS_111:AWS no deja nombrar la conexión antes de crearla; se limita por la función que la usa
+  statement {
+    sid       = "ConectarColasConSusFunciones"
+    actions   = ["lambda:CreateEventSourceMapping", "lambda:DeleteEventSourceMapping", "lambda:UpdateEventSourceMapping"]
+    resources = ["*"]
+
+    condition {
+      test     = "ArnLike"
+      variable = "lambda:FunctionArn"
+      values   = ["${local.arn_lambda}:function:${local.proyecto}-${each.key}-*"]
+    }
+  }
+
+  statement {
+    sid       = "EtiquetarLasConexiones"
+    actions   = ["lambda:TagResource", "lambda:UntagResource"]
+    resources = ["${local.arn_lambda}:event-source-mapping:*"]
+
+    condition {
+      test     = "StringEqualsIfExists"
+      variable = "aws:ResourceTag/Entorno"
+      values   = [each.key]
+    }
+
+    condition {
+      test     = "StringEqualsIfExists"
+      variable = "aws:RequestTag/Entorno"
+      values   = [each.key]
+    }
   }
 
   statement {

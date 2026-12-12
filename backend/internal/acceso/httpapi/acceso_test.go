@@ -217,3 +217,31 @@ func TestPaneles(t *testing.T) {
 		})
 	}
 }
+
+func TestAdmitir(t *testing.T) {
+	manejador := httpapi.Admitir(nuevaAutorizacion())(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		identidad, _ := httpapi.IdentidadDe(r.Context())
+		w.Header().Set("X-Usuario", identidad.UsuarioID)
+	}))
+	pruebas := []struct {
+		nombre   string
+		cabecera string
+		estado   int
+		usuario  string
+	}{
+		{nombre: "sin cuenta pasa sin identidad", estado: http.StatusOK},
+		{nombre: "con sesión lleva su identidad", cabecera: "Bearer token-pasajera", estado: http.StatusOK, usuario: "pasajera-1"},
+		{nombre: "un token que no sirve no pasa como invitado", cabecera: "Bearer token-vencido", estado: http.StatusUnauthorized},
+	}
+	for _, p := range pruebas {
+		t.Run(p.nombre, func(t *testing.T) {
+			respuesta := httptest.NewRecorder()
+
+			manejador.ServeHTTP(respuesta, pedido(p.cabecera, ""))
+
+			if respuesta.Code != p.estado || respuesta.Header().Get("X-Usuario") != p.usuario {
+				t.Errorf("Admitir(%q) = (%d, %q), quiere (%d, %q)", p.cabecera, respuesta.Code, respuesta.Header().Get("X-Usuario"), p.estado, p.usuario)
+			}
+		})
+	}
+}

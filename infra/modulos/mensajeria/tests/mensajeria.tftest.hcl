@@ -113,6 +113,44 @@ run "cada_consumidor_tiene_su_cola_fifo_con_cola_de_errores" {
   }
 }
 
+run "un_mensaje_en_la_cola_de_errores_dispara_una_alarma" {
+  command = apply
+
+  variables {
+    acciones_alarma = ["arn:aws:sns:sa-east-1:123456789012:puriy-project-dev-alertas"]
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.errores) == length(var.colas)
+    error_message = "Cada cola de errores debe tener su alarma."
+  }
+
+  assert {
+    condition = alltrue([
+      for nombre, alarma in aws_cloudwatch_metric_alarm.errores :
+      alarma.namespace == "AWS/SQS" && alarma.metric_name == "ApproximateNumberOfMessagesVisible" &&
+      alarma.comparison_operator == "GreaterThanThreshold" && alarma.threshold == 0 &&
+      alarma.dimensions["QueueName"] == aws_sqs_queue.errores[nombre].name
+    ])
+    error_message = "La alarma debe sonar con el primer mensaje que llegue a la cola de errores."
+  }
+
+  assert {
+    condition = alltrue([
+      for alarma in aws_cloudwatch_metric_alarm.errores :
+      alarma.alarm_actions == toset(var.acciones_alarma) && alarma.treat_missing_data == "notBreaching"
+    ])
+    error_message = "La alarma debe avisar a quien se pide, y no sonar cuando la cola no informa nada."
+  }
+
+  assert {
+    condition = alltrue([
+      for nombre, alarma in aws_cloudwatch_metric_alarm.errores : alarma.alarm_name == "puriy-project-dev-ventas-${nombre}-errores"
+    ])
+    error_message = "La alarma debe llevar el tema en su nombre: sin él se llama igual que la de errores de la Lambda que lee la cola, que pone observacion, y una pisa a la otra en cada despliegue."
+  }
+}
+
 run "solo_su_tema_escribe_en_las_colas" {
   command = apply
 

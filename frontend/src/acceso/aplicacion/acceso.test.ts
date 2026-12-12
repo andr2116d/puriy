@@ -339,3 +339,36 @@ describe('abrirPanel', () => {
     await expect(acceso.abrirPanel('mis-viajes')).rejects.toThrow(SesionVencidaError)
   })
 })
+
+describe('conSesion', () => {
+  it('entrega el acceso vigente a quien lo pide', async () => {
+    const { acceso, almacen } = escenario()
+    almacen.sesion = sesionGuardada(30)
+
+    expect(await acceso.conSesion(async (token) => `usado con ${token}`)).toBe(`usado con ${sesionGuardada(30).acceso}`)
+  })
+
+  it('olvida la sesión si la API ya no la acepta', async () => {
+    const { acceso, almacen } = escenario()
+    almacen.sesion = sesionGuardada(30)
+
+    await expect(
+      acceso.conSesion(async () => {
+        throw new SesionVencidaError()
+      }),
+    ).rejects.toThrow(SesionVencidaError)
+    expect(almacen.sesion).toBeNull()
+  })
+
+  it('no llama a nadie si no hay sesión', async () => {
+    const { acceso } = escenario()
+    let llamado = false
+
+    await expect(
+      acceso.conSesion(async () => {
+        llamado = true
+      }),
+    ).rejects.toThrow(SesionVencidaError)
+    expect(llamado).toBe(false)
+  })
+})

@@ -18,7 +18,7 @@ npm install
 npm run dev
 ```
 
-El token de LocalStack va en `.env`. `npm run dev` levanta PostgreSQL, aplica las migraciones, inicia LocalStack con la infraestructura local y construye la API, igual que en AWS. El frontend queda en http://localhost:5173 y la API responde en http://localhost:8080/api/salud.
+El token de LocalStack va en `.env`. `npm run dev` levanta PostgreSQL y Valkey, aplica las migraciones, inicia LocalStack con la infraestructura local y construye la API, igual que en AWS. El frontend queda en http://localhost:5173 y la API responde en http://localhost:8080/api/salud.
 
 `npm run parar` detiene todo.
 
@@ -133,10 +133,69 @@ El pipeline de cada entorno ya tiene permiso para crear lo que piden las histori
 | EventBridge Scheduler | grupos de horarios y sus horarios | por nombre del grupo |
 | Application Auto Scaling | el autoescalado del servicio de la API | solo servicios de ECS |
 | Lambda, SQS y SNS | con los módulos `funcion` y `mensajeria` | por nombre |
+| RDS Proxy | el proxy por donde las Lambdas entran a la base | por etiqueta |
+| SES | la identidad del subdominio del entorno, con su DKIM y su MAIL FROM | por dominio |
+| API Gateway | APIs REST regionales, como la que recibe los avisos de pago, con sus stages | por etiqueta, que heredan sus partes; poner el WAF en un stage no se puede limitar |
+| WAF regional | el WAF que protege las APIs de la región | por nombre |
 
 El valor de un secreto no pasa por Terraform: lo pone una persona en la consola o con `aws secretsmanager put-secret-value`, o se escribe con un argumento de solo escritura (`secret_string_wo`). Así no queda en el estado ni en el plan.
 
 Si una historia necesita un servicio que no está en la tabla, su permiso se agrega en `infra/global`, que se aplica a mano antes de mergear el PR.
+
+## Fotos de los buses
+
+Las fotos nunca pasan por la API. Al subir una original a `originales/`, una Lambda guarda versiones de 400 y 800 px en `fotos/`, y CloudFront sirve solo esas, guardadas por días. La API arma el enlace de cada versión con `ORIGEN_FOTOS`, y la web deja que el navegador pida la del tamaño de la pantalla con `srcset`.
+
+- En AWS, `ORIGEN_FOTOS` es la salida `origen_fotos` del módulo `medios`, la misma que la web permite en su política de contenido.
+- En local, `compose.yaml` apunta `ORIGEN_FOTOS` al S3 de LocalStack, que sirve las fotos sin firma.
+
+## Comprobantes electrónicos
+
+Cada venta confirmada tiene su boleta o su factura, y cada venta anulada su nota de crédito. La API no llama al proveedor: guarda `VentaConfirmada` o `VentaAnulada` con la venta, el trabajador lo publica en el tema `ventas`, y la cola FIFO `emitir-comprobante` dispara la Lambda del mismo nombre. Si SUNAT o el proveedor caen, las ventas siguen y los comprobantes esperan en la cola.
+
+- **Tipo**: con RUC sale factura en la serie `F001`; sin RUC, boleta en `B001` a nombre del primer pasajero, porque la compra no pide el documento de quien paga. La nota de crédito usa la serie del comprobante que anula. El pasaje va exonerado de IGV.
+- **Números**: la Lambda bloquea la venta y sube el contador de su serie en la misma transacción que deja el comprobante «en emisión», así varias Lambdas a la vez toman números seguidos y un evento repetido encuentra el comprobante que ya tiene.
+- **Archivos**: el PDF, el XML y la constancia de SUNAT quedan en el bucket privado de documentos, bajo `ventas/<venta>/`.
+- **Reintentos**: lo que falla vuelve a la cola esperando 30 s, 1, 2 y 4 minutos. Al quinto intento pasa a la cola de errores, y su alarma suena con el primer mensaje.
+- **Proveedor**: es simulado y no sale a internet; la credencial igual se lee de Secrets Manager, como la de uno real. Para ver los reintentos en local, levanta la infra con el proveedor caído:
+
+  ```powershell
+  $env:PROVEEDOR_CAIDO = "true"; docker compose up infra-local
+  ```
+
+En AWS la Lambda entra a la base por el RDS Proxy, con IAM y TLS, como `puriy_api`. El proxy usa a lo sumo la mitad de las conexiones de la base, para que la API siempre tenga las suyas.
+
+## Pagos en revisión
+
+Cuando la pasarela no responde a tiempo, el pago queda «en revisión»: no se confirma ni se rechaza por suposición. Se resuelve por dos caminos, que usan el mismo caso de uso y nunca le creen a un aviso sin consultar el cobro a la pasarela:
+
+- **Avisos**: la pasarela manda cada cambio a `POST /avisos` de la API `avisos-pago`, que responde al instante y deja en la cola FIFO solo el ID del aviso y el del pago, agrupados por compra. La Lambda `recibir-aviso-pago` consulta el cobro y vende, cancela o espera. Un aviso falso, repetido o desordenado no cambia nada, y tras cinco fallos pasa a la cola de errores, que tiene alarma.
+- **Conciliación**: cada 5 minutos, la Lambda `conciliar-pagos` revisa los pagos en curso o en revisión con más de 2 minutos. Si alguno pasa de 15 minutos sin resolverse, suena la alarma `pagos-atrasados` para el supervisor.
+- **Asientos perdidos**: si el cobro se aprobó pero los asientos ya son de otra persona, se devuelve el dinero y queda el evento `PagoDevuelto` para el correo.
+
+La pasarela es simulada y no guarda los cobros, así que lo que responde al consultar uno se elige al levantar la infra local con `PASARELA_CONSULTA` (`aprobado`, `rechazado` o `sin_cobro`). Un pago queda en revisión pagando con el token `tkn_prueba_lenta`. En local, LocalStack atiende los avisos en `http://localhost:4566/restapis/<id>/v1/_user_request_/avisos`, con el ID de la API que aparece en la salida `url_avisos_pago`, y el aviso lleva el pago y la compra en `data.metadata.pago_id` y `data.metadata.compra_id`:
+
+```powershell
+$env:PASARELA_CONSULTA = "rechazado"; docker compose up infra-local
+```
+
+En dev, la dirección de la API de avisos es la salida `url_avisos_pago` del entorno. Un aviso de un pago que no existe responde 200 y la Lambda lo anota como «aviso de un pago que no existe», sin cambiar nada, así se comprueba el camino sin comprar.
+
+## Boletos
+
+Cada pasajero de una venta confirmada recibe su boleto en PDF con un QR. La Lambda `generar-boleto` escucha `VentaConfirmada` en su propia cola FIFO del tema de ventas, descifra el nombre y el documento del pasajero, firma el QR y deja el PDF en `boletos/<venta>/<asiento>.pdf` del bucket de documentos. Al final anota los boletos en la tabla `boletos` y publica `BoletoGenerado`, que es lo que espera el correo:
+
+- **QR**: lleva solo `<venta>:<asiento>` y su firma, nunca el nombre, el documento ni el correo. La firma la hace KMS con una llave de curva elíptica que solo firma y verifica, y la clave privada nunca sale de AWS.
+- **Embarque**: la API verifica la firma con KMS antes de buscar el boleto en la base. Un QR con un carácter cambiado, firmado para otro asiento o sin firma se rechaza con «El código del boleto no es válido.», y un boleto ya escaneado, con «Este boleto ya se usó.».
+- **Reintentos**: el PDF va en una ruta fija, así un reintento lo reescribe en lugar de duplicarlo, y si el evento llega dos veces solo se hacen los boletos que faltan. Tras cinco fallos, el mensaje pasa a la cola de errores, que tiene alarma.
+- **Venta anulada**: si se anula antes de que la Lambda llegue, ya no tiene asientos vendidos y no sale ningún boleto.
+- **Cierre del embarque**: un horario invoca `generar-manifiesto` cada 5 minutos. Cierra cada salida 10 minutos después de que el bus pasa por la última parada donde alguien sube, no al salir de la primera, así nadie de un tramo intermedio queda fuera. Desde ese momento un escaneo responde «El embarque de esta salida ya se cerró.», y el manifiesto con quienes subieron queda en `salidas/<salida>/manifiesto.pdf`. Si el PDF falla, la salida sigue cerrada y el manifiesto se vuelve a intentar en la siguiente vuelta. En local el horario dispara una sola vez, así que se invoca a mano con `awslocal lambda invoke --function-name puriy-project-local-generar-manifiesto`.
+
+En local, los boletos quedan en el S3 de LocalStack y se bajan con las credenciales de prueba:
+
+```sh
+aws --endpoint-url http://localhost:4566 s3 cp s3://puriy-project-local-documentos-000000000000/boletos/<venta>/<asiento>.pdf .
+```
 
 ## Respaldos
 
@@ -168,7 +227,47 @@ docker compose exec localstack awslocal cognito-idp admin-set-user-password --re
   --user-pool-id sa-east-1_PasajerosLocal --username ana@puriy.pe --password 'Puriy2026' --permanent
 ```
 
-Una cuenta del personal se crea igual, pero en `sa-east-1_PersonalLocal`, y su rol sale del grupo donde se agrega (`agente-ventas`, `agente-embarque`, `supervisor` o `administracion`) con `admin-add-user-to-group`. El personal además entra con el código de una aplicación autenticadora, aunque LocalStack no deja registrarla desde la pantalla de inicio de sesión como sí lo hace AWS.
+Una cuenta del personal se crea igual, pero en `sa-east-1_PersonalLocal`, y su rol sale del grupo donde se agrega (`agente-ventas`, `agente-embarque`, `supervisor` o `administracion`) con `admin-add-user-to-group`:
+
+```sh
+docker compose exec localstack awslocal cognito-idp admin-add-user-to-group --region sa-east-1   --user-pool-id sa-east-1_PersonalLocal --username luis@puriy.pe --group-name administracion
+```
+
+El personal además entra con el código de una aplicación autenticadora. En AWS la pantalla de inicio de sesión pide registrarla la primera vez, pero LocalStack no lo hace mientras el grupo exige el código, así que en local se registra a mano: se deja el código como opcional por un momento, se asocia la aplicación con la sesión de la cuenta y se vuelve a exigir.
+
+```sh
+cognito="docker compose exec -T localstack awslocal cognito-idp --region sa-east-1"
+$cognito set-user-pool-mfa-config --user-pool-id sa-east-1_PersonalLocal   --software-token-mfa-configuration Enabled=true --mfa-configuration OPTIONAL
+acceso=$($cognito initiate-auth --client-id personallocal --auth-flow USER_PASSWORD_AUTH   --auth-parameters 'USERNAME=luis@puriy.pe,PASSWORD=Puriy2026'   --query AuthenticationResult.AccessToken --output text)
+$cognito associate-software-token --access-token "$acceso"
+```
+
+El `SecretCode` que devuelve se agrega a la aplicación autenticadora como una clave manual, y con el código que muestra se termina:
+
+```sh
+$cognito verify-software-token --access-token "$acceso" --user-code <código de la aplicación>
+$cognito admin-set-user-mfa-preference --user-pool-id sa-east-1_PersonalLocal --username luis@puriy.pe   --software-token-mfa-settings Enabled=true,PreferredMfa=true
+$cognito set-user-pool-mfa-config --user-pool-id sa-east-1_PersonalLocal   --software-token-mfa-configuration Enabled=true --mfa-configuration ON
+```
+
+Desde ahí la cuenta entra en `http://localhost:5173/iniciar-sesion` con su contraseña y el código de la aplicación, igual que en AWS.
+
+## Crear una cuenta de pasajero
+
+Cualquier persona crea su cuenta en `/crear-cuenta`. La API revisa los datos, crea la cuenta en el grupo de pasajeros de Cognito y manda un código de 6 dígitos desde `no-reply@<dominio del entorno>`. El código vence en 15 minutos y no lo manda Cognito, porque el suyo dura 24 horas y no se puede acortar: la API guarda su huella en Valkey y, si coincide, confirma la cuenta en Cognito.
+
+- **Perfil**: al confirmar, Cognito llama a la Lambda `confirmar-cuenta`, que pasa el registro a `perfiles` y guarda `CuentaConfirmada` con el correo y el documento en la misma transacción. La huella del documento es única, así que un aviso repetido no duplica nada. Si la base no responde, la Lambda falla y Cognito no da la cuenta por confirmada.
+- **Duplicados**: un documento o un correo que ya tiene cuenta se rechaza con 409, diciendo cuál de los dos. Una cuenta que nunca se confirmó se puede volver a crear.
+- **Intentos**: el WAF corta a la IP que pasa de 10 registros en 10 minutos, y la API lleva la cuenta exacta de 10 por hora en Valkey. La IP sale de `X-Forwarded-For`, contando desde el final los saltos de `PROXIES_CONFIABLES`, porque lo que queda a la izquierda lo puede escribir cualquiera.
+- **Sin confirmar**: quien no confirma no puede entrar con la cuenta, pero sí comprar como invitado.
+
+En local los correos no salen: el SES de LocalStack los guarda y se leen así, con el código en el asunto:
+
+```powershell
+(Invoke-RestMethod http://localhost:4566/_aws/ses).messages | Select-Object Destination, Subject
+```
+
+Para que el correo salga de verdad en AWS, la cuenta tiene que salir del sandbox de SES, que solo deja mandar a direcciones verificadas.
 
 ## Verificar
 
@@ -189,7 +288,13 @@ docker run --rm -v "$PWD:/repo" -w /repo bridgecrew/checkov:3.4.14 \
 
 ## Desplegar
 
-Cada merge a `dev`, `qa` o `main` despliega su entorno: dev, qa o prod. `infra/global`, con los permisos del pipeline, la zona DNS y el repositorio de imágenes, no se despliega solo: se aplica a mano antes de mergear el PR que lo cambia, porque los entornos dependen de él.
+Cada merge a `dev`, `qa` o `main` despliega su entorno: dev, qa o prod. Antes de aplicar, Checkov revisa también el plan, con los valores que se conocen recién ahí. Infracost compara el costo con el último commit que de verdad llegó al entorno: si el aumento pasa de 20 USD al mes en dev o de 50 en qa, el despliegue espera una aprobación, y prod siempre la pide. Volver a encender dev no es un aumento; lo mergeado de noche, sí. Una excepción con `#checkov:skip` vale también en el plan, pero solo para el recurso de su módulo.
+
+Los tres entornos usan los mismos módulos y cambian solo en tamaño. Dev es el más barato: una tarea Spot, logs de 30 días, la carga de rutas de ejemplo y se apaga de noche. QA queda en medio: dos tareas sin Spot, para ver antes de prod qué pasa cuando ECS reemplaza una, pero con la base y la caché en una sola zona para no pagar el doble; no tiene rutas de ejemplo, guarda los logs 90 días y su WAF deja pasar las pruebas de carga desde una sola máquina. Prod tiene la base Multi-AZ, Valkey con dos nodos, una NAT por zona, de 2 a 8 tareas, logs de un año y protección contra borrado.
+
+Dev no se usa de noche, por eso se destruye entero a la medianoche de Lima y se vuelve a crear a las 7 con lo último que se mergeó. Un merge a dev entre la medianoche y las 7 no se despliega en ese momento: queda para las 7. Cada mañana dev amanece sin datos, así que hay que volver a crear las cuentas de prueba y cargar las rutas de ejemplo desde administración. Para usarlo de noche se lanza «Despliegue» a mano sobre dev desde Actions, y «Apagado nocturno» lo vuelve a apagar. GitHub puede atrasar o saltarse un horario cuando tiene mucha carga; si a la mañana dev no está, se lanza el despliegue a mano.
+
+`infra/global`, con los permisos del pipeline, la zona DNS y el repositorio de imágenes, no se despliega solo: se aplica a mano antes de mergear el PR que lo cambia, porque los entornos dependen de él.
 
 La imagen de la API se construye una sola vez. Su etiqueta es el hash de git de la carpeta `backend`, así el mismo código tiene la misma etiqueta aunque el commit de qa o de main sea otro. Dev la construye para ARM y la sube a ECR si todavía no está. Qa y prod despliegan exactamente esa misma imagen y fallan si no la encuentran, porque eso quiere decir que el código no pasó por dev.
 

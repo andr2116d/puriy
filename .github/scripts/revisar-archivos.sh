@@ -1,8 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-prohibidos=$(git log --no-merges --diff-filter=ACMR --name-only --format= "$DESDE..$HASTA" \
-  | sort -u | git check-ignore --no-index --stdin || true)
+# Uso: DESDE=<base> HASTA=<punta> [PROMOCION=true] revisar-archivos.sh
+# Ningún commit del rango puede subir un archivo del .gitignore. En una promoción (dev a qa o qa a
+# main) cada commit ya pasó esta revisión al entrar a dev y su historia ya es pública, así que
+# solo se revisa lo que queda en la punta: un archivo que se subió y después se borró ya no importa.
+candidatos=$(git log --no-merges --diff-filter=ACMR --name-only --format= "$DESDE..$HASTA" | sort -u)
+
+if [[ "${PROMOCION:-false}" == true ]]; then
+  candidatos=$(
+    while IFS= read -r archivo; do
+      if [[ -n "$archivo" ]] && git cat-file -e "$HASTA:$archivo" 2>/dev/null; then
+        echo "$archivo"
+      fi
+    done <<< "$candidatos"
+  )
+fi
+
+prohibidos=""
+if [[ -n "$candidatos" ]]; then
+  prohibidos=$(git check-ignore --no-index --stdin <<< "$candidatos" || true)
+fi
 
 if [[ -n "$prohibidos" ]]; then
   while IFS= read -r archivo; do

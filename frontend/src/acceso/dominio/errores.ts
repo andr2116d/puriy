@@ -26,6 +26,10 @@ export class SinPermisoError extends Error {
   override name = 'SinPermisoError'
 }
 
+export class CorreoSinConfirmarError extends Error {
+  override name = 'CorreoSinConfirmarError'
+}
+
 export class CuentaSinActivarError extends Error {
   override name = 'CuentaSinActivarError'
 }

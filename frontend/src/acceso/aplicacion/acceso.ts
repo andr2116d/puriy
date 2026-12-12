@@ -103,15 +103,21 @@ export function crearAcceso({ proveedores, api, almacen, ahora }: DependenciasAc
     await proveedores[desafio.grupo].cerrarEnTodosLados(tokens.acceso)
   }
 
-  async function abrirPanel(panel: Panel): Promise<string> {
+  // conSesion olvida la sesión si la API ya no la acepta: si no, el ruteador la seguiría tomando por
+  // buena y nunca pediría iniciar sesión de nuevo.
+  async function conSesion<T>(usar: (tokenAcceso: string) => Promise<T>): Promise<T> {
     const sesion = await sesionVigente()
     if (!sesion) throw new SesionVencidaError()
     try {
-      return await api.nombrePanel(panel, sesion.acceso)
+      return await usar(sesion.acceso)
     } catch (error) {
       if (error instanceof SesionVencidaError) almacen.borrar()
       throw error
     }
+  }
+
+  function abrirPanel(panel: Panel): Promise<string> {
+    return conSesion((tokenAcceso) => api.nombrePanel(panel, tokenAcceso))
   }
 
   return {
@@ -122,6 +128,7 @@ export function crearAcceso({ proveedores, api, almacen, ahora }: DependenciasAc
     enviarCodigoRecuperacion,
     cambiarContrasena,
     cerrarOtrasSesiones,
+    conSesion,
     abrirPanel,
   }
 }

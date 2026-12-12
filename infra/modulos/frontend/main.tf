@@ -65,7 +65,8 @@ resource "aws_s3_bucket" "this" {
   #checkov:skip=CKV_AWS_18:cada pedido a la web ya queda en los registros del WAF de CloudFront, la única entrada al bucket
   #checkov:skip=CKV_AWS_144:la web se vuelve a construir y subir desde el repo; no hace falta una copia en otra región
   #checkov:skip=CKV2_AWS_62:nada necesita reaccionar cuando cambia un archivo de la web
-  bucket = "${local.nombre}-web-${data.aws_caller_identity.this.account_id}"
+  bucket        = "${local.nombre}-web-${data.aws_caller_identity.this.account_id}"
+  force_destroy = !var.proteccion_borrado_habilitada
 
   tags = {
     Name = "${local.nombre}-web"
@@ -179,13 +180,21 @@ resource "aws_s3_object" "configuracion" {
   key           = "config.json"
   content_type  = "application/json"
   cache_control = "no-store"
-  content = jsonencode({
-    cognito = {
-      region           = var.configuracion.cognito.region
-      clientePasajeros = var.configuracion.cognito.cliente_pasajeros
-      clientePersonal  = var.configuracion.cognito.cliente_personal
-    }
-  })
+  content = jsonencode(merge(
+    {
+      cognito = {
+        region           = var.configuracion.cognito.region
+        clientePasajeros = var.configuracion.cognito.cliente_pasajeros
+        clientePersonal  = var.configuracion.cognito.cliente_personal
+      }
+    },
+    # Se recorre en lugar de usar un condicional, que exigiría dos objetos de la misma forma.
+    { for tiempo_real in var.configuracion.tiempo_real[*] : "tiempoReal" => {
+      host = tiempo_real.host
+      url  = "wss://${tiempo_real.dominio}/event/realtime"
+    } },
+    { for desafio in var.configuracion.desafio[*] : "desafio" => { url = desafio.url } },
+  ))
 
   depends_on = [aws_s3_bucket_server_side_encryption_configuration.this]
 }

@@ -140,6 +140,17 @@ variable "tareas" {
   }
 }
 
+variable "tareas_maximas" {
+  type        = number
+  description = "Hasta cuántas tareas puede sumar el autoescalado cuando sube la CPU, como en un feriado. Sin valor, el servicio corre siempre la cantidad de tareas."
+  default     = null
+
+  validation {
+    condition     = var.tareas_maximas == null || (try(var.tareas_maximas >= var.tareas, false) && try(floor(var.tareas_maximas) == var.tareas_maximas, false))
+    error_message = "El máximo de tareas debe ser un número entero y no puede ser menor que las tareas del entorno."
+  }
+}
+
 variable "retencion_logs_dias" {
   type        = number
   description = "Días que se guardan los logs de la API."
@@ -175,6 +186,18 @@ variable "base_datos" {
   })
   description = "Base de la API: dónde está, su grupo de seguridad, su ID interno para el permiso de IAM, y el secreto y la llave del administrador, que solo usan las migraciones."
   nullable    = false
+}
+
+variable "cache" {
+  type = object({
+    direccion          = string
+    puerto             = number
+    secreto_arn        = string
+    llave_arn          = string
+    grupo_seguridad_id = string
+  })
+  description = "Valkey donde la API guarda las búsquedas unos segundos: dónde está, su grupo de seguridad, y el secreto y la llave de su contraseña. Sin caché, la API busca directo en la base."
+  default     = null
 }
 
 variable "temas_eventos" {

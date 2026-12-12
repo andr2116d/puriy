@@ -42,3 +42,8 @@ output "rol_trabajador_name" {
   description = "Nombre del rol de la tarea del trabajador, por si una historia necesita darle otro permiso."
   value       = aws_iam_role.trabajador.name
 }
+
+output "grupo_logs_name" {
+  description = "Grupo de logs de CloudWatch donde escribe la API, para vigilar sus mensajes de error."
+  value       = aws_cloudwatch_log_group.this.name
+}

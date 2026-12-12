@@ -43,6 +43,18 @@ data "aws_iam_policy_document" "lectura_almacenamiento" {
 data "aws_iam_policy_document" "escritura_almacenamiento" {
   for_each = local.ramas_por_entorno
 
+  # Dev y qa se destruyen y vuelven a crear, y un bucket con versiones solo se borra vacío. Prod no
+  # lo necesita y guarda los comprobantes, así que su despliegue no puede vaciar nada.
+  dynamic "statement" {
+    for_each = each.key == "prod" ? [] : [true]
+
+    content {
+      sid       = "VaciarLosBucketsDelEntornoAlDestruirlo"
+      actions   = ["s3:DeleteObject", "s3:DeleteObjectVersion"]
+      resources = ["arn:aws:s3:::${local.proyecto}-${each.key}-*/*"]
+    }
+  }
+
   statement {
     sid = "BucketsDelEntorno"
     actions = [

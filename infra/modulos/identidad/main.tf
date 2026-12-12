@@ -2,13 +2,17 @@ locals {
   # El personal va en su propio grupo de usuarios porque Cognito exige el segundo factor a todo un
   # grupo o a nadie, y a los pasajeros no se les pide.
   grupos_usuarios = {
+    # El correo del pasajero lo confirma la API con un código que vence a los 15 minutos; el de
+    # Cognito dura 24 horas y no se puede acortar.
     pasajeros = {
       segundo_factor      = "OFF"
       solo_administracion = false
+      cognito_verifica    = false
     }
     personal = {
       segundo_factor      = "ON"
       solo_administracion = true
+      cognito_verifica    = true
     }
   }
 
@@ -20,7 +24,7 @@ resource "aws_cognito_user_pool" "this" {
 
   name                     = "${var.proyecto}-${var.entorno}-${each.key}"
   username_attributes      = ["email"]
-  auto_verified_attributes = ["email"]
+  auto_verified_attributes = each.value.cognito_verifica ? ["email"] : []
   mfa_configuration        = each.value.segundo_factor
   deletion_protection      = var.proteccion_borrado_habilitada ? "ACTIVE" : "INACTIVE"
 
@@ -46,6 +50,24 @@ resource "aws_cognito_user_pool" "this" {
 
   admin_create_user_config {
     allow_admin_create_user_only = each.value.solo_administracion
+  }
+
+  dynamic "email_configuration" {
+    for_each = var.correo == null ? [] : [var.correo]
+
+    content {
+      email_sending_account = "DEVELOPER"
+      source_arn            = email_configuration.value.email_identity_arn
+      from_email_address    = "Puriy <${email_configuration.value.remitente}>"
+    }
+  }
+
+  dynamic "lambda_config" {
+    for_each = each.key == "pasajeros" && var.funcion_confirmacion_arn != null ? [var.funcion_confirmacion_arn] : []
+
+    content {
+      post_confirmation = lambda_config.value
+    }
   }
 
   dynamic "software_token_mfa_configuration" {
@@ -87,4 +109,37 @@ resource "aws_cognito_user_group" "personal" {
 
   name         = each.key
   user_pool_id = aws_cognito_user_pool.this["personal"].id
+}
+
+# La API registra a cada pasajero con SignUp, que no pide permiso, y lo confirma cuando escribe su
+# código. Si el registro queda a medias, borra la cuenta sin confirmar para que la persona lo intente
+# de nuevo.
+data "aws_iam_policy_document" "registrar" {
+  statement {
+    sid = "ConfirmarPasajeros"
+    actions = [
+      "cognito-idp:AdminConfirmSignUp",
+      "cognito-idp:AdminDeleteUser",
+      "cognito-idp:AdminGetUser",
+      "cognito-idp:AdminUpdateUserAttributes",
+    ]
+    resources = [aws_cognito_user_pool.this["pasajeros"].arn]
+  }
+}
+
+resource "aws_iam_role_policy" "registrar" {
+  count = var.rol_api_name == null ? 0 : 1
+
+  name   = "registrar-pasajeros"
+  role   = var.rol_api_name
+  policy = data.aws_iam_policy_document.registrar.json
+}
+
+# El disparador descifra el documento del registro para avisar con él que la cuenta se confirmó.
+data "aws_iam_policy_document" "confirmacion" {
+  statement {
+    sid       = "DescifrarElRegistro"
+    actions   = ["kms:Decrypt"]
+    resources = var.llave_datos_arn == null ? [] : [var.llave_datos_arn]
+  }
 }

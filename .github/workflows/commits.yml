@@ -11,6 +11,10 @@ on:
         description: Último commit del PR.
         type: string
         required: true
+      promocion:
+        description: Si el PR lleva una rama de entorno a la siguiente, como dev a qa.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,6 +26,7 @@ jobs:
     env:
       DESDE: ${{ inputs.desde }}
       HASTA: ${{ inputs.hasta }}
+      PROMOCION: ${{ inputs.promocion }}
       MINIMO_COMMITS: 3
       MAXIMO_ARCHIVOS: 99
     steps:
