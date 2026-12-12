@@ -117,6 +117,7 @@ func (c *Conciliacion) devolver(ctx context.Context, cobro dominio.CobroPorDevol
 	conPlazo, cancelar := context.WithTimeout(ctx, dominio.PlazoDeCobro)
 	defer cancelar()
 	if err := c.pasarela.Devolver(conPlazo, cobro.CargoID); err != nil {
+		slog.ErrorContext(ctx, devolucionPendiente, "ventaID", cobro.VentaID, "error", err)
 		return fmt.Errorf("devolver el cobro de la venta anulada %s: %w", cobro.VentaID, err)
 	}
 	if err := c.devoluciones.Devuelta(ctx, cobro.VentaID); err != nil {

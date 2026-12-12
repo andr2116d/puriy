@@ -10,6 +10,10 @@ import (
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
 )
 
+// devolucionPendiente es lo que cuenta la alarma de devoluciones, tanto al anular como en cada
+// reintento de la conciliación.
+const devolucionPendiente = "devolución pendiente"
+
 type Anulador interface {
 	// Anular guarda la anulación, libera los asientos y deja VentaAnulada en el outbox en una sola
 	// operación. Devuelve el cargo que hay que devolver, vacío si se pagó en efectivo. Falla con
@@ -62,7 +66,7 @@ func (a *Anulaciones) Anular(ctx context.Context, ventaID, motivo, hechoPor stri
 	conPlazo, cancelar := context.WithTimeout(ctx, dominio.PlazoDeCobro)
 	defer cancelar()
 	if err := a.pasarela.Devolver(conPlazo, cargo); err != nil {
-		slog.ErrorContext(ctx, "devolución pendiente", "ventaID", ventaID, "error", err)
+		slog.ErrorContext(ctx, devolucionPendiente, "ventaID", ventaID, "error", err)
 		return dominio.DevolucionPendiente, nil
 	}
 	if err := a.anulador.Devuelta(ctx, ventaID); err != nil {
