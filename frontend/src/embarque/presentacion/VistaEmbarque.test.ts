@@ -11,6 +11,8 @@ import type { Embarque } from '../aplicacion/embarque'
 import { EmbarqueRechazadoError } from '../dominio/errores'
 import { llaveEmbarque } from './llaveEmbarque'
 
+const escaneado = '0193a1b2-7c4d-7e8f-9a0b-1c2d3e4f5a6b:14.MEUCIQDx9k2v'
+
 async function montar(embarcar: Embarque['embarcar'] = async () => undefined) {
   const acceso = {
     sesionVigente: vi.fn<Acceso['sesionVigente']>(async () => ({
@@ -52,23 +54,23 @@ describe('VistaEmbarque', () => {
     expect(app.find('[data-test="codigo"]').exists()).toBe(true)
   })
 
-  it('embarca el codigo escrito y avisa que quedo embarcado', async () => {
+  it('embarca el código escaneado y avisa en qué asiento quedó embarcado', async () => {
     const { app, servicio } = await montar()
 
-    await escribirYEnviar(app, '12', '7:14')
+    await escribirYEnviar(app, '12', escaneado)
 
-    expect(servicio.embarcar).toHaveBeenCalledWith(12, '7:14')
-    expect(app.find('[data-test="embarque-resultado"]').text()).toBe('Embarcado: 7:14')
+    expect(servicio.embarcar).toHaveBeenCalledWith(12, escaneado)
+    expect(app.find('[data-test="embarque-resultado"]').text()).toBe('Embarcó el pasajero del asiento 14.')
   })
 
-  it('muestra por que se rechazo el boleto', async () => {
+  it('muestra por qué se rechazó el boleto', async () => {
     const { app } = await montar(async () => {
-      throw new EmbarqueRechazadoError('Este boleto ya se us\u00f3.')
+      throw new EmbarqueRechazadoError('boleto-usado')
     })
 
-    await escribirYEnviar(app, '12', '7:14')
+    await escribirYEnviar(app, '12', escaneado)
 
-    expect(app.find('[role="alert"]').text()).toBe('Este boleto ya se us\u00f3.')
+    expect(app.find('[role="alert"]').text()).toBe('Este boleto ya se usó.')
     expect(app.find('[data-test="embarque-resultado"]').exists()).toBe(false)
   })
 
