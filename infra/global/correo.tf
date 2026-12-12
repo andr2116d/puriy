@@ -1,5 +1,6 @@
 locals {
-  arn_ses = "arn:aws:ses:${var.region}:${var.cuenta_id}:identity"
+  arn_ses           = "arn:aws:ses:${var.region}:${var.cuenta_id}:identity"
+  arn_ses_conjuntos = "arn:aws:ses:${var.region}:${var.cuenta_id}:configuration-set"
 }
 
 # La identidad de SES se llama como el dominio de cada entorno, así que cada despliegue se limita a la
@@ -9,6 +10,11 @@ data "aws_iam_policy_document" "lectura_correo" {
     sid       = "LeerLasIdentidadesDeCorreo"
     actions   = ["ses:GetEmailIdentity", "ses:ListTagsForResource"]
     resources = [for dominio in values(local.dominios) : "${local.arn_ses}/${dominio}"]
+  }
+  statement {
+    sid       = "LeerLosConfigurationSets"
+    actions   = ["ses:GetConfigurationSet", "ses:GetConfigurationSetEventDestinations", "ses:ListTagsForResource"]
+    resources = ["${local.arn_ses_conjuntos}/${local.proyecto}-*"]
   }
 }
 
@@ -26,6 +32,28 @@ data "aws_iam_policy_document" "escritura_correo" {
       "ses:UntagResource",
     ]
     resources = ["${local.arn_ses}/${local.dominios[each.key]}"]
+  }
+
+  # El configuration set de cada entorno exige TLS y avisa los rebotes y las quejas al tema del
+  # entorno; se limita por su nombre.
+  statement {
+    sid = "ConfigurationSetDelEntorno"
+    actions = [
+      "ses:CreateConfigurationSet",
+      "ses:CreateConfigurationSetEventDestination",
+      "ses:DeleteConfigurationSet",
+      "ses:DeleteConfigurationSetEventDestination",
+      "ses:GetConfigurationSet",
+      "ses:GetConfigurationSetEventDestinations",
+      "ses:PutConfigurationSetDeliveryOptions",
+      "ses:PutConfigurationSetReputationOptions",
+      "ses:PutConfigurationSetSendingOptions",
+      "ses:PutConfigurationSetSuppressionOptions",
+      "ses:TagResource",
+      "ses:UntagResource",
+      "ses:UpdateConfigurationSetEventDestination",
+    ]
+    resources = ["${local.arn_ses_conjuntos}/${local.proyecto}-${each.key}-correo"]
   }
 
   # Cognito manda sus correos por SES con un rol propio, que se crea la primera vez que un grupo de
