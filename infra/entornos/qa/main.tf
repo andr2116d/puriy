@@ -489,12 +489,29 @@ module "generar_manifiesto" {
   entorno                = local.entorno
   nombre                 = "generar-manifiesto"
   descripcion            = "Cierra el embarque de una salida cuando EventBridge Scheduler lo programa."
+  memoria_mb             = 256
   tiempo_limite_segundos = 60
   retencion_logs_dias    = 30
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/generar-manifiesto/${var.etiqueta_backend}.zip"
   }
+  # La política nombra el bucket y la llave de los datos; format la marca como texto desde el plan,
+  # así el módulo sabe que debe crearla.
+  permisos_json = format("%s", module.documentos.permisos_generar_manifiesto_json)
+  variables_entorno = {
+    BUCKET_DOCUMENTOS      = module.documentos.bucket_id
+    LLAVE_DATOS_PERSONALES = module.datos_personales.llave_cifrado_alias
+  }
+  base_datos = {
+    host        = module.base_datos.proxy.endpoint
+    resource_id = module.base_datos.proxy.resource_id
+  }
+  red = {
+    vpc_id     = module.red.vpc_id
+    subred_ids = module.red.subred_privada_ids
+  }
+  proxy_grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
 }
 
 module "embarque" {
