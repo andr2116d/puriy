@@ -67,3 +67,44 @@ func TestArqueos(t *testing.T) {
 		quiereCodigo(t, ejecutar(t, pool, "DELETE FROM arqueos WHERE caja_id = $1", caja), codigoSinPrivilegios)
 	})
 }
+
+func TestCanalDeVenta(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	caja, _ := abrirCaja(t, pool, "luis")
+	ruta := insertarConID(t, pool, "INSERT INTO rutas (nombre) VALUES ('Lima - Tumbes') RETURNING id")
+	bus := insertarConID(t, pool, "INSERT INTO buses (placa) VALUES ('ABC-123') RETURNING id")
+	salida := insertarConID(t, pool, "INSERT INTO salidas (ruta_id, bus_id, sale_en, llega_en) VALUES ($1, $2, '2027-01-10 20:00-05', '2027-01-11 12:00-05') RETURNING id", ruta, bus)
+	vender := func(codigo, canal string, caja any) error {
+		var pago string
+		err := pool.QueryRow(t.Context(), `INSERT INTO pagos (compra_id, titular, salida_id, origen, destino, monto_centimos, estado, detalle)
+			VALUES (gen_random_uuid(), 'x', $1, 1, 2, 4500, 'aprobado', '{}') RETURNING id`, salida).Scan(&pago)
+		if err != nil {
+			t.Fatalf("pagar: %v", err)
+		}
+		return ejecutar(t, pool, `INSERT INTO ventas (codigo, pago_id, salida_id, origen, destino, titular, total_centimos, contacto, canal, caja_id)
+			VALUES ($1, $2, $3, 1, 2, 'x', 4500, 'c', $4, $5)`, codigo, pago, salida, canal, caja)
+	}
+
+	t.Run("una venta de la web no tiene caja", func(t *testing.T) {
+		if err := vender("AAAAAA", "web", nil); err != nil {
+			t.Fatalf("vender en la web = %v", err)
+		}
+		quiereCodigo(t, vender("AAAAAB", "web", caja), codigoRestriccion)
+	})
+
+	t.Run("una venta de un agente siempre dice su caja", func(t *testing.T) {
+		for i, canal := range []string{"terminal", "telefono"} {
+			if err := vender("BBBBB"+string(rune('A'+i)), canal, caja); err != nil {
+				t.Errorf("vender por %s = %v", canal, err)
+			}
+			quiereCodigo(t, vender("CCCCC"+string(rune('A'+i)), canal, nil), codigoRestriccion)
+		}
+	})
+
+	t.Run("un pago sin medio es de la pasarela", func(t *testing.T) {
+		var distintos int
+		if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM pagos WHERE medio <> 'en_linea'").Scan(&distintos); err != nil || distintos != 0 {
+			t.Errorf("pagos con otro medio = %d, %v", distintos, err)
+		}
+	})
+}
