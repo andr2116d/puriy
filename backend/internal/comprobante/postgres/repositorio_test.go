@@ -267,3 +267,26 @@ func TestMarcarEmitidoAvisaUnaSolaVez(t *testing.T) {
 		}
 	}
 }
+
+func TestMarcarEmitidaLaNotaDeCreditoAvisaConSuTipo(t *testing.T) {
+	pool, repo, ventas := conVentas(t, 1)
+	for _, tipo := range []dominio.Tipo{dominio.Boleta, dominio.NotaCredito} {
+		c, err := repo.Reservar(t.Context(), ventas[0], tipo, "B001", ahora)
+		if err != nil {
+			t.Fatalf("Reservar(%s) = %v", tipo, err)
+		}
+		if err := repo.MarcarEmitido(t.Context(), c.ID, c.Claves(), ahora.Add(time.Minute)); err != nil {
+			t.Fatalf("MarcarEmitido(%s) = %v", tipo, err)
+		}
+	}
+
+	var tipos []string
+	err := pool.QueryRow(t.Context(), `SELECT array_agg(datos->>'tipo' ORDER BY orden) FROM eventos
+		WHERE tipo = 'ComprobanteEmitido' AND grupo = $1`, ventas[0]).Scan(&tipos)
+	if err != nil {
+		t.Fatalf("leer los avisos: %v", err)
+	}
+	if diff := cmp.Diff([]string{"boleta", "nota_credito"}, tipos); diff != "" {
+		t.Errorf("tipos avisados (-quiere +obtenido):\n%s", diff)
+	}
+}
