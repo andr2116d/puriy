@@ -234,6 +234,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    outputs:
+      url: ${{ steps.subir.outputs.url }}
     steps:
       - uses: actions/checkout@v7
 
@@ -258,6 +260,22 @@ jobs:
           terraform_wrapper: false
 
       - name: Subir la web e invalidar la caché
+        id: subir
         run: |
           terraform -chdir="infra/entornos/$ENTORNO" init -input=false -lockfile=readonly
           .github/scripts/subir-web.sh "infra/entornos/$ENTORNO" frontend/dist
+          echo "url=$(terraform -chdir="infra/entornos/$ENTORNO" output -raw web_url)" >> "$GITHUB_OUTPUT"
+
+  # Lo mismo en los tres entornos: solo lee, así que también corre en prod. Las pruebas de carga no van
+  # aquí, porque compran asientos y llenan la API; corren a mano en dev o qa.
+  humo:
+    name: Humo
+    needs: web
+    # Sin cambios en la infraestructura el apply se salta, y sin !cancelled() GitHub salta también todo
+    # lo que viene después, aunque la web se haya publicado.
+    if: ${{ !cancelled() && needs.web.result == 'success' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/humo.yml
+    with:
+      url: ${{ needs.web.outputs.url }}

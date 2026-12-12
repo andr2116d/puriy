@@ -15,6 +15,7 @@ const caja = {
   vendido: { efectivo: 30000, tarjeta: 15000, yape: 0, en_linea: 4500 },
   ventas: [{ codigo: 'K7Q2MP', canal: 'terminal', medio: 'efectivo', montoCentimos: 30000, hechaEn: '2027-01-10T14:00:00Z', anulada: false }],
   enlaces: [{ estado: 'pendiente', montoCentimos: 4500, segundosRestantes: 600, direccion: 'https://puriy.pe/pagar/c-1#s' }],
+  devoluciones: [{ codigo: 'H5J6KL', montoCentimos: 4500, hechaEn: '2027-01-10T16:00:00Z' }],
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -27,6 +28,7 @@ describe('apiVenta', () => {
 
     expect(leida).toMatchObject({ terminal: { ciudad: 'Trujillo' }, vendido: { efectivo: 30000, en_linea: 4500 } })
     expect(leida?.ventas[0]?.hechaEn).toEqual(new Date('2027-01-10T14:00:00Z'))
+    expect(leida?.devoluciones).toEqual([{ codigo: 'H5J6KL', montoCentimos: 4500, hechaEn: new Date('2027-01-10T16:00:00Z') }])
     expect(leida?.enlaces[0]?.direccion).toBe('https://puriy.pe/pagar/c-1#s')
   })
 
@@ -52,7 +54,7 @@ describe('apiVenta', () => {
   })
 
   it('cierra con lo contado de cada medio', async () => {
-    const cuenta = { medio: 'efectivo', vendidoCentimos: 1, esperadoCentimos: 2, contadoCentimos: 3, diferenciaCentimos: 1 }
+    const cuenta = { medio: 'efectivo', vendidoCentimos: 1, devueltoCentimos: 0, esperadoCentimos: 2, contadoCentimos: 3, diferenciaCentimos: 1 }
     const pedir = responder(200, { cerradaEn: '2027-01-10T22:00:00Z', diferenciaCentimos: 1, cuentas: [cuenta] })
 
     const cierre = await crearApiVenta().cerrar('t', { efectivo: 3, tarjeta: 0, yape: 0 })

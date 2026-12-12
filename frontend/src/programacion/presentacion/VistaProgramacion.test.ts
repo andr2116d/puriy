@@ -149,7 +149,7 @@ describe('VistaProgramacion', () => {
       }),
     )
 
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.name).toBe('iniciar-sesion'))
+    await expect.poll(() => ruteador.currentRoute.value.name).toBe('iniciar-sesion')
     expect(ruteador.currentRoute.value.query.volver).toBe('/programacion')
   })
 

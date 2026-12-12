@@ -1,0 +1,39 @@
+name: Humo
+
+# Revisa que un entorno responde como debe, sin escribir nada en él. El despliegue lo llama al
+# terminar con la dirección que dio Terraform; a mano se elige el entorno, prod incluido, porque solo
+# lee y no usa credenciales de AWS.
+on:
+  workflow_call:
+    inputs:
+      url:
+        description: Dirección de la web del entorno recién desplegado
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      entorno:
+        description: Entorno que se revisa
+        type: choice
+        options: [prod, qa, dev]
+
+permissions:
+  contents: read
+
+jobs:
+  humo:
+    name: Humo
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Revisar que el entorno responde
+        env:
+          WEB_URL: ${{ inputs.url }}
+          ENTORNO: ${{ inputs.entorno }}
+        run: |
+          if [[ -z "$WEB_URL" ]]; then
+            [[ "$ENTORNO" == prod ]] && WEB_URL=https://puriy.andr2116d.online || WEB_URL="https://$ENTORNO.puriy.andr2116d.online"
+          fi
+          .github/scripts/humo.sh "$WEB_URL" >> "$GITHUB_STEP_SUMMARY"

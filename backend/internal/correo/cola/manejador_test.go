@@ -14,6 +14,15 @@ import (
 type envioFalso struct {
 	fallar   map[string]bool
 	enviadas []string
+	anuladas []string
+}
+
+func (e *envioFalso) AvisarAnulacion(_ context.Context, ventaID string) error {
+	e.anuladas = append(e.anuladas, ventaID)
+	if e.fallar[ventaID] {
+		return errors.New("SES no responde")
+	}
+	return nil
 }
 
 func (e *envioFalso) Enviar(_ context.Context, ventaID string) error {
@@ -67,13 +76,19 @@ func TestManejar(t *testing.T) {
 		}
 	})
 
-	t.Run("una nota de crédito no va en el correo de la compra", func(t *testing.T) {
-		envio := &envioFalso{}
+	t.Run("una nota de crédito pide el correo de la anulación y no el de la compra", func(t *testing.T) {
+		envio := &envioFalso{fallar: map[string]bool{"v2": true}}
 
-		respuesta := manejar(t, envio, mensaje("m1", "v1", "ComprobanteEmitido", `{"ventaId":"v1","tipo":"nota_credito"}`))
+		respuesta := manejar(t, envio,
+			mensaje("m1", "v1", "ComprobanteEmitido", `{"ventaId":"v1","tipo":"nota_credito"}`),
+			mensaje("m2", "v2", "ComprobanteEmitido", `{"ventaId":"v2","tipo":"nota_credito"}`),
+		)
 
-		if len(respuesta.BatchItemFailures) != 0 || len(envio.enviadas) != 0 {
-			t.Errorf("fallidos %v, enviadas %v; quiere ninguno", fallidos(respuesta), envio.enviadas)
+		if diff := cmp.Diff([]string{"v1", "v2"}, envio.anuladas); diff != "" || len(envio.enviadas) != 0 {
+			t.Errorf("enviadas %v, anuladas (-quiere +obtenido):\n%s", envio.enviadas, diff)
+		}
+		if diff := cmp.Diff([]string{"m2"}, fallidos(respuesta)); diff != "" {
+			t.Errorf("fallidos (-quiere +obtenido):\n%s", diff)
 		}
 	})
 

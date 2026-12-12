@@ -62,6 +62,13 @@ type Venta struct {
 	Anulada       bool
 }
 
+// Devolucion es el efectivo que salió de la caja por una venta anulada de otro turno.
+type Devolucion struct {
+	Codigo        string
+	MontoCentimos int64
+	HechaEn       time.Time
+}
+
 // Caja es el turno de un agente en una terminal. Todo lo que vende sale de ella.
 type Caja struct {
 	ID              string
@@ -71,6 +78,7 @@ type Caja struct {
 	AbiertaEn       time.Time
 	Ventas          []Venta
 	Enlaces         []Enlace
+	Devoluciones    []Devolucion
 }
 
 // Vendido suma lo que se vendió con ese medio. Una venta anulada no cuenta, porque su dinero se
@@ -85,10 +93,21 @@ func (c Caja) Vendido(medio Medio) int64 {
 	return total
 }
 
+// Devuelto suma el efectivo de las ventas anuladas de otros turnos. Las de este turno no van aquí,
+// porque ya no cuentan como vendidas.
+func (c Caja) Devuelto() int64 {
+	var total int64
+	for _, d := range c.Devoluciones {
+		total += d.MontoCentimos
+	}
+	return total
+}
+
 // Cuenta es lo vendido, lo esperado y lo contado con un medio de pago.
 type Cuenta struct {
 	Medio            Medio
 	VendidoCentimos  int64
+	DevueltoCentimos int64
 	EsperadoCentimos int64
 	ContadoCentimos  int64
 }
@@ -113,7 +132,7 @@ func (c Cierre) Diferencia() int64 {
 }
 
 // Cerrar compara lo vendido con lo contado en cada medio. El efectivo esperado incluye el monto con
-// que empezó la caja. Un medio que no viene en contado vale cero, así nunca se esconde un faltante.
+// que empezó la caja y descuenta lo que devolvió de otros turnos. Un medio que no viene en contado vale cero, así nunca se esconde un faltante.
 func (c Caja) Cerrar(contado map[Medio]int64, ahora time.Time) (Cierre, error) {
 	for medio, monto := range contado {
 		if !medio.EnCaja() || !MontoValido(monto) {
@@ -125,7 +144,8 @@ func (c Caja) Cerrar(contado map[Medio]int64, ahora time.Time) (Cierre, error) {
 		cuenta := Cuenta{Medio: medio, VendidoCentimos: c.Vendido(medio), ContadoCentimos: contado[medio]}
 		cuenta.EsperadoCentimos = cuenta.VendidoCentimos
 		if medio == Efectivo {
-			cuenta.EsperadoCentimos += c.InicialCentimos
+			cuenta.DevueltoCentimos = c.Devuelto()
+			cuenta.EsperadoCentimos += c.InicialCentimos - cuenta.DevueltoCentimos
 		}
 		cierre.Cuentas = append(cierre.Cuentas, cuenta)
 	}

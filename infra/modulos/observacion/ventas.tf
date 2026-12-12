@@ -139,17 +139,34 @@ resource "aws_cloudwatch_log_metric_filter" "devolucion_pendiente" {
   }
 }
 
-# Una sola devolución pendiente ya es un cliente esperando su dinero. Sin anulaciones fallidas no hay
+# La conciliación vuelve a pedir la devolución cada 5 minutos y anota lo mismo si la pasarela sigue sin
+# responder. Cuenta en la misma métrica, así la alarma sigue sonando hasta que el dinero vuelve.
+resource "aws_cloudwatch_log_metric_filter" "devolucion_sigue_pendiente" {
+  count = var.conciliacion == null ? 0 : 1
+
+  name           = "${local.nombre}-devolucion-sigue-pendiente"
+  log_group_name = var.conciliacion.grupo_logs_name
+  pattern        = aws_cloudwatch_log_metric_filter.devolucion_pendiente.pattern
+
+  metric_transformation {
+    name      = aws_cloudwatch_log_metric_filter.devolucion_pendiente.metric_transformation[0].name
+    namespace = aws_cloudwatch_log_metric_filter.devolucion_pendiente.metric_transformation[0].namespace
+    value     = "1"
+  }
+}
+
+# Una sola devolución pendiente ya es un cliente esperando su dinero. Se mira de a 10 minutos, el doble
+# de lo que tarda cada reintento, para que no se apague entre uno y otro. Sin anulaciones fallidas no hay
 # datos, y eso es lo normal: un dato que falta no cuenta como alarma.
 resource "aws_cloudwatch_metric_alarm" "devolucion_pendiente" {
   alarm_name          = "${local.nombre}-devolucion-pendiente"
-  alarm_description   = "Una anulación quedó con la devolución pendiente porque la pasarela falló. La conciliación la vuelve a pedir cada 5 minutos; si sus errores también suenan, el dinero se devuelve a mano."
+  alarm_description   = "Una anulación quedó con la devolución pendiente porque la pasarela falló. La conciliación la vuelve a pedir cada 5 minutos y la alarma se apaga cuando el dinero vuelve; si no se apaga, se devuelve a mano."
   namespace           = aws_cloudwatch_log_metric_filter.devolucion_pendiente.metric_transformation[0].namespace
   metric_name         = aws_cloudwatch_log_metric_filter.devolucion_pendiente.metric_transformation[0].name
   statistic           = "Sum"
   comparison_operator = "GreaterThanOrEqualToThreshold"
   threshold           = 1
-  period              = 300
+  period              = 600
   evaluation_periods  = 1
   treat_missing_data  = "notBreaching"
   actions_enabled     = true

@@ -42,7 +42,7 @@ describe('VistaInicio', () => {
     await app.get('form').trigger('submit')
 
     // La vista de resultados se carga aparte, así que la navegación termina unos instantes después.
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.name).toBe('viajes'))
+    await expect.poll(() => ruteador.currentRoute.value.name).toBe('viajes')
     expect(ruteador.currentRoute.value.query).toEqual({ origen: 'Lima', destino: 'Trujillo', fecha: '2026-12-09' })
   })
 

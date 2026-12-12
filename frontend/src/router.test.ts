@@ -65,6 +65,12 @@ describe('crearRuteador', () => {
     expect((await navegar('/viajes/7/cobro', null)).name).toBe('iniciar-sesion')
   })
 
+  it('solo el supervisor entra a anular ventas', async () => {
+    expect((await navegar('/anulaciones', 'supervisor')).name).toBe('anulaciones')
+    expect((await navegar('/anulaciones', 'administracion')).name).toBe('resumen')
+    expect((await navegar('/anulaciones', 'agente-ventas')).name).toBe('venta-terminal')
+  })
+
   it('lleva a su panel a quien ya tiene sesión y entra a crear una cuenta', async () => {
     expect((await navegar('/crear-cuenta', 'pasajero')).name).toBe('mis-viajes')
   })

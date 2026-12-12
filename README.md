@@ -209,20 +209,38 @@ Quien compra recibe un correo con el boleto de cada pasajero y su boleta o factu
 - **Una sola vez**: la venta se anota en `correos_de_venta` antes de mandar, así un aviso repetido no manda dos correos. Si SES falla, la anotación se borra y la cola lo reintenta; tras cinco fallos, el mensaje pasa a la cola de errores, que tiene alarma. Si SES rechaza el destinatario, como una dirección sin verificar en el sandbox, no se reintenta: la venta queda sin correo y el log lo dice sin nombrar la dirección.
 - **Salida**: va por el configuration set del entorno, que exige TLS hasta el servidor del pasajero y avisa los rebotes y las quejas a su tema de SNS. La Lambda recibe de a un mensaje, para no pasar del límite de envíos por segundo de SES.
 
+La misma Lambda manda el correo de una venta anulada cuando su nota de crédito está lista. Dice qué viaje era, cuánto se devuelve y por dónde vuelve el dinero, con la nota adjunta. Se anota aparte, en `correos_de_anulacion`, para que también salga una sola vez. No dice el motivo, porque lo escribe el supervisor para el registro y puede hablar de otras personas.
+
 En local no sale de la máquina: LocalStack guarda cada correo, con sus adjuntos, en `http://localhost:4566/_aws/ses`. En AWS, mientras la cuenta siga en el sandbox de SES, solo llega a direcciones verificadas.
 
 ## Venta en la terminal y por teléfono
 
 Quien tiene el rol `agente-ventas` vende con el mismo mapa, los mismos precios y las mismas reglas que la web: busca el viaje, aparta los asientos y escribe los pasajeros como cualquier comprador. Solo cambia el final, porque en lugar de pagar cobra, y cada venta queda con su agente, su terminal y su canal. El canal en vivo del mapa acepta también los tokens del personal, que entran como OpenID Connect porque el modo de Cognito de AppSync ya es el de los pasajeros.
 
-- **Caja**: para vender, el agente abre su caja en `/venta-terminal` con la terminal y el efectivo inicial, y solo puede tener una abierta. Al cerrar escribe lo que contó de cada medio y ve la diferencia con lo vendido; el efectivo esperado incluye el inicial. El cierre queda guardado en `arqueos` y no se puede cambiar.
+- **Caja**: para vender, el agente abre su caja en `/venta-terminal` con la terminal y el efectivo inicial, y solo puede tener una abierta. Al cerrar escribe lo que contó de cada medio y ve la diferencia con lo vendido; el efectivo esperado incluye el inicial. El cierre queda guardado en `arqueos` y no se puede cambiar. Si un supervisor anula en efectivo una venta de otro turno, ese monto se resta de lo que debe haber y sale con el código de la venta.
 - **En la terminal**: `POST /api/compras/{compra}/venta` recibe el medio (`efectivo`, `tarjeta` del POS o `yape`) y el monto, que debe ser igual al total calculado por la API. El vuelto lo calcula la pantalla y no se guarda. La venta se confirma igual que en la web, así el boleto y el comprobante salen solos: llegan por correo y también se bajan ahí mismo para imprimirlos.
 - **Por teléfono**: `POST /api/compras/{compra}/enlace` pasa la compra al cliente, le manda un correo con un enlace y alarga el apartado a 15 minutos. El cliente paga en `/pagar/<compra>#<secreto>` sin cuenta. El secreto va después del `#`, que el navegador nunca manda, por eso no queda en los logs. Si vence, los asientos se liberan solos. Si el correo no sale, el agente puede copiar el enlace.
 - **Un enlace que se paga tarde**: si el cliente paga después de que el agente cerró su caja, la venta se anota en esa caja, pero no cambia el cuadre, porque el dinero lo recibe la pasarela.
-- **Anular**: el agente no puede anular una venta y la API le responde 403.
+- **Anular**: el agente no puede anular una venta y la API le responde 403. Lo hace el supervisor, como explica «Anular una venta».
 - **Alarma**: `ventas-fallidas` suena si la API no puede terminar 3 ventas en 5 minutos, en cualquier canal. Un rechazo del banco o un asiento ocupado no cuentan, porque son respuestas normales.
 
 El enlace del correo se arma con `ORIGEN_WEB`, que en AWS es el dominio del entorno y en `compose.yaml` es `http://localhost:5173`. Para probar en local se crea una cuenta en el grupo `agente-ventas`, como explica «Iniciar sesión en local», y el correo del enlace se lee en `http://localhost:4566/_aws/ses`.
+
+## Anular una venta
+
+Solo el rol `supervisor` anula, y para entrar ya pasó por el segundo factor que Cognito exige a todo el personal. En `/anulaciones` busca la venta por su código, revisa el viaje, escribe el motivo y confirma. La pantalla usa `GET /api/ventas/{codigo}`, que no devuelve datos de los pasajeros, y `POST /api/ventas/{venta}/anulacion`.
+
+- **Los asientos**: quedan libres en la misma transacción y el mapa en vivo los muestra al instante, así que otra persona los puede apartar en ese momento. Los boletos dejan de servir para embarcar.
+- **El dinero**: depende de cómo se pagó.
+  - **En línea**: lo devuelve la pasarela. Si no responde, la venta queda anulada y `conciliar-pagos` lo vuelve a pedir cada 5 minutos. Un cargo ya devuelto no se devuelve otra vez, así que repetir el pedido es seguro.
+  - **En efectivo**: sale de la caja donde se vendió o, si ya cerró, de otra abierta de la misma terminal que tenga ese monto. Queda en `devoluciones_en_caja`. Si ninguna alcanza, la venta no se anula, porque no habría con qué pagarle al pasajero.
+  - **Con el POS o con Yape en la terminal**: el cobro no pasó por la pasarela, por eso el personal hace la devolución con el mismo POS o el mismo Yape, y la pantalla lo avisa.
+- **Los avisos**: sale la nota de crédito y, con ella, el correo al pasajero.
+- **Lo que no se anula**: una venta ya embarcada o ya anulada. Si dos personas la anulan a la vez, una termina y la otra recibe un 409, con una sola devolución.
+- **El registro**: `anulaciones` guarda quién, cuándo y por qué. El usuario de la base con el que corre la API no tiene permiso para cambiarlo ni borrarlo. El motivo tiene hasta 80 caracteres, porque entra en una línea de la nota de crédito.
+- **Alarma**: `devolucion-pendiente` suena mientras la pasarela siga sin devolver el dinero de alguna venta, y se apaga cuando ya no queda ninguna.
+
+Para probarlo en local se crea una cuenta en el grupo `supervisor`, como explica «Iniciar sesión en local».
 
 ## Mis viajes
 
@@ -231,7 +249,7 @@ Quien tiene cuenta ve en `/mis-viajes` sus próximos viajes y los de los último
 - **Cada viaje**: dice la ruta, la hora en que el bus pasa por la ciudad donde sube el pasajero, la terminal, y el número, el piso y el tipo de cada asiento. Si la salida cambió de terminal, muestra la nueva, igual que el boleto. Está pagado, en revisión, embarcado o anulado.
 - **Pago en revisión**: todavía no hay venta, así que el viaje sale de la tabla de pagos, sin código ni descargas. Cuando la conciliación lo confirma pasa a pagado, y si no se cobró desaparece.
 - **Resumen**: `GET /api/mis-viajes/resumen` dice cuántos viajes compró desde hace 12 meses, cuánto gastó, la ruta que más repite y el tipo de asiento que más usa. Un viaje cuenta desde que se paga, aunque el bus no haya salido. Uno anulado no cuenta, porque ni se viajó ni se gastó, y uno en revisión tampoco, porque no se sabe si se cobró. La ruta respeta el sentido: Lima a Trujillo no es lo mismo que Trujillo a Lima. En un empate gana el primer tipo de asiento por orden alfabético y, entre rutas, la primera por origen y después por destino, así el resultado no cambia con el orden de las ventas. Sin viajes, la ruta y el tipo salen en `null`.
-- **Caché del resumen**: Valkey lo guarda 5 minutos por cuenta y una compra nueva lo borra, así se ve enseguida. Con un pago en revisión no se guarda, porque la conciliación puede confirmar esa venta en cualquier momento. Una anulación puede tardar esos 5 minutos en restarse. Si Valkey no responde, el resumen sale de la base, y si el resumen falla la lista se sigue viendo con un aviso.
+- **Caché del resumen**: Valkey lo guarda 5 minutos por cuenta y una compra nueva lo borra, así se ve enseguida. Con un pago en revisión no se guarda, porque la conciliación puede confirmar esa venta en cualquier momento. Una anulación también lo borra, así deja de contar al instante. Si Valkey no responde, el resumen sale de la base, y si el resumen falla la lista se sigue viendo con un aviso.
 - **Pasajeros frecuentes**: `GET /api/mis-pasajeros` entrega hasta 8 personas, primero las que más viajan con la cuenta. Salen de los asientos vendidos, que ya guardan esos datos cifrados, en lugar de copiar datos de terceros en otra tabla. En la pantalla de pasajeros se elige a la persona y sus datos se completan con un toque; en el panel se ven con el documento tapado. Quien compra sin cuenta no los tiene.
 - **Tiempo de respuesta**: la API anota cuánto tarda cada pedido del panel. De ahí salen el gráfico «Panel del pasajero» del tablero `operacion` y la alarma `panel-lento`, que suena si el p95 pasa de 2 segundos.
 
@@ -324,11 +342,37 @@ docker run --rm -v "$PWD:/repo" -w /repo bridgecrew/checkov:3.4.14 \
   -d infra --framework terraform --external-checks-dir .github/checkov --compact --quiet
 ```
 
+## Pruebas en cada entorno
+
+No todas las pruebas corren en todas partes. Lo que revisa el código corre una sola vez, en el PR, antes de que llegue a cualquier entorno. Lo que revisa un entorno ya desplegado cambia según lo que ese entorno puede aguantar sin que se note.
+
+| Prueba | PR | dev | qa | prod |
+|---|---|---|---|---|
+| Lint, pruebas de Go contra PostgreSQL real, Vitest y `terraform test` | siempre | — | — | — |
+| Checkov, Trivy y gitleaks | siempre | Checkov sobre el plan | Checkov sobre el plan | Checkov sobre el plan |
+| Costo con Infracost | siempre | aprobación si sube más de 20 USD | aprobación si sube más de 50 USD | aprobación siempre |
+| Humo | — | después de cada despliegue | después de cada despliegue | después de cada despliegue |
+| Carga: búsqueda, feriado y elegir servicio | — | a mano, 20 personas | a mano, 1 800 personas | nunca |
+| Integridad de las ventas | — | a mano, 10 personas por 4 asientos | a mano, 300 personas por 40 asientos | nunca |
+| Probar las historias a mano | — | con las rutas de ejemplo | con rutas creadas desde administración | no |
+
+El humo sale en el resumen del despliegue, y también se lanza a mano desde Actions con «Humo» para revisar un entorno sin desplegarlo: revisa que la web cargue, que HTTP pase a HTTPS, las cabeceras de seguridad, el `config.json` del entorno, que la API responda y que llegue a PostgreSQL por TLS. Solo lee, por eso es lo único que corre en prod después de desplegar.
+
+Las pruebas de carga se lanzan desde Actions con «Pruebas de carga», eligiendo el entorno y el escenario. Prod no aparece entre las opciones, y aunque alguien las corra desde su máquina, k6 se detiene al arrancar si la dirección no es la de local, dev o qa. En realidad prod no las necesita: integridad compra asientos de verdad, así que dejaría ventas falsas con su comprobante, y la carga haría escalar la API y la base solo para medir. Además, su WAF frena a una sola IP con tanto tráfico, que es justo lo que debe hacer con un ataque. QA tiene dos tareas sin Spot como prod y un WAF que deja pasar a k6, por eso las cifras que valen son las de qa. Dev va con poca gente porque su WAF es igual de estricto que el de prod: ahí solo se ve que el escenario funciona antes de gastar una corrida en qa. Las dos necesitan un viaje con asientos libres, creado antes desde administración.
+
 ## Desplegar
 
 Cada merge a `dev`, `qa` o `main` despliega su entorno: dev, qa o prod. Antes de aplicar, Checkov revisa también el plan, con los valores que se conocen recién ahí. Infracost compara el costo con el último commit que de verdad llegó al entorno: si el aumento pasa de 20 USD al mes en dev o de 50 en qa, el despliegue espera una aprobación, y prod siempre la pide. Volver a encender dev no es un aumento; lo mergeado de noche, sí. Una excepción con `#checkov:skip` vale también en el plan, pero solo para el recurso de su módulo.
 
 Los tres entornos usan los mismos módulos y cambian solo en tamaño. Dev es el más barato: una tarea Spot, logs de 30 días, la carga de rutas de ejemplo y se apaga de noche. QA queda en medio: dos tareas sin Spot, para ver antes de prod qué pasa cuando ECS reemplaza una, pero con la base y la caché en una sola zona para no pagar el doble; no tiene rutas de ejemplo, guarda los logs 90 días y su WAF deja pasar las pruebas de carga desde una sola máquina. Prod tiene la base Multi-AZ, Valkey con dos nodos, una NAT por zona, de 2 a 8 tareas, logs de un año y protección contra borrado.
+
+Lo que de verdad se gasta se ve en Cost Explorer, separado por las etiquetas `Proyecto` y `Entorno` que `global` deja activas en Facturación. Facturación cuenta desde el día en que se activan y tarda hasta un día en mostrarlas; después, el gasto de cada entorno sale con:
+
+```sh
+aws ce get-cost-and-usage --time-period Start=2026-12-01,End=2026-12-31 --granularity MONTHLY \
+  --metrics UnblendedCost --group-by Type=TAG,Key=Entorno \
+  --filter '{"Tags":{"Key":"Proyecto","Values":["puriy-project"]}}'
+```
 
 Dev no se usa de noche, por eso se destruye entero a la medianoche de Lima y se vuelve a crear a las 7 con lo último que se mergeó. Un merge a dev entre la medianoche y las 7 no se despliega en ese momento: queda para las 7. Cada mañana dev amanece sin datos, así que hay que volver a crear las cuentas de prueba y cargar las rutas de ejemplo desde administración. Para usarlo de noche se lanza «Despliegue» a mano sobre dev desde Actions, y «Apagado nocturno» lo vuelve a apagar. GitHub puede atrasar o saltarse un horario cuando tiene mucha carga; si a la mañana dev no está, se lanza el despliegue a mano.
 

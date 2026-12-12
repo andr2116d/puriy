@@ -82,7 +82,7 @@ describe('VistaViajes', () => {
 
     await app.get('[data-test="orden"]').setValue('precio')
 
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.query.orden).toBe('precio'))
+    await expect.poll(() => ruteador.currentRoute.value.query.orden).toBe('precio')
     await flushPromises()
     expect(busqueda.buscar).toHaveBeenCalledTimes(1)
   })
@@ -149,7 +149,7 @@ describe('VistaViajes', () => {
 
     await app.get('[data-test="cambiar-ida"]').trigger('click')
 
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.query.ida).toBeUndefined())
+    await expect.poll(() => ruteador.currentRoute.value.query.ida).toBeUndefined()
     expect(busqueda.buscar).toHaveBeenCalledTimes(1)
   })
 
@@ -161,7 +161,7 @@ describe('VistaViajes', () => {
 
     await app.get('[data-test="quitar-filtros"]').trigger('click')
 
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.query).toEqual({ origen: 'Trujillo', destino: 'Chiclayo', fecha: '2026-12-11' }))
+    await expect.poll(() => ruteador.currentRoute.value.query).toEqual({ origen: 'Trujillo', destino: 'Chiclayo', fecha: '2026-12-11' })
   })
 
   it('avisa cuando no hay viajes para esa fecha', async () => {
@@ -178,7 +178,7 @@ describe('VistaViajes', () => {
 
     await app.get('[data-test="dia-siguiente"]').trigger('click')
 
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.query.fecha).toBe('2026-12-12'))
+    await expect.poll(() => ruteador.currentRoute.value.query.fecha).toBe('2026-12-12')
   })
 
   it('sin bus directo muestra las conexiones con un cambio', async () => {
@@ -241,7 +241,7 @@ describe('VistaViajes', () => {
     await app.get('[data-test="intercambiar"]').trigger('click')
     await app.get('form').trigger('submit')
 
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.query.origen).toBe('Chiclayo'))
+    await expect.poll(() => ruteador.currentRoute.value.query.origen).toBe('Chiclayo')
     expect(ruteador.currentRoute.value.query).toEqual({ origen: 'Chiclayo', destino: 'Trujillo', fecha: '2026-12-11' })
   })
 })

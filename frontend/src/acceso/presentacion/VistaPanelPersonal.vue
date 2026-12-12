@@ -1,12 +1,16 @@
 <script setup lang="ts">
+import { storeToRefs } from 'pinia'
+
 import type { Panel } from '../dominio/rol'
 import EncabezadoSitio from './EncabezadoSitio.vue'
 import MensajeError from './MensajeError.vue'
+import { useSesionStore } from './sesionStore'
 import { usePanel } from './usePanel'
 
 const { panel } = defineProps<{ panel: Panel }>()
 
 const { nombre, cargando, error } = usePanel(() => panel)
+const { rol } = storeToRefs(useSesionStore())
 </script>
 
 <template>
@@ -26,11 +30,25 @@ const { nombre, cargando, error } = usePanel(() => panel)
       v-else-if="error"
       :mensaje="error"
     />
-    <h1
-      v-else
-      class="text-4xl font-medium tracking-tighter sm:text-6xl"
-    >
-      {{ nombre }}
-    </h1>
+    <template v-else>
+      <h1 class="text-4xl font-medium tracking-tighter sm:text-6xl">
+        {{ nombre }}
+      </h1>
+      <RouterLink
+        v-if="rol === 'supervisor'"
+        :to="{ name: 'anulaciones' }"
+        data-test="abrir-anulaciones"
+        class="group mt-10 flex max-w-md items-center justify-between gap-6 rounded-3xl border border-noche/10 bg-white p-6 transition-colors hover:border-noche/30"
+      >
+        <span>
+          <span class="block text-xl font-medium tracking-tight">Anular una venta</span>
+          <span class="mt-1 block text-sm leading-relaxed text-noche/65">Libera los asientos, devuelve el dinero y avisa al pasajero.</span>
+        </span>
+        <span
+          class="text-xl text-quemado transition-transform group-hover:translate-x-1 motion-reduce:transition-none"
+          aria-hidden="true"
+        >→</span>
+      </RouterLink>
+    </template>
   </main>
 </template>
