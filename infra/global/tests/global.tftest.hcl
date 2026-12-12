@@ -1879,3 +1879,17 @@ run "cada_despliegue_solo_toca_el_correo_de_su_entorno" {
     error_message = "Cada despliegue debe tener la escritura del correo de su entorno."
   }
 }
+
+run "facturacion_separa_el_costo_por_proyecto_y_por_entorno" {
+  command = plan
+
+  assert {
+    condition     = toset(keys(aws_ce_cost_allocation_tag.this)) == toset(["Proyecto", "Entorno"])
+    error_message = "Facturación debe agrupar el gasto por las etiquetas Proyecto y Entorno que ponen los default_tags de cada entorno."
+  }
+
+  assert {
+    condition     = alltrue([for etiqueta in aws_ce_cost_allocation_tag.this : etiqueta.status == "Active"])
+    error_message = "Una etiqueta de costo inactiva no aparece en Cost Explorer."
+  }
+}
