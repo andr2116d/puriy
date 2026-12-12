@@ -47,3 +47,23 @@ func TestCajas(t *testing.T) {
 		ejecutarSinError(t, pool, abrir, "luis", terminal, 0)
 	})
 }
+
+func TestArqueos(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	caja, _ := abrirCaja(t, pool, "luis")
+	const contar = "INSERT INTO arqueos (caja_id, medio, vendido_centimos, contado_centimos) VALUES ($1, $2, 30000, 30000)"
+	ejecutarSinError(t, pool, contar, caja, "efectivo")
+
+	t.Run("cada medio se cuenta una vez por caja", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, contar, caja, "efectivo"), codigoRepetido)
+	})
+
+	t.Run("no acepta un medio desconocido", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, contar, caja, "cheque"), codigoRestriccion)
+	})
+
+	t.Run("la API no corrige un arqueo", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, "UPDATE arqueos SET contado_centimos = 0 WHERE caja_id = $1", caja), codigoSinPrivilegios)
+		quiereCodigo(t, ejecutar(t, pool, "DELETE FROM arqueos WHERE caja_id = $1", caja), codigoSinPrivilegios)
+	})
+}
