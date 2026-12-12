@@ -90,19 +90,22 @@ module "proteccion" {
 module "api" {
   source = "../../modulos/api"
 
-  proyecto                      = local.proyecto
-  entorno                       = local.entorno
-  vpc_id                        = module.red.vpc_id
-  vpc_cidr_block                = module.red.vpc_cidr_block
-  subred_ids                    = module.red.subred_privada_ids
-  dominio                       = "api.${local.dominio}"
-  zona_id                       = data.aws_route53_zone.puriy.zone_id
-  imagen                        = "${data.aws_ecr_repository.api.repository_url}:${var.etiqueta_backend}"
-  repositorio_imagen_arn        = data.aws_ecr_repository.api.arn
-  cpu                           = 256
-  memoria_mb                    = 512
-  tareas                        = 1
-  spot_habilitado               = true
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  vpc_id                 = module.red.vpc_id
+  vpc_cidr_block         = module.red.vpc_cidr_block
+  subred_ids             = module.red.subred_privada_ids
+  dominio                = "api.${local.dominio}"
+  zona_id                = data.aws_route53_zone.puriy.zone_id
+  imagen                 = "${data.aws_ecr_repository.api.repository_url}:${var.etiqueta_backend}"
+  repositorio_imagen_arn = data.aws_ecr_repository.api.arn
+  cpu                    = 256
+  memoria_mb             = 512
+  # Dos tareas sin Spot, como prod, para probar en QA que la API sigue respondiendo si una zona cae
+  # o si ECS reemplaza una tarea, aunque la base y la caché sigan en una sola zona para ahorrar.
+  tareas                        = 2
+  tareas_maximas                = 4
+  spot_habilitado               = false
   retencion_logs_dias           = 30
   proteccion_borrado_habilitada = false
   salida_internet_habilitada    = true
