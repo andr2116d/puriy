@@ -1,0 +1,19 @@
+# Pantalla de embarque del agente
+
+Pantalla donde el agente de embarque escribe una salida y el código de un boleto para dejar registrado que el pasajero subió al bus.
+
+Ruta del frontend: `/embarque`. Solo entra el rol `agente-embarque`.
+
+## Qué hace
+
+- El agente escribe el número de salida y el código del boleto, y pulsa "Embarcar".
+- Antes de llamar a la API valida que la salida sea un entero desde 1 y que el código no esté vacío (se recortan los espacios). Si falla, muestra "Escribe el número de salida y el código del boleto." y no llama a la API.
+- Si sale bien, muestra "Embarcado: <código>", limpia el código y conserva la salida para embarcar el siguiente boleto.
+- Si la API rechaza el embarque, muestra el mensaje que ella devuelve.
+- Si la sesión venció, lleva a iniciar sesión sin mostrar error.
+
+## Endpoint
+
+`POST /api/salidas/{salida}/embarques` con el cuerpo `{"codigo": "..."}`. La respuesta `201` significa embarcado.
+
+El código es provisional: `<ventaId>:<asiento>`, por ejemplo `7:14`.
