@@ -1,14 +1,14 @@
 package dominio
 
-// RutaFrecuente es el trayecto que una cuenta mas repite, en ese sentido, y cuantas veces lo hizo.
+// RutaFrecuente es el trayecto que una cuenta más repite, en ese sentido, y cuántas veces lo hizo.
 type RutaFrecuente struct {
 	Origen  string
 	Destino string
 	Veces   int
 }
 
-// ResumenDeViajes junta lo que una cuenta hizo en un periodo. Un viaje anulado no cuenta: ni se viajo
-// ni se gasto. Sin viajes, todo queda en cero.
+// ResumenDeViajes junta lo que una cuenta hizo en un período. Un viaje anulado no cuenta: ni se viajó
+// ni se gastó. Sin viajes, todo queda en cero.
 type ResumenDeViajes struct {
 	Viajes          int
 	TotalCentimos   int64

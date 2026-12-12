@@ -27,7 +27,7 @@ type resumenDeCuenta struct {
 	AsientoMasUsado *int            `json:"asientoMasUsado"`
 }
 
-// miResumen resume los ultimos 12 meses de quien tiene sesion. La cuenta sale del token verificado.
+// miResumen resume los últimos 12 meses de quien tiene sesión. La cuenta sale del token verificado.
 func (m manejador) miResumen(w http.ResponseWriter, r *http.Request) {
 	quien, ok := accesohttp.IdentidadDe(r.Context())
 	if !ok {
