@@ -3,7 +3,6 @@ package aplicacion
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	manifiesto "github.com/andr2116d/puriy/backend/internal/manifiesto/dominio"
@@ -49,7 +48,7 @@ func (c *Cierre) CerrarVencidos(ctx context.Context) error {
 	var fallos []error
 	salidas, err := c.cierres.SalidasPorCerrar(ctx, ahora.Add(-manifiesto.EsperaParaCerrar), porVuelta)
 	if err != nil {
-		fallos = append(fallos, fmt.Errorf("leer las salidas por cerrar: %w", err))
+		fallos = append(fallos, err)
 	}
 	for _, salida := range salidas {
 		if err := c.cierres.CerrarEmbarque(ctx, salida, ahora); err != nil {
@@ -58,7 +57,7 @@ func (c *Cierre) CerrarVencidos(ctx context.Context) error {
 	}
 	pendientes, err := c.cierres.ManifiestosPendientes(ctx, porVuelta)
 	if err != nil {
-		return errors.Join(append(fallos, fmt.Errorf("leer los manifiestos pendientes: %w", err))...)
+		return errors.Join(append(fallos, err)...)
 	}
 	for _, salida := range pendientes {
 		if err := c.guardar(ctx, salida); err != nil {
