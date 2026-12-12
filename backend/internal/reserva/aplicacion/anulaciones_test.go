@@ -1,17 +1,21 @@
 package aplicacion_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
+	caja "github.com/andr2116d/puriy/backend/internal/caja/dominio"
 	"github.com/andr2116d/puriy/backend/internal/reserva/aplicacion"
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
 )
 
 type anuladorEnMemoria struct {
 	cargo     string
+	medio     caja.Medio
 	alAnular  error
 	anuladas  int
 	devueltas int
@@ -19,10 +23,10 @@ type anuladorEnMemoria struct {
 	hechoPor  string
 }
 
-func (a *anuladorEnMemoria) Anular(_ context.Context, _, motivo, hechoPor string, _ time.Time) (string, error) {
+func (a *anuladorEnMemoria) Anular(_ context.Context, _, motivo, hechoPor string, _ time.Time) (dominio.VentaAnulada, error) {
 	a.anuladas++
 	a.motivo, a.hechoPor = motivo, hechoPor
-	return a.cargo, a.alAnular
+	return dominio.VentaAnulada{Titular: "cuenta:ana", Medio: cmp.Or(a.medio, caja.EnLinea), CargoID: a.cargo}, a.alAnular
 }
 
 func (a *anuladorEnMemoria) Devuelta(context.Context, string) error {
@@ -37,7 +41,7 @@ func (e embarquesFalsos) Abordo(context.Context, string) (bool, error) { return 
 func TestAnular(t *testing.T) {
 	anular := func(t *testing.T, anulador *anuladorEnMemoria, pasarela *pasarelaFalsa, abordo bool, motivo string) (dominio.EstadoDeDevolucion, error) {
 		t.Helper()
-		servicio := aplicacion.NuevasAnulaciones(anulador, embarquesFalsos{abordo: abordo}, pasarela, func() time.Time { return ahora })
+		servicio := aplicacion.NuevasAnulaciones(anulador, embarquesFalsos{abordo: abordo}, pasarela, resumenesEnMemoria{}, func() time.Time { return ahora })
 		return servicio.Anular(t.Context(), "venta-1", motivo, "supervisor-1")
 	}
 
@@ -49,6 +53,13 @@ func TestAnular(t *testing.T) {
 		}
 		if pasarela.devoluciones != 1 || anulador.devueltas != 1 {
 			t.Errorf("devoluciones = %d, anotadas = %d; quiere 1 y 1", pasarela.devoluciones, anulador.devueltas)
+		}
+	})
+
+	t.Run("un motivo escrito en varias líneas se guarda en una, como va en la nota de crédito", func(t *testing.T) {
+		anulador := &anuladorEnMemoria{cargo: "chr_1"}
+		if _, err := anular(t, anulador, &pasarelaFalsa{}, false, "no viaja\n\tpor  salud"); err != nil || anulador.motivo != "no viaja por salud" {
+			t.Errorf("motivo = %q, %v", anulador.motivo, err)
 		}
 	})
 
@@ -97,11 +108,51 @@ func TestAnular(t *testing.T) {
 		}
 	})
 
-	t.Run("lo pagado en efectivo se registra en caja sin tocar la pasarela", func(t *testing.T) {
-		anulador, pasarela := &anuladorEnMemoria{}, &pasarelaFalsa{}
-		estado, err := anular(t, anulador, pasarela, false, "no viaja")
-		if err != nil || estado != dominio.DevolucionEnCaja || pasarela.devoluciones != 0 {
-			t.Errorf("estado = %q, %v, devoluciones = %d", estado, err, pasarela.devoluciones)
+	t.Run("lo cobrado en la terminal se devuelve ahí, sin tocar la pasarela", func(t *testing.T) {
+		for medio, quiere := range map[caja.Medio]dominio.EstadoDeDevolucion{
+			caja.Efectivo: dominio.DevolucionEnCaja, caja.Tarjeta: dominio.DevolucionEnTerminal, caja.Yape: dominio.DevolucionEnTerminal,
+		} {
+			pasarela := &pasarelaFalsa{}
+			estado, err := anular(t, &anuladorEnMemoria{medio: medio}, pasarela, false, "no viaja")
+			if err != nil || estado != quiere || pasarela.devoluciones != 0 {
+				t.Errorf("con %s: estado = %q, %v, devoluciones = %d; quiere %q", medio, estado, err, pasarela.devoluciones, quiere)
+			}
 		}
 	})
+
+	t.Run("un motivo más largo que el de la nota de crédito no pasa", func(t *testing.T) {
+		anulador := &anuladorEnMemoria{cargo: "chr_1"}
+		if _, err := anular(t, anulador, &pasarelaFalsa{}, false, strings.Repeat("ñ", dominio.MaximoMotivo)); err != nil {
+			t.Errorf("con el máximo justo = %v", err)
+		}
+		_, err := anular(t, anulador, &pasarelaFalsa{}, false, strings.Repeat("ñ", dominio.MaximoMotivo+1))
+		if !errors.Is(err, dominio.ErrMotivoLargo) || anulador.anuladas != 1 {
+			t.Errorf("err = %v, anuladas = %d; quiere %v y una sola", err, anulador.anuladas, dominio.ErrMotivoLargo)
+		}
+	})
+}
+
+func TestAnularOlvidaElResumen(t *testing.T) {
+	for _, p := range []struct {
+		nombre   string
+		alAnular error
+		olvida   bool
+	}{
+		{nombre: "la venta anulada deja de contar enseguida", olvida: true},
+		{nombre: "si no se anuló, lo guardado sigue valiendo", alAnular: dominio.ErrYaEmbarco},
+	} {
+		t.Run(p.nombre, func(t *testing.T) {
+			resumenes := resumenesEnMemoria{"cuenta:ana": {Viajes: 1}, "cuenta:beto": {Viajes: 2}}
+			servicio := aplicacion.NuevasAnulaciones(&anuladorEnMemoria{cargo: "chr_1", alAnular: p.alAnular}, embarquesFalsos{}, &pasarelaFalsa{}, resumenes, time.Now)
+
+			_, _ = servicio.Anular(t.Context(), "venta-1", "no viaja", "supervisor-1")
+
+			if _, hay := resumenes["cuenta:ana"]; hay == p.olvida {
+				t.Errorf("el resumen sigue guardado = %v, quiere %v", hay, !p.olvida)
+			}
+			if _, hay := resumenes["cuenta:beto"]; !hay {
+				t.Error("se borró el resumen de otra cuenta")
+			}
+		})
+	}
 }

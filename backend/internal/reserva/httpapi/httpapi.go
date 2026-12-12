@@ -273,6 +273,8 @@ func rechazos() []rechazo {
 		{dominio.ErrPagoDevuelto, http.StatusConflict, "pago-devuelto", "El asiento ya no estaba disponible. Te devolvimos el dinero."},
 		{dominio.ErrDocumentoRepetido, http.StatusConflict, "documento-repetido", "Esta persona ya tiene un asiento en este viaje."},
 		{dominio.ErrFaltaMotivo, http.StatusBadRequest, "falta-motivo", "Escribe el motivo de la anulación."},
+		{dominio.ErrMotivoLargo, http.StatusBadRequest, "motivo-largo", "Resume el motivo en 80 caracteres o menos."},
+		{dominio.ErrSinEfectivo, http.StatusConflict, "sin-efectivo", "Ninguna caja abierta de esa terminal tiene el efectivo por devolver. Pide que abran una con ese monto e inténtalo otra vez."},
 		{dominio.ErrYaEmbarco, http.StatusConflict, "ya-embarco", "El pasajero ya embarcó."},
 		{dominio.ErrVentaAnulada, http.StatusConflict, "venta-anulada", "La venta ya está anulada."},
 		{dominio.ErrVentaNoExiste, http.StatusNotFound, "venta-no-existe", "La venta no existe."},

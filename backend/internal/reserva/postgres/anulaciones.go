@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	caja "github.com/andr2116d/puriy/backend/internal/caja/dominio"
 	eventos "github.com/andr2116d/puriy/backend/internal/eventos/dominio"
 	eventospostgres "github.com/andr2116d/puriy/backend/internal/eventos/postgres"
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
@@ -27,22 +28,33 @@ WITH vendidos AS (
 )
 SELECT salida_id, asiento, origen, destino FROM vendidos`
 
-// Anular guarda la anulación, libera los asientos y deja VentaAnulada en una sola transacción: nunca
-// queda una venta anulada con sus asientos aún ocupados. La anulación va primero: su clave única
-// hace esperar a quien anule a la vez, y esa segunda anulación falla sin tocar nada más. Devuelve el
-// cargo que hay que devolver, vacío si se pagó en efectivo.
-func (r *Repositorio) Anular(ctx context.Context, ventaID, motivo, hechoPor string, ahora time.Time) (string, error) {
-	var cargo string
+// Anular guarda la anulación, libera los asientos, saca el efectivo de una caja y deja VentaAnulada en
+// una sola transacción: nunca queda una venta anulada con sus asientos aún ocupados ni con su efectivo
+// sin devolver. La clave única de la anulación hace esperar a quien anule a la vez, y esa segunda
+// anulación falla sin tocar nada más.
+func (r *Repositorio) Anular(ctx context.Context, ventaID, motivo, hechoPor string, ahora time.Time) (dominio.VentaAnulada, error) {
+	var anulada dominio.VentaAnulada
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		var id string
+		var (
+			id     string
+			pagoID string
+		)
 		// El id se compara como texto, así uno que no es uuid da «no existe» y no un error de la base.
-		err := tx.QueryRow(ctx, `SELECT v.id, p.cargo_id FROM ventas v JOIN pagos p ON p.id = v.pago_id
-			WHERE v.id::text = $1`, ventaID).Scan(&id, &cargo)
+		err := tx.QueryRow(ctx, `SELECT v.id, v.titular, p.id, p.medio, p.cargo_id FROM ventas v JOIN pagos p ON p.id = v.pago_id
+			WHERE v.id::text = $1`, ventaID).Scan(&id, &anulada.Titular, &pagoID, &anulada.Medio, &anulada.CargoID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return dominio.ErrVentaNoExiste
 		}
 		if err != nil {
 			return err
+		}
+		enEfectivo := anulada.Medio == caja.Efectivo
+		// Una venta toma su caja antes que sus asientos. Aquí se sigue el mismo orden, para que una venta y
+		// una anulación a la vez no se queden esperando la una a la otra.
+		if enEfectivo {
+			if err := tomarCajas(ctx, tx, id); err != nil {
+				return err
+			}
 		}
 		_, err = tx.Exec(ctx, "INSERT INTO anulaciones (venta_id, motivo, hecho_por, hecho_en) VALUES ($1, $2, $3, $4)",
 			id, motivo, hechoPor, ahora)
@@ -65,15 +77,70 @@ func (r *Repositorio) Anular(ctx context.Context, ventaID, motivo, hechoPor stri
 		if abordo {
 			return dominio.ErrYaEmbarco
 		}
+		if enEfectivo {
+			if err := devolverEnCaja(ctx, tx, id, pagoID); err != nil {
+				return err
+			}
+		}
 		if err := liberar(ctx, tx, pasarAAnulados, id); err != nil {
 			return err
 		}
 		return avisarAnulacion(ctx, tx, id, motivo)
 	})
 	if err != nil {
-		return "", fmt.Errorf("anular la venta: %w", err)
+		return dominio.VentaAnulada{}, fmt.Errorf("anular la venta: %w", err)
 	}
-	return cargo, nil
+	return anulada, nil
+}
+
+// tomarCajas detiene las ventas y el cierre de las cajas abiertas de la terminal hasta terminar, para
+// que el efectivo no cambie mientras se elige de cuál sale. Van siempre en el mismo orden.
+func tomarCajas(ctx context.Context, tx pgx.Tx, ventaID string) error {
+	_, err := tx.Exec(ctx, `SELECT 1 FROM cajas WHERE cerrada_en IS NULL AND terminal_id = (
+			SELECT c.terminal_id FROM ventas v JOIN cajas c ON c.id = v.caja_id WHERE v.id = $1)
+		ORDER BY id FOR NO KEY UPDATE`, ventaID)
+	return err
+}
+
+// elegirCaja busca la caja que devuelve el efectivo. Si la que vendió sigue abierta sale de ella, que
+// con la venta ya anulada dejó de contarla. Si ya cerró, sale de la última que se abrió en la misma
+// terminal y alcanza para pagarlo.
+const elegirCaja = `
+WITH venta AS (
+	SELECT v.caja_id, v.total_centimos, c.terminal_id, c.cerrada_en IS NULL AS abierta
+	FROM ventas v JOIN cajas c ON c.id = v.caja_id WHERE v.id = $1
+)
+SELECT c.id, venta.total_centimos
+FROM venta JOIN cajas c ON c.terminal_id = venta.terminal_id AND c.cerrada_en IS NULL
+WHERE (NOT venta.abierta OR c.id = venta.caja_id)
+	AND c.inicial_centimos + COALESCE((
+			SELECT sum(v.total_centimos) FROM ventas v JOIN pagos p ON p.id = v.pago_id
+			WHERE v.caja_id = c.id AND p.medio = 'efectivo' AND NOT EXISTS (SELECT 1 FROM anulaciones a WHERE a.venta_id = v.id)), 0)
+		- COALESCE((
+			SELECT sum(d.monto_centimos) FROM devoluciones_en_caja d JOIN ventas v ON v.id = d.venta_id
+			WHERE d.caja_id = c.id AND v.caja_id <> c.id), 0)
+		>= CASE WHEN venta.abierta THEN 0 ELSE venta.total_centimos END
+ORDER BY c.abierta_en DESC, c.id
+LIMIT 1`
+
+// devolverEnCaja saca el efectivo de una caja y deja el pago devuelto.
+func devolverEnCaja(ctx context.Context, tx pgx.Tx, ventaID, pagoID string) error {
+	var (
+		cajaID string
+		monto  int64
+	)
+	err := tx.QueryRow(ctx, elegirCaja, ventaID).Scan(&cajaID, &monto)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dominio.ErrSinEfectivo
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "INSERT INTO devoluciones_en_caja (venta_id, caja_id, monto_centimos) VALUES ($1, $2, $3)", ventaID, cajaID, monto); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, "UPDATE pagos SET estado = $2 WHERE id = $1", pagoID, dominio.Devuelto)
+	return err
 }
 
 // Devuelta anota que el dinero volvió al pasajero. Solo cambia el pago de una venta anulada: hasta
