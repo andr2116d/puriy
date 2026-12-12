@@ -257,6 +257,42 @@ module "generar_boleto" {
   }
 }
 
+# Cierra los embarques de las salidas que ya pasaron y guarda su manifiesto. En LocalStack el horario
+# dispara una sola vez, así que para probarla otra vez se invoca a mano.
+module "generar_manifiesto" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "generar-manifiesto"
+  descripcion            = "Cierra el embarque de las salidas que ya pasaron y guarda su manifiesto."
+  memoria_mb             = 256
+  tiempo_limite_segundos = 120
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = aws_s3_object.generar_manifiesto.bucket
+    clave  = aws_s3_object.generar_manifiesto.key
+  }
+  permisos_json = format("%s", module.documentos.permisos_generar_manifiesto_json)
+  variables_entorno = {
+    BUCKET_DOCUMENTOS      = module.documentos.bucket_id
+    LLAVE_DATOS_PERSONALES = module.datos_personales.llave_cifrado_alias
+  }
+  base_datos = {
+    host        = "postgres"
+    resource_id = "local"
+    contrasena  = "puriy_api"
+  }
+}
+
+module "embarque" {
+  source = "../../modulos/embarque"
+
+  proyecto    = local.proyecto
+  entorno     = local.entorno
+  funcion_arn = module.generar_manifiesto.lambda_function_arn
+}
+
 # Los documentos y la Lambda vivían dentro del módulo comprobantes; se mueven sin volver a crearlos.
 moved {
   from = module.comprobantes.module.documentos
