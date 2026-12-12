@@ -2,6 +2,7 @@ package dominio
 
 import (
 	"errors"
+	"time"
 
 	caja "github.com/andr2116d/puriy/backend/internal/caja/dominio"
 )
@@ -37,6 +38,31 @@ type VentaAnulada struct {
 	Medio   caja.Medio
 	// CargoID es el cobro de la pasarela; lo cobrado en la terminal no tiene.
 	CargoID string
+}
+
+// VentaPorAnular es lo que el supervisor revisa antes de anular. No lleva datos de personas.
+type VentaPorAnular struct {
+	ID            string
+	Codigo        string
+	Origen        string
+	Destino       string
+	SaleEn        time.Time
+	Asientos      []int
+	TotalCentimos int64
+	VendidaEn     time.Time
+	Canal         caja.Canal
+	Medio         caja.Medio
+	// Terminal es donde se vendió; una venta de la web no tiene.
+	Terminal  string
+	Embarcada bool
+	Anulacion *Anulacion
+}
+
+// Anulacion es el registro de una venta que ya se anuló.
+type Anulacion struct {
+	Motivo     string
+	HechaEn    time.Time
+	Devolucion EstadoDeDevolucion
 }
 
 // DevolucionDe dice en qué quedó el dinero según con qué se pagó. devuelto es si la pasarela ya lo

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	caja "github.com/andr2116d/puriy/backend/internal/caja/dominio"
@@ -187,6 +188,78 @@ func TestAnularVenta(t *testing.T) {
 		}
 		if estado := estadoDelPago(t, pool, viva); estado != "aprobado" {
 			t.Errorf("pago de una venta vigente = %q, quiere aprobado", estado)
+		}
+	})
+}
+
+func TestPorAnular(t *testing.T) {
+	pool, repositorio, salida := conSalida(t)
+	conCaja(t, pool)
+	codigoDe := func(venta string) (codigo string) {
+		t.Helper()
+		if err := pool.QueryRow(t.Context(), "SELECT codigo FROM ventas WHERE id = $1", venta).Scan(&codigo); err != nil {
+			t.Fatalf("leer el código: %v", err)
+		}
+		return codigo
+	}
+	buscar := func(t *testing.T, venta string) dominio.VentaPorAnular {
+		t.Helper()
+		encontrada, err := repositorio.PorAnular(t.Context(), codigoDe(venta))
+		if err != nil {
+			t.Fatalf("PorAnular() = %v", err)
+		}
+		return encontrada
+	}
+	enCaja := venderPor(t, pool, repositorio, salida, 1, caja.Efectivo)
+	enLinea := conVenta(t, pool, repositorio, salida, "ana", 2, "chr_1")
+
+	t.Run("una venta de la terminal dice su viaje, su medio y dónde se vendió", func(t *testing.T) {
+		quiere := dominio.VentaPorAnular{
+			ID: enCaja, Codigo: codigoDe(enCaja), Origen: "Lima", Destino: "Trujillo", SaleEn: time.Date(2027, 1, 11, 1, 0, 0, 0, time.UTC),
+			Asientos: []int{1}, TotalCentimos: 45_00, VendidaEn: ahora, Canal: caja.Terminal, Medio: caja.Efectivo, Terminal: "Terminal Trujillo",
+		}
+		if diff := cmp.Diff(quiere, buscar(t, enCaja), cmpopts.EquateApproxTime(0)); diff != "" {
+			t.Errorf("PorAnular() (-quiere +obtenido):\n%s", diff)
+		}
+	})
+
+	t.Run("una venta de la web no tiene terminal", func(t *testing.T) {
+		if venta := buscar(t, enLinea); venta.Canal != "web" || venta.Terminal != "" || venta.Medio != caja.EnLinea || venta.Anulacion != nil {
+			t.Errorf("PorAnular() = %+v", venta)
+		}
+	})
+
+	t.Run("anulada dice por qué, cuándo y en qué quedó el dinero", func(t *testing.T) {
+		if _, err := repositorio.Anular(t.Context(), enLinea, "no viaja", "supervisor-1", ahora); err != nil {
+			t.Fatalf("Anular() = %v", err)
+		}
+		venta := buscar(t, enLinea)
+		if venta.Anulacion == nil || venta.Anulacion.Motivo != "no viaja" || !venta.Anulacion.HechaEn.Equal(ahora) || venta.Anulacion.Devolucion != dominio.DevolucionPendiente {
+			t.Fatalf("Anulacion = %+v, quiere pendiente", venta.Anulacion)
+		}
+		if diff := cmp.Diff([]int{2}, venta.Asientos); diff != "" {
+			t.Errorf("Asientos (-quiere +obtenido):\n%s", diff)
+		}
+		if err := repositorio.Devuelta(t.Context(), enLinea); err != nil {
+			t.Fatalf("Devuelta() = %v", err)
+		}
+		if devolucion := buscar(t, enLinea).Anulacion.Devolucion; devolucion != dominio.DevolucionHecha {
+			t.Errorf("Devolucion = %q, quiere %q", devolucion, dominio.DevolucionHecha)
+		}
+	})
+
+	t.Run("dice si el pasajero ya embarcó", func(t *testing.T) {
+		if err := repositorio.Embarcar(t.Context(), salida, enCaja, 1, "agente-1", ahora); err != nil {
+			t.Fatalf("Embarcar() = %v", err)
+		}
+		if !buscar(t, enCaja).Embarcada {
+			t.Error("Embarcada = false después de escanear")
+		}
+	})
+
+	t.Run("un código que no existe es un error", func(t *testing.T) {
+		if _, err := repositorio.PorAnular(t.Context(), "ZZZZZZ"); !errors.Is(err, dominio.ErrVentaNoExiste) {
+			t.Errorf("PorAnular() = %v, quiere %v", err, dominio.ErrVentaNoExiste)
 		}
 	})
 }

@@ -86,7 +86,8 @@ func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servi
 		ruteador.Handle(ruta, admitir(funcion))
 	}
 
-	// Anular una venta es solo del supervisor; el 2FA de su grupo lo exige Cognito, no esta ruta.
+	// Buscar y anular una venta es solo del supervisor; el 2FA de su grupo lo exige Cognito, no estas rutas.
+	ruteador.Handle("GET /api/ventas/{codigo}", accesohttp.Exigir(autorizacion, accesodominio.Supervisor)(http.HandlerFunc(m.buscarVenta)))
 	ruteador.Handle("POST /api/ventas/{venta}/anulacion", accesohttp.Exigir(autorizacion, accesodominio.Supervisor)(http.HandlerFunc(m.anular)))
 
 	// Cobrar en la terminal o por teléfono es solo del agente de ventas. El mapa y los apartados son los

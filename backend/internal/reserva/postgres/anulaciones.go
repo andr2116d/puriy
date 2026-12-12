@@ -28,6 +28,50 @@ WITH vendidos AS (
 )
 SELECT salida_id, asiento, origen, destino FROM vendidos`
 
+// porAnular lee la venta con su viaje y, si ya se anuló, con su registro. Los asientos de una venta
+// anulada salen de su copia, y la hora es la que el bus pasa por donde sube el pasajero.
+const porAnular = `
+SELECT v.id, v.codigo, o.ciudad, d.ciudad,
+	s.sale_en + make_interval(mins => (
+		SELECT sum(p.minutos_desde_anterior) FROM paradas p WHERE p.ruta_id = s.ruta_id AND p.orden <= v.origen)::int),
+	ARRAY(SELECT asiento FROM asientos_vendidos WHERE venta_id = v.id
+		UNION SELECT asiento FROM asientos_anulados WHERE venta_id = v.id ORDER BY 1)::int[],
+	v.total_centimos::bigint, v.creado_en, v.canal, p.medio, COALESCE(t.nombre, ''),
+	EXISTS (SELECT 1 FROM embarques e WHERE e.venta_id = v.id),
+	a.motivo, a.hecho_en, p.estado = 'devuelto'
+FROM ventas v
+JOIN pagos p ON p.id = v.pago_id
+JOIN salidas s ON s.id = v.salida_id
+JOIN paradas po ON po.ruta_id = s.ruta_id AND po.orden = v.origen
+JOIN terminales o ON o.id = po.terminal_id
+JOIN paradas pd ON pd.ruta_id = s.ruta_id AND pd.orden = v.destino
+JOIN terminales d ON d.id = pd.terminal_id
+LEFT JOIN cajas c ON c.id = v.caja_id
+LEFT JOIN terminales t ON t.id = c.terminal_id
+LEFT JOIN anulaciones a ON a.venta_id = v.id
+WHERE v.codigo = $1`
+
+func (r *Repositorio) PorAnular(ctx context.Context, codigo string) (dominio.VentaPorAnular, error) {
+	var (
+		venta    dominio.VentaPorAnular
+		motivo   *string
+		hechaEn  *time.Time
+		devuelto bool
+	)
+	err := r.pool.QueryRow(ctx, porAnular, codigo).Scan(&venta.ID, &venta.Codigo, &venta.Origen, &venta.Destino, &venta.SaleEn, &venta.Asientos,
+		&venta.TotalCentimos, &venta.VendidaEn, &venta.Canal, &venta.Medio, &venta.Terminal, &venta.Embarcada, &motivo, &hechaEn, &devuelto)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dominio.VentaPorAnular{}, dominio.ErrVentaNoExiste
+	}
+	if err != nil {
+		return dominio.VentaPorAnular{}, fmt.Errorf("leer la venta %s: %w", codigo, err)
+	}
+	if motivo != nil && hechaEn != nil {
+		venta.Anulacion = &dominio.Anulacion{Motivo: *motivo, HechaEn: *hechaEn, Devolucion: dominio.DevolucionDe(venta.Medio, devuelto)}
+	}
+	return venta, nil
+}
+
 // Anular guarda la anulación, libera los asientos, saca el efectivo de una caja y deja VentaAnulada en
 // una sola transacción: nunca queda una venta anulada con sus asientos aún ocupados ni con su efectivo
 // sin devolver. La clave única de la anulación hace esperar a quien anule a la vez, y esa segunda

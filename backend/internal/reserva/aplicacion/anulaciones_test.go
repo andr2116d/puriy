@@ -21,12 +21,18 @@ type anuladorEnMemoria struct {
 	devueltas int
 	motivo    string
 	hechoPor  string
+	buscado   string
 }
 
 func (a *anuladorEnMemoria) Anular(_ context.Context, _, motivo, hechoPor string, _ time.Time) (dominio.VentaAnulada, error) {
 	a.anuladas++
 	a.motivo, a.hechoPor = motivo, hechoPor
 	return dominio.VentaAnulada{Titular: "cuenta:ana", Medio: cmp.Or(a.medio, caja.EnLinea), CargoID: a.cargo}, a.alAnular
+}
+
+func (a *anuladorEnMemoria) PorAnular(_ context.Context, codigo string) (dominio.VentaPorAnular, error) {
+	a.buscado = codigo
+	return dominio.VentaPorAnular{Codigo: codigo}, nil
 }
 
 func (a *anuladorEnMemoria) Devuelta(context.Context, string) error {
@@ -128,6 +134,28 @@ func TestAnular(t *testing.T) {
 		_, err := anular(t, anulador, &pasarelaFalsa{}, false, strings.Repeat("ñ", dominio.MaximoMotivo+1))
 		if !errors.Is(err, dominio.ErrMotivoLargo) || anulador.anuladas != 1 {
 			t.Errorf("err = %v, anuladas = %d; quiere %v y una sola", err, anulador.anuladas, dominio.ErrMotivoLargo)
+		}
+	})
+}
+
+func TestBuscarUnaVentaPorAnular(t *testing.T) {
+	buscar := func(codigo string) (*anuladorEnMemoria, error) {
+		anulador := &anuladorEnMemoria{}
+		_, err := aplicacion.NuevasAnulaciones(anulador, embarquesFalsos{}, &pasarelaFalsa{}, resumenesEnMemoria{}, time.Now).Buscar(t.Context(), codigo)
+		return anulador, err
+	}
+
+	t.Run("acepta el código en minúsculas y con espacios a los lados", func(t *testing.T) {
+		if anulador, err := buscar(" k7q2mp "); err != nil || anulador.buscado != "K7Q2MP" {
+			t.Errorf("Buscar() buscó %q, %v; quiere K7Q2MP", anulador.buscado, err)
+		}
+	})
+
+	t.Run("lo que no es un código no llega a la base", func(t *testing.T) {
+		for _, codigo := range []string{"", "K7Q2", "K7Q2MPX", "K7Q2M%"} {
+			if anulador, err := buscar(codigo); !errors.Is(err, dominio.ErrVentaNoExiste) || anulador.buscado != "" {
+				t.Errorf("Buscar(%q) buscó %q, %v; quiere %v", codigo, anulador.buscado, err, dominio.ErrVentaNoExiste)
+			}
 		}
 	})
 }
