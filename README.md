@@ -237,7 +237,7 @@ Solo el rol `supervisor` anula, y para entrar ya pasó por el segundo factor que
   - **Con el POS o con Yape en la terminal**: el cobro no pasó por la pasarela, por eso el personal hace la devolución con el mismo POS o el mismo Yape, y la pantalla lo avisa.
 - **Los avisos**: sale la nota de crédito y, con ella, el correo al pasajero.
 - **Lo que no se anula**: una venta ya embarcada o ya anulada. Si dos personas la anulan a la vez, una termina y la otra recibe un 409, con una sola devolución.
-- **El registro**: `anulaciones` guarda quién, cuándo y por qué, y la base no deja cambiarlo ni borrarlo. El motivo tiene hasta 80 caracteres, porque entra en una línea de la nota de crédito.
+- **El registro**: `anulaciones` guarda quién, cuándo y por qué. El usuario de la base con el que corre la API no tiene permiso para cambiarlo ni borrarlo. El motivo tiene hasta 80 caracteres, porque entra en una línea de la nota de crédito.
 - **Alarma**: `devolucion-pendiente` suena mientras la pasarela siga sin devolver el dinero de alguna venta, y se apaga cuando ya no queda ninguna.
 
 Para probarlo en local se crea una cuenta en el grupo `supervisor`, como explica «Iniciar sesión en local».
