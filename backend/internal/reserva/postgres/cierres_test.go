@@ -7,8 +7,12 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	manifiesto "github.com/andr2116d/puriy/backend/internal/manifiesto/aplicacion"
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
+	"github.com/andr2116d/puriy/backend/internal/reserva/postgres"
 )
+
+var _ manifiesto.Cierres = (*postgres.Repositorio)(nil)
 
 // La salida de prueba parte de Lima a las 01:00 UTC del 11 de enero y pasa por Chiclayo, la última
 // parada donde alguien sube, a las 07:00 UTC.
