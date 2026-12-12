@@ -79,12 +79,17 @@ module "identidad" {
   }
 }
 
+# Las pruebas de carga corren en QA desde una sola máquina: un feriado de 1 800 personas manda unos
+# 150 000 pedidos cada 5 minutos, y 300 compras a la vez pasan de los 10 000 intentos de apartar. Con
+# los límites de prod, el WAF bloquearía o desafiaría a k6 y la prueba no mediría la API.
 module "proteccion" {
   source = "../../modulos/proteccion"
 
-  proyecto            = local.proyecto
-  entorno             = local.entorno
-  retencion_logs_dias = 90
+  proyecto                         = local.proyecto
+  entorno                          = local.entorno
+  retencion_logs_dias              = 90
+  limite_api_por_ip                = 300000
+  limite_compras_sin_cuenta_por_ip = 20000
 }
 
 module "api" {
