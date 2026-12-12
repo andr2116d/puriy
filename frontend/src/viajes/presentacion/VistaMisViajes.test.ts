@@ -11,6 +11,8 @@ import { crearRuteador } from '../../router'
 import type { Resumen } from '../aplicacion/resumen'
 import type { Viajes } from '../aplicacion/viajes'
 import type { PaginaDeViajes, Viaje } from '../dominio/viaje'
+import type { Persona } from '../../reserva/dominio/viajeros'
+import { llavePasajeros } from '../../reserva/presentacion/llavePasajeros'
 import { llaveResumen } from './llaveResumen'
 import { llaveViajes } from './llaveViajes'
 
@@ -41,6 +43,7 @@ async function montar(
   abrirPanel: Acceso['abrirPanel'] = async () => 'Mis viajes',
   misViajes: Viajes['misViajes'] = sinViajes,
   miResumen: Resumen['miResumen'] = sinResumen,
+  frecuentes: () => Promise<Persona[]> = async () => [],
 ) {
   const acceso = {
     sesionVigente: vi.fn<Acceso['sesionVigente']>(async () => ({
@@ -63,6 +66,7 @@ async function montar(
         [llaveAcceso as symbol]: acceso,
         [llaveViajes as symbol]: servicio,
         [llaveResumen as symbol]: servicioResumen,
+        [llavePasajeros as symbol]: { frecuentes },
       },
     },
   })
@@ -98,6 +102,30 @@ describe('VistaMisViajes', () => {
     expect(app.find('[data-test="resumen-error"]').exists()).toBe(true)
     expect(app.find('[data-test="viaje"]').exists()).toBe(true)
   })
+
+  it('muestra los pasajeros frecuentes con su documento tapado', async () => {
+    const ana: Persona = { tipoDocumento: 'DNI', numeroDocumento: '45678912', nombres: 'Ana', apellidos: 'Torres', fechaNacimiento: '1990-03-02' }
+    const { app } = await montar(undefined, undefined, undefined, async () => [ana])
+
+    const seccion = app.find('[data-test="pasajeros-frecuentes"]').text()
+    expect(seccion).toContain('Ana Torres')
+    expect(seccion).toContain('•••• 8912')
+    expect(seccion).not.toContain('45678912')
+  })
+
+  it('sin pasajeros frecuentes no muestra la sección', async () => {
+    const { app } = await montar()
+
+    expect(app.find('[data-test="pasajeros-frecuentes"]').exists()).toBe(false)
+  })
+
+  it('un viaje con el pago en revisión no ofrece descargas', async () => {
+    const { app } = await montar(undefined, async () => ({ viajes: [{ ...viaje(''), estado: 'en_revision' }], hayMas: false }))
+
+    expect(app.find('[data-test="en-revision"]').exists()).toBe(true)
+    expect(app.text()).not.toContain('Comprobante de pago')
+  })
+
   it('recibe a la pasajera con su historial', async () => {
     const { app } = await montar()
 
