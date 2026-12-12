@@ -41,6 +41,8 @@ type configuracionCuentas struct {
 	clientePasajeros string
 	// remitente es la única dirección desde la que el rol de la API puede mandar correos.
 	remitente string
+	// configuracion es el configuration set de SES que avisa los rebotes; en local no hay.
+	configuracion string
 	// proxiesConfiables son los saltos que agregan una IP al final de X-Forwarded-For: CloudFront
 	// y el balanceador en AWS, ninguno en local.
 	proxiesConfiables int
@@ -124,6 +126,7 @@ func leerCuentas(variable func(string) string) (configuracionCuentas, error) {
 	if cuentas.remitente, err = requerida(variable, "CORREO_REMITENTE"); err != nil {
 		return configuracionCuentas{}, err
 	}
+	cuentas.configuracion = variable("CORREO_CONFIGURACION")
 	if texto := variable("PROXIES_CONFIABLES"); texto != "" {
 		cuentas.proxiesConfiables, err = strconv.Atoi(texto)
 		if err != nil || cuentas.proxiesConfiables < 0 {
