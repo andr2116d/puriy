@@ -453,7 +453,7 @@ module "generar_boleto" {
   descripcion            = "Arma el boleto de cada pasajero de una venta confirmada, con su QR firmado."
   memoria_mb             = 256
   tiempo_limite_segundos = 30
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 365
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/generar-boleto/${var.etiqueta_backend}.zip"
@@ -500,7 +500,7 @@ module "generar_manifiesto" {
   descripcion            = "Cierra el embarque de las salidas que ya pasaron y guarda su manifiesto."
   tiempo_limite_segundos = 120
   memoria_mb             = 256
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 365
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/generar-manifiesto/${var.etiqueta_backend}.zip"
@@ -689,7 +689,7 @@ module "vincular_compras" {
   descripcion            = "Pasa a cada cuenta nueva las compras que su dueño hizo antes sin cuenta."
   memoria_mb             = 128
   tiempo_limite_segundos = 30
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 365
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/vincular-compras/${var.etiqueta_backend}.zip"
