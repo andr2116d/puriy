@@ -57,6 +57,12 @@ resource "aws_s3_object" "generar_boleto" {
   source = "${var.carpeta_funciones}/generar-boleto.zip"
 }
 
+resource "aws_s3_object" "enviar_correo" {
+  bucket = aws_s3_bucket.artefactos.id
+  key    = "lambdas/enviar-correo/${filemd5("${var.carpeta_funciones}/enviar-correo.zip")}.zip"
+  source = "${var.carpeta_funciones}/enviar-correo.zip"
+}
+
 resource "aws_s3_object" "generar_manifiesto" {
   bucket = aws_s3_bucket.artefactos.id
   key    = "lambdas/generar-manifiesto/${filemd5("${var.carpeta_funciones}/generar-manifiesto.zip")}.zip"
