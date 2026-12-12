@@ -53,6 +53,11 @@ export function crearRuteador({ acceso, historial = createWebHistory(import.meta
         component: () => import('./reserva/presentacion/VistaPago.vue'),
       },
       {
+        path: '/pagar/:compra',
+        name: 'enlace-de-pago',
+        component: () => import('./reserva/presentacion/VistaEnlace.vue'),
+      },
+      {
         path: '/mis-compras',
         name: 'mis-compras',
         component: () => import('./reserva/presentacion/VistaMisCompras.vue'),
