@@ -75,7 +75,8 @@ function asientosLibres(viaje) {
   if (mapa.status !== 200) return []
   return mapa
     .json('asientos')
-    .filter((asiento) => asiento.estado === 'libre')
+    // Un asiento preferencial pide decir que el pasajero lo necesita; se disputan solo los comunes.
+    .filter((asiento) => asiento.estado === 'libre' && !asiento.preferencial)
     .map((asiento) => asiento.numero)
 }
 
@@ -132,7 +133,7 @@ function comprar({ asiento, compra }, sesion) {
       pasajeros: [
         { asiento, tipoDocumento: 'DNI', numeroDocumento: documento, nombres: 'Prueba', apellidos: `Carga ${__VU}`, fechaNacimiento: '1990-05-17' },
       ],
-      contacto: { correo: `carga${__VU}@example.com`, celular: `9${documento}` },
+      contacto: { correo: `carga${__VU}@example.com`, celular: `9${documento}`, tipoDocumento: 'DNI', numeroDocumento: documento },
     }),
     { headers: cabeceras, tags: { nombre: 'datos' } },
   )
