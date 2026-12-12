@@ -1,0 +1,153 @@
+// Package aplicacion manda a quien compró el correo con los boletos y el comprobante de su venta.
+package aplicacion
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	boleto "github.com/andr2116d/puriy/backend/internal/boleto/aplicacion"
+	boletodominio "github.com/andr2116d/puriy/backend/internal/boleto/dominio"
+	"github.com/andr2116d/puriy/backend/internal/correo/dominio"
+)
+
+const tipoPDF = "application/pdf"
+
+// ErrSinCorreo avisa que el contacto de la venta no tiene a quién mandar.
+var ErrSinCorreo = errors.New("el contacto de la venta no tiene correo")
+
+// Viajes lee el viaje de la venta y sus asientos vendidos; lo cumple el repositorio de boletos.
+type Viajes interface {
+	Venta(ctx context.Context, ventaID string) (boleto.Venta, error)
+}
+
+// ComprobanteDeVenta es la boleta o la factura de la venta y la ruta de su PDF.
+type ComprobanteDeVenta struct {
+	Tipo    string
+	Codigo  string
+	PDF     string
+	Emitido bool
+}
+
+// DatosDeVenta es lo que el correo necesita de la venta además del viaje: el contacto cifrado y el
+// comprobante.
+type DatosDeVenta struct {
+	Contacto    []byte
+	Comprobante ComprobanteDeVenta
+}
+
+type Ventas interface {
+	Datos(ctx context.Context, ventaID string) (DatosDeVenta, error)
+	// Reservar anota que el correo de la venta se va a mandar. Devuelve false si ya estaba anotado.
+	Reservar(ctx context.Context, ventaID string, ahora time.Time) (bool, error)
+	// Soltar borra la anotación, para que un reintento lo vuelva a mandar.
+	Soltar(ctx context.Context, ventaID string) error
+}
+
+type Descifrador interface {
+	Descifrar(ctx context.Context, datos []byte) ([]byte, error)
+}
+
+type Archivos interface {
+	Leer(ctx context.Context, clave string) ([]byte, error)
+}
+
+type Cartero interface {
+	Mandar(ctx context.Context, correo dominio.Correo) error
+}
+
+type Envio struct {
+	viajes      Viajes
+	ventas      Ventas
+	descifrador Descifrador
+	archivos    Archivos
+	cartero     Cartero
+	ahora       func() time.Time
+}
+
+func NuevoEnvio(viajes Viajes, ventas Ventas, descifrador Descifrador, archivos Archivos, cartero Cartero, ahora func() time.Time) *Envio {
+	return &Envio{viajes: viajes, ventas: ventas, descifrador: descifrador, archivos: archivos, cartero: cartero, ahora: ahora}
+}
+
+// Enviar manda el correo cuando ya están los boletos de todos los pasajeros y el comprobante. Lo
+// llaman BoletoGenerado y ComprobanteEmitido: el primero que llega encuentra al otro sin terminar y
+// espera, y el segundo lo manda. La venta se anota antes de mandar, así un evento repetido no manda
+// dos correos; si mandar falla, se suelta y el error vuelve para que la cola lo reintente.
+func (e *Envio) Enviar(ctx context.Context, ventaID string) error {
+	viaje, err := e.viajes.Venta(ctx, ventaID)
+	if err != nil {
+		return err
+	}
+	if len(viaje.Asientos) == 0 {
+		slog.InfoContext(ctx, "venta sin asientos vendidos, no lleva correo", "ventaID", ventaID)
+		return nil
+	}
+	for _, asiento := range viaje.Asientos {
+		if !asiento.Generado {
+			slog.InfoContext(ctx, "el correo espera los boletos que faltan", "ventaID", ventaID)
+			return nil
+		}
+	}
+	datos, err := e.ventas.Datos(ctx, ventaID)
+	if err != nil {
+		return err
+	}
+	if !datos.Comprobante.Emitido {
+		slog.InfoContext(ctx, "el correo espera el comprobante", "ventaID", ventaID)
+		return nil
+	}
+	para, err := e.correoDelContacto(ctx, datos.Contacto)
+	if err != nil {
+		return err
+	}
+	reservada, err := e.ventas.Reservar(ctx, ventaID, e.ahora())
+	if err != nil || !reservada {
+		return err
+	}
+	if err := e.mandar(ctx, para, viaje, datos.Comprobante); err != nil {
+		return errors.Join(err, e.ventas.Soltar(ctx, ventaID))
+	}
+	return nil
+}
+
+func (e *Envio) correoDelContacto(ctx context.Context, cifrado []byte) (string, error) {
+	texto, err := e.descifrador.Descifrar(ctx, cifrado)
+	if err != nil {
+		return "", fmt.Errorf("descifrar el contacto: %w", err)
+	}
+	var contacto struct{ Correo string }
+	if err := json.Unmarshal(texto, &contacto); err != nil {
+		return "", fmt.Errorf("leer el contacto: %w", err)
+	}
+	if contacto.Correo == "" {
+		return "", ErrSinCorreo
+	}
+	return contacto.Correo, nil
+}
+
+func (e *Envio) mandar(ctx context.Context, para string, viaje boleto.Venta, comprobante ComprobanteDeVenta) error {
+	boletos := make([]boletodominio.Boleto, 0, len(viaje.Asientos))
+	adjuntos := make([]dominio.Adjunto, 0, len(viaje.Asientos)+1)
+	for _, asiento := range viaje.Asientos {
+		b, err := boleto.Armar(ctx, e.descifrador, viaje, asiento)
+		if err != nil {
+			return fmt.Errorf("armar el boleto del asiento %d: %w", asiento.Numero, err)
+		}
+		contenido, err := e.archivos.Leer(ctx, b.Clave())
+		if err != nil {
+			return fmt.Errorf("leer el boleto del asiento %d: %w", asiento.Numero, err)
+		}
+		boletos = append(boletos, b)
+		adjuntos = append(adjuntos, dominio.Adjunto{Nombre: dominio.NombreDelBoleto(b.Asiento), Tipo: tipoPDF, Contenido: contenido})
+	}
+	delComprobante := dominio.Comprobante{Tipo: comprobante.Tipo, Codigo: comprobante.Codigo}
+	contenido, err := e.archivos.Leer(ctx, comprobante.PDF)
+	if err != nil {
+		return fmt.Errorf("leer el comprobante %s: %w", comprobante.Codigo, err)
+	}
+	adjuntos = append(adjuntos, dominio.Adjunto{Nombre: dominio.NombreDelComprobante(delComprobante), Tipo: tipoPDF, Contenido: contenido})
+	return e.cartero.Mandar(ctx, dominio.DeLaVenta(para, boletos, delComprobante, adjuntos))
+}
