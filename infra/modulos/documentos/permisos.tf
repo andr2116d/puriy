@@ -1,8 +1,9 @@
 locals {
-  # Los archivos de cada venta van juntos, bajo ventas/<venta>/, y los boletos aparte, bajo
-  # boletos/<venta>/, porque los escribe otra Lambda.
+  # Los archivos de cada venta van juntos, bajo ventas/<venta>/; los boletos aparte, bajo
+  # boletos/<venta>/, y los manifiestos bajo salidas/<salida>/, porque los escribe otra Lambda.
   prefijo_ventas  = "ventas/"
   prefijo_boletos = "boletos/"
+  prefijo_salidas = "salidas/"
 }
 
 data "aws_region" "this" {}
@@ -74,6 +75,38 @@ data "aws_iam_policy_document" "generar_boleto" {
   }
 
   # El boleto lleva el nombre y el documento del pasajero, que la venta guarda cifrados.
+  dynamic "statement" {
+    for_each = var.llave_datos_arn == null ? [] : [var.llave_datos_arn]
+
+    content {
+      sid       = "DescifrarLosDatosDeLosPasajeros"
+      actions   = ["kms:Decrypt"]
+      resources = [statement.value]
+    }
+  }
+}
+
+# Lo que necesita la Lambda generar-manifiesto: guardar el PDF de cada salida y leer los datos de los
+# pasajeros que subieron.
+data "aws_iam_policy_document" "generar_manifiesto" {
+  statement {
+    sid       = "SubirElManifiestoDeCadaSalida"
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.this.arn}/${local.prefijo_salidas}*"]
+  }
+
+  statement {
+    sid       = "CifrarLosManifiestosConLaLlave"
+    actions   = ["kms:GenerateDataKey"]
+    resources = [aws_kms_key.this.arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["s3.${data.aws_region.this.region}.amazonaws.com"]
+    }
+  }
+
   dynamic "statement" {
     for_each = var.llave_datos_arn == null ? [] : [var.llave_datos_arn]
 

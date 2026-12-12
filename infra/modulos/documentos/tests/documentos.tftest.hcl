@@ -232,3 +232,40 @@ run "sin_la_api_nadie_mas_verifica" {
     error_message = "Sin la API, como en local, la llave no le da a nadie más el permiso de verificar."
   }
 }
+
+run "la_lambda_del_manifiesto_solo_escribe_bajo_salidas" {
+  command = apply
+
+  variables {
+    llave_datos_arn = "arn:aws:kms:sa-east-1:123456789012:key/11111111-1111-1111-1111-111111111111"
+  }
+
+  assert {
+    condition = anytrue([
+      for sentencia in data.aws_iam_policy_document.generar_manifiesto.statement :
+      sentencia.actions == toset(["s3:PutObject"]) && sentencia.resources == toset(["arn:aws:s3:::puriy-project-dev-documentos-123456789012/salidas/*"])
+    ])
+    error_message = "La Lambda solo debe escribir los manifiestos bajo salidas/, no los comprobantes ni los boletos."
+  }
+
+  assert {
+    condition = anytrue([
+      for sentencia in data.aws_iam_policy_document.generar_manifiesto.statement :
+      sentencia.actions == toset(["kms:Decrypt"]) && sentencia.resources == toset([var.llave_datos_arn])
+    ])
+    error_message = "El manifiesto lleva el nombre y el documento de cada pasajero, que se guardan cifrados."
+  }
+
+  assert {
+    condition = !anytrue([
+      for sentencia in data.aws_iam_policy_document.generar_manifiesto.statement :
+      contains(sentencia.actions, "kms:Sign") || contains(sentencia.actions, "secretsmanager:GetSecretValue")
+    ])
+    error_message = "La Lambda del manifiesto no firma boletos ni lee la credencial del proveedor."
+  }
+
+  assert {
+    condition     = output.permisos_generar_manifiesto_json == data.aws_iam_policy_document.generar_manifiesto.json
+    error_message = "El módulo debe entregar la política de la Lambda que guarda los manifiestos."
+  }
+}
