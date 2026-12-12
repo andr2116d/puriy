@@ -1,0 +1,52 @@
+name: Infracost
+
+on:
+  workflow_call:
+    secrets:
+      INFRACOST_API_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  infracost:
+    name: Infracost
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: head
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          path: base
+
+      # La API de Infracost a veces no responde a tiempo, y un corte así no debe bloquear el PR;
+      # si el segundo intento también falla, el check falla.
+      - name: Comparar el costo con la rama de destino
+        id: primer_intento
+        continue-on-error: true
+        uses: infracost/actions/diff@v5
+        env:
+          # Solo se comenta en el PR; los resultados no se suben al dashboard de Infracost.
+          INFRACOST_CI_DISABLE_DASHBOARD: "true"
+        with:
+          api-key: ${{ secrets.INFRACOST_API_KEY }}
+          base-path: base
+          head-path: head
+
+      - name: Reintentar la comparación del costo
+        if: ${{ steps.primer_intento.outcome == 'failure' }}
+        uses: infracost/actions/diff@v5
+        env:
+          INFRACOST_CI_DISABLE_DASHBOARD: "true"
+        with:
+          api-key: ${{ secrets.INFRACOST_API_KEY }}
+          base-path: base
+          head-path: head

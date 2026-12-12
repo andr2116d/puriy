@@ -1,0 +1,100 @@
+name: PR
+
+on:
+  pull_request:
+    branches: [dev, qa, main]
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  estructura:
+    name: Estructura
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Origen del PR
+        env:
+          ORIGEN: ${{ github.head_ref }}
+          DESTINO: ${{ github.base_ref }}
+        run: .github/scripts/revisar-origen.sh
+
+      - name: Nombre de la rama
+        if: ${{ !cancelled() }}
+        env:
+          RAMA: ${{ github.head_ref }}
+        run: .github/scripts/revisar-rama.sh
+
+      - name: Título
+        if: ${{ !cancelled() }}
+        env:
+          TITULO: ${{ github.event.pull_request.title }}
+        run: printf '%s\n' "$TITULO" | npx commitlint --verbose
+
+      - name: Descripción
+        if: ${{ !cancelled() }}
+        env:
+          DESCRIPCION: ${{ github.event.pull_request.body }}
+        run: .github/scripts/revisar-descripcion.sh
+
+  commits:
+    name: Commits
+    uses: ./.github/workflows/commits.yml
+    with:
+      desde: ${{ github.event.pull_request.base.sha }}
+      hasta: ${{ github.event.pull_request.head.sha }}
+      # Un fork puede llamar dev a su rama: solo cuenta como promoción la que sale de este repo.
+      promocion: ${{ github.event.pull_request.head.repo.full_name == github.repository && ((github.head_ref == 'dev' && github.base_ref == 'qa') || (github.head_ref == 'qa' && github.base_ref == 'main')) }}
+
+  secretos:
+    name: Secretos
+    uses: ./.github/workflows/secretos.yml
+    with:
+      desde: ${{ github.event.pull_request.base.sha }}
+      hasta: ${{ github.event.pull_request.head.sha }}
+
+  checkov:
+    name: Checkov
+    uses: ./.github/workflows/checkov.yml
+    permissions:
+      contents: read
+      pull-requests: write
+      security-events: write
+
+  trivy:
+    name: Trivy
+    uses: ./.github/workflows/trivy.yml
+    permissions:
+      contents: read
+      pull-requests: write
+      security-events: write
+
+  infracost:
+    name: Infracost
+    uses: ./.github/workflows/infracost.yml
+    permissions:
+      contents: read
+      pull-requests: write
+    secrets:
+      INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
+
+  imagen-api:
+    name: Imagen de la API
+    uses: ./.github/workflows/imagen-api.yml
+    permissions:
+      contents: read
+      pull-requests: write
+      security-events: write

@@ -1,0 +1,12 @@
+{
+  "cognito": {
+    "region": "sa-east-1",
+    "endpoint": "http://localhost:4566",
+    "clientePasajeros": "pasajeroslocal",
+    "clientePersonal": "personallocal"
+  },
+  "tiempoReal": {
+    "host": "tiemporeallocal.appsync-api.localhost.localstack.cloud:4566",
+    "url": "ws://tiemporeallocal.appsync-realtime-api.localhost.localstack.cloud:4566/event/realtime"
+  }
+}

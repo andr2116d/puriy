@@ -1,0 +1,55 @@
+name: Checkov
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checkov:
+    name: Checkov
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Analizar el Terraform
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo bridgecrew/checkov:3.4.14 \
+            -d infra --framework terraform --external-checks-dir .github/checkov -o json -o sarif \
+            --output-file-path resultados-checkov --soft-fail
+
+      # Code scanning muestra como abierta cada excepción justificada, aunque el SARIF la marque
+      # como suprimida; por eso solo se sube lo que de verdad falla. El archivo va fuera de
+      # resultados-checkov porque esa carpeta la crea Docker como root.
+      - name: Dejar en el SARIF solo los problemas sin excepción
+        run: |
+          jq '.runs[].results |= map(select((.suppressions // []) | length == 0))' \
+            resultados-checkov/results_sarif.sarif > problemas-checkov.sarif
+
+      - name: Marcar los problemas en el código del PR
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: problemas-checkov.sarif
+          category: checkov
+
+      - name: Comentar el resultado en el PR
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          .github/scripts/informe-checkov.sh resultados-checkov/results_json.json > comentario.md || true
+          .github/scripts/comentar-pr.sh checkov comentario.md
+
+      - name: Fallar si quedan problemas sin corregir
+        run: |
+          if ! .github/scripts/informe-checkov.sh resultados-checkov/results_json.json > /dev/null; then
+            echo "::error::Checkov encontró problemas en la infraestructura. El detalle está en el comentario del PR."
+            exit 1
+          fi

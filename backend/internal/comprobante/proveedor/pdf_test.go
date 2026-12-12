@@ -1,0 +1,44 @@
+package proveedor_test
+
+import (
+	"bytes"
+	"testing"
+
+	"github.com/andr2116d/puriy/backend/internal/comprobante/proveedor"
+)
+
+func TestPDF(t *testing.T) {
+	casos := []struct {
+		nombre string
+		pdf    []byte
+		quiere []string
+	}{
+		{"la boleta", proveedor.PDF(boleta(), ""), []string{
+			"BOLETA DE VENTA ELECTR\xd3NICA", "B001-27", "Fecha de emisi\xf3n: 05/01/2027 10:30", "Cliente: DNI 45678912", "Ana Mar\xeda Quispe Rojas",
+			"Pasaje Lima - Trujillo, asiento 12", "S/ 45.00", "Total: S/ 83.05", "Operaci\xf3n exonerada del IGV",
+			"Reemplaza al boleto de viaje en papel.",
+		}},
+		{"la factura", proveedor.PDF(factura(), "Empresa de Prueba S.A.C."), []string{"FACTURA ELECTR\xd3NICA", "F001-27", "Cliente: RUC 20123456789", "Empresa de Prueba S.A.C."}},
+		{"la nota de crédito", proveedor.PDF(nota(), ""), []string{"NOTA DE CR\xc9DITO ELECTR\xd3NICA", "B001-28", "Anula B001-27: Anulaci\xf3n de la operaci\xf3n"}},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			if !bytes.HasPrefix(c.pdf, []byte("%PDF-1.4\n")) || !bytes.HasSuffix(c.pdf, []byte("%%EOF\n")) {
+				t.Fatalf("no empieza ni termina como un PDF:\n%s", c.pdf)
+			}
+			for _, parte := range c.quiere {
+				if !bytes.Contains(c.pdf, []byte("("+parte+")")) {
+					t.Errorf("falta el texto %q", parte)
+				}
+			}
+		})
+	}
+
+	t.Run("escapa los paréntesis del texto", func(t *testing.T) {
+		c := boleta()
+		c.Cliente.Nombre = `Ana (Anita) \ Quispe`
+		if pdf := proveedor.PDF(c, ""); !bytes.Contains(pdf, []byte(`(Ana \(Anita\) \\ Quispe)`)) {
+			t.Error("el nombre no va escapado")
+		}
+	})
+}

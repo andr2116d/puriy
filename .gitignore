@@ -14,7 +14,10 @@ coverage/
 *.tfstate.*
 *.tfplan
 .terraform.tfstate.lock.info
+infra/modulos/*/.terraform.lock.hcl
 terraform.tfvars
 *.auto.tfvars
 
 backend/bin/
+
+__pycache__/

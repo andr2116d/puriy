@@ -1,0 +1,51 @@
+name: Apagado nocturno
+
+# Dev se destruye a la medianoche de Lima para no pagar la noche entera, y el despliegue de las 7 lo
+# vuelve a crear. El segundo horario repite el borrado por si el primero quedó cancelado en la cola
+# detrás de un despliegue; si dev ya no existe, no hace nada.
+on:
+  schedule:
+    - cron: "0 5 * * *"
+    - cron: "30 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Comparte la cola con el despliegue de dev: nunca se destruye mientras se despliega.
+concurrency:
+  group: despliegue-dev
+  cancel-in-progress: false
+
+env:
+  TF_VAR_cuenta_id: ${{ vars.CUENTA_AWS_ID }}
+
+jobs:
+  destruir:
+    name: Destruir dev
+    if: github.ref_name == 'dev'
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROL_DESPLIEGUE_ARN }}
+          aws-region: sa-east-1
+
+      - name: Calcular la etiqueta del backend
+        run: echo "TF_VAR_etiqueta_backend=$(git rev-parse HEAD:backend)" >> "$GITHUB_ENV"
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: Destruir el entorno
+        run: |
+          terraform -chdir=infra/entornos/dev init -input=false -lockfile=readonly
+          terraform -chdir=infra/entornos/dev destroy -input=false -auto-approve

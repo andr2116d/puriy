@@ -1,0 +1,79 @@
+name: Commits
+
+on:
+  workflow_call:
+    inputs:
+      desde:
+        description: Commit base del PR.
+        type: string
+        required: true
+      hasta:
+        description: Último commit del PR.
+        type: string
+        required: true
+      promocion:
+        description: Si el PR lleva una rama de entorno a la siguiente, como dev a qa.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  commits:
+    name: Commits
+    runs-on: ubuntu-latest
+    env:
+      DESDE: ${{ inputs.desde }}
+      HASTA: ${{ inputs.hasta }}
+      PROMOCION: ${{ inputs.promocion }}
+      MINIMO_COMMITS: 3
+      MAXIMO_ARCHIVOS: 99
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Formato de los mensajes
+        run: npx commitlint --from "$DESDE" --to "$HASTA" --verbose
+
+      - name: Sin co-autoría
+        if: ${{ !cancelled() }}
+        run: |
+          if git log --format=%B "$DESDE..$HASTA" | grep -i -q '^co-authored-by:'; then
+            echo "::error::Hay commits con Co-authored-by; los commits van sin co-autoría."
+            exit 1
+          fi
+
+      - name: Cantidad de commits
+        if: ${{ !cancelled() }}
+        run: |
+          cantidad=$(git rev-list --count --no-merges "$DESDE..$HASTA")
+          if [ "$cantidad" -lt "$MINIMO_COMMITS" ]; then
+            echo "::error::El PR tiene $cantidad commits y el mínimo es $MINIMO_COMMITS; el trabajo se parte en commits atómicos."
+            exit 1
+          fi
+
+      - name: Archivos por commit
+        if: ${{ !cancelled() }}
+        run: |
+          errores=0
+          for commit in $(git rev-list --no-merges "$DESDE..$HASTA"); do
+            archivos=$(git diff-tree --no-commit-id --name-only -r --root "$commit" | wc -l)
+            if [ "$archivos" -gt "$MAXIMO_ARCHIVOS" ]; then
+              echo "::error::El commit $(git log -1 --format='%h "%s"' "$commit") toca $archivos archivos y el máximo es $MAXIMO_ARCHIVOS."
+              errores=1
+            fi
+          done
+          exit "$errores"
+
+      - name: Archivos prohibidos
+        if: ${{ !cancelled() }}
+        run: .github/scripts/revisar-archivos.sh

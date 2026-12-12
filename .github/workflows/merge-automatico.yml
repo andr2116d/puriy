@@ -1,0 +1,66 @@
+name: Merge automático
+
+on:
+  pull_request:
+    branches: [dev, qa]
+    types: [opened, reopened, ready_for_review, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-automatico-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  merge-automatico:
+    name: Merge automático
+    if: >-
+      !github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+
+      # Si el último despliegue de la rama falló, lo que se mergee no llega a AWS y tapa el error con
+      # más cambios sin probar; el PR espera a que el despliegue vuelva a pasar o al dueño del repo.
+      - name: Revisar el último despliegue de la rama
+        id: despliegue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RAMA: ${{ github.event.pull_request.base.ref }}
+        run: |
+          conclusion=$(gh run list --workflow despliegue.yml --branch "$RAMA" --status completed --limit 1 --json conclusion -q '.[0].conclusion')
+          echo "conclusion=$conclusion" >> "$GITHUB_OUTPUT"
+
+      # El merge se hace con la app y no con el token por defecto, porque un merge hecho con ese token
+      # no dispara otros workflows, como el que borra la rama.
+      - uses: actions/create-github-app-token@v3
+        id: app
+        with:
+          client-id: ${{ vars.MERGE_AUTOMATICO_CLIENT_ID }}
+          private-key: ${{ secrets.MERGE_AUTOMATICO_LLAVE_PRIVADA }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Activar o desactivar el merge automático
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ github.event.pull_request.html_url }}
+          DESPLIEGUE: ${{ steps.despliegue.outputs.conclusion }}
+        run: |
+          if [[ "$DESPLIEGUE" == failure ]]; then
+            echo "::notice::El último despliegue de la rama falló; el PR espera a que vuelva a pasar o a la aprobación del dueño del repo."
+            gh pr merge "$PR" --disable-auto || true
+            exit 0
+          fi
+          sensibles=$(gh pr diff "$PR" --name-only | .github/scripts/toca-zonas-sensibles.sh)
+          if [[ -n "$sensibles" ]]; then
+            echo "::notice::El PR toca zonas sensibles y espera la aprobación del dueño del repo: $(echo "$sensibles" | tr '\n' ' ')"
+            gh pr merge "$PR" --disable-auto || true
+            exit 0
+          fi
+          gh pr merge "$PR" --auto --merge

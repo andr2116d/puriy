@@ -82,6 +82,15 @@ jobs:
             terraform -chdir="$directorio" validate
           done
 
+      # Las pruebas usan el provider simulado: no necesitan credenciales ni crean nada en AWS. Las de
+      # cada entorno planean todo junto desde cero, como el primer despliegue de qa o prod.
+      - name: Pruebas
+        run: |
+          for directorio in infra/global infra/modulos/*/ infra/entornos/{dev,qa,prod}/; do
+            terraform -chdir="$directorio" init -backend=false -input=false
+            terraform -chdir="$directorio" test
+          done
+
       - uses: terraform-linters/setup-tflint@v6
         with:
           tflint_version: v0.66.0
@@ -93,6 +102,3 @@ jobs:
         run: |
           tflint --init
           tflint --recursive --config="$PWD/.tflint.hcl"
-
-      - name: Checkov
-        run: docker run --rm -v "$PWD/infra:/tf" bridgecrew/checkov:3.4.14 -d /tf --compact --quiet
