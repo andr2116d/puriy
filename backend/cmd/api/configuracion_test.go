@@ -79,6 +79,27 @@ func TestLeerConfiguracion(t *testing.T) {
 	}
 }
 
+func TestLeerConfiguracionDelCorreo(t *testing.T) {
+	t.Run("con el configuration set del entorno, los correos salen por él", func(t *testing.T) {
+		valores := completas()
+		valores["CORREO_CONFIGURACION"] = "puriy-project-dev-correo"
+
+		obtenida, err := leerConfiguracion(variables(valores))
+
+		if err != nil || obtenida.cuentas.configuracion != "puriy-project-dev-correo" {
+			t.Errorf("leerConfiguracion() = %q, %v, quiere puriy-project-dev-correo", obtenida.cuentas.configuracion, err)
+		}
+	})
+
+	t.Run("sin configuration set, como en local, igual arranca", func(t *testing.T) {
+		obtenida, err := leerConfiguracion(variables(completas()))
+
+		if err != nil || obtenida.cuentas.configuracion != "" {
+			t.Errorf("leerConfiguracion() = %q, %v, quiere vacío", obtenida.cuentas.configuracion, err)
+		}
+	})
+}
+
 func TestLeerConfiguracionConPuerto(t *testing.T) {
 	valores := completas()
 	valores["PUERTO"] = "9090"

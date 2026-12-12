@@ -25,7 +25,7 @@ func (c *clienteDePrueba) SendEmail(_ context.Context, pedido *sesv2.SendEmailIn
 func TestMandarCodigo(t *testing.T) {
 	t.Run("manda el código desde el remitente del entorno solo a la persona", func(t *testing.T) {
 		cliente := &clienteDePrueba{}
-		cartero := ses.NuevoCartero(cliente, "no-reply@dev.puriy.pe")
+		cartero := ses.NuevoCartero(cliente, "no-reply@dev.puriy.pe", "puriy-project-dev-correo")
 
 		if err := cartero.MandarCodigo(t.Context(), "ana@correo.pe", "000007"); err != nil {
 			t.Fatalf("MandarCodigo() = %v", err)
@@ -46,9 +46,29 @@ func TestMandarCodigo(t *testing.T) {
 		}
 	})
 
+	t.Run("sale por el configuration set, que avisa si el correo rebota", func(t *testing.T) {
+		cliente := &clienteDePrueba{}
+		if err := ses.NuevoCartero(cliente, "no-reply@dev.puriy.pe", "puriy-project-dev-correo").MandarCodigo(t.Context(), "ana@correo.pe", "000007"); err != nil {
+			t.Fatalf("MandarCodigo() = %v", err)
+		}
+		if aws.ToString(cliente.pedido.ConfigurationSetName) != "puriy-project-dev-correo" {
+			t.Errorf("configuration set = %q, quiere puriy-project-dev-correo", aws.ToString(cliente.pedido.ConfigurationSetName))
+		}
+	})
+
+	t.Run("sin configuration set, como en local, no nombra ninguno", func(t *testing.T) {
+		cliente := &clienteDePrueba{}
+		if err := ses.NuevoCartero(cliente, "no-reply@puriy.local", "").MandarCodigo(t.Context(), "ana@correo.pe", "000007"); err != nil {
+			t.Fatalf("MandarCodigo() = %v", err)
+		}
+		if cliente.pedido.ConfigurationSetName != nil {
+			t.Errorf("configuration set = %q, quiere ninguno", aws.ToString(cliente.pedido.ConfigurationSetName))
+		}
+	})
+
 	t.Run("si SES falla lo dice", func(t *testing.T) {
 		caido := errors.New("ses caído")
-		err := ses.NuevoCartero(&clienteDePrueba{err: caido}, "no-reply@dev.puriy.pe").MandarCodigo(t.Context(), "ana@correo.pe", "000007")
+		err := ses.NuevoCartero(&clienteDePrueba{err: caido}, "no-reply@dev.puriy.pe", "").MandarCodigo(t.Context(), "ana@correo.pe", "000007")
 		if !errors.Is(err, caido) {
 			t.Errorf("MandarCodigo() = %v, quiere el error de SES", err)
 		}

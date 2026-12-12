@@ -188,7 +188,7 @@ func serviciosDeCuentas(ctx context.Context, pool *pgxpool.Pool, config configur
 		Registros: cuentapostgres.NuevoRepositorio(pool),
 		Llaves:    reservakms.NuevasLlaves(awskms.NewFromConfig(aws), config.llaveDatos, config.llaveHuella),
 		Codigos:   cuentavalkey.NuevosCodigos(valkeyConectado),
-		Cartero:   cuentases.NuevoCartero(sesv2.NewFromConfig(aws), cuentas.remitente),
+		Cartero:   cuentases.NuevoCartero(sesv2.NewFromConfig(aws), cuentas.remitente, cuentas.configuracion),
 	}
 	return rutasDeCuentas{
 		cuentas:           cuentaaplicacion.NuevasCuentas(puertos, rand.Reader, time.Now),
