@@ -22,9 +22,20 @@ if [[ -n "$candidatos" ]]; then
   prohibidos=$(git check-ignore --no-index --stdin <<< "$candidatos" || true)
 fi
 
+# La documentación del repo es el README; la plantilla de los PR es la única otra excepción.
+documentos=$(grep -E '\.md$' <<< "$candidatos" | grep -vE '^(README\.md|\.github/.+\.md)$' || true)
+
+errores=0
 if [[ -n "$prohibidos" ]]; then
   while IFS= read -r archivo; do
     echo "::error file=$archivo::$archivo está en el .gitignore y no se sube al repo."
   done <<< "$prohibidos"
-  exit 1
+  errores=1
 fi
+if [[ -n "$documentos" ]]; then
+  while IFS= read -r archivo; do
+    echo "::error file=$archivo::La documentación va en el README.md; $archivo no se sube al repo."
+  done <<< "$documentos"
+  errores=1
+fi
+exit "$errores"

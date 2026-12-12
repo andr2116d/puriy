@@ -5,6 +5,7 @@ import (
 
 	"github.com/andr2116d/puriy/backend/internal/comprobante/dominio"
 	"github.com/andr2116d/puriy/backend/internal/pdf"
+	peru "github.com/andr2116d/puriy/backend/internal/peru/dominio"
 )
 
 var titulos = map[dominio.Tipo]string{
@@ -23,7 +24,7 @@ func PDF(c dominio.Comprobante, razonSocial string) []byte {
 	textos := []pdf.Texto{
 		{X: 50, Y: y, Negrita: true, Tamano: 16, Valor: titulos[c.Tipo]},
 		{X: 50, Y: y - 22, Negrita: true, Tamano: 12, Valor: c.Codigo()},
-		{X: 50, Y: y - 50, Tamano: 10, Valor: "Fecha de emisión: " + c.Fecha.In(lima).Format("02/01/2006 15:04")},
+		{X: 50, Y: y - 50, Tamano: 10, Valor: "Fecha de emisión: " + c.Fecha.In(peru.Lima()).Format("02/01/2006 15:04")},
 		{X: 50, Y: y - 66, Tamano: 10, Valor: "Cliente: " + c.Cliente.TipoDocumento + " " + c.Cliente.NumeroDocumento},
 		{X: 50, Y: y - 82, Tamano: 10, Valor: nombre},
 	}

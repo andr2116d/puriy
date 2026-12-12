@@ -91,7 +91,7 @@ func (g *Generador) Generar(ctx context.Context, ventaID string) error {
 		if asiento.Generado {
 			continue
 		}
-		boleto, err := g.boleto(ctx, venta, asiento)
+		boleto, err := Armar(ctx, g.descifrador, venta, asiento)
 		if err != nil {
 			return fmt.Errorf("armar el boleto del asiento %d: %w", asiento.Numero, err)
 		}
@@ -107,8 +107,10 @@ func (g *Generador) Generar(ctx context.Context, ventaID string) error {
 	return g.repositorio.Anotar(ctx, ventaID, archivos, g.ahora())
 }
 
-func (g *Generador) boleto(ctx context.Context, venta Venta, asiento Asiento) (dominio.Boleto, error) {
-	datos, err := g.descifrador.Descifrar(ctx, asiento.Datos)
+// Armar junta el viaje de la venta con los datos de un pasajero, que se descifran aquí. Lo usan el
+// boleto y el correo, así los dos muestran lo mismo.
+func Armar(ctx context.Context, descifrador Descifrador, venta Venta, asiento Asiento) (dominio.Boleto, error) {
+	datos, err := descifrador.Descifrar(ctx, asiento.Datos)
 	if err != nil {
 		return dominio.Boleto{}, err
 	}

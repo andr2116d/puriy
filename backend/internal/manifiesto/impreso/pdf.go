@@ -4,16 +4,14 @@ package impreso
 import (
 	"fmt"
 	"strconv"
-	"time"
 
 	manifiesto "github.com/andr2116d/puriy/backend/internal/manifiesto/dominio"
 	"github.com/andr2116d/puriy/backend/internal/pdf"
+	peru "github.com/andr2116d/puriy/backend/internal/peru/dominio"
 )
 
 // filasPorPagina son las que caben en una hoja A4 con su encabezado, a 16 puntos una de otra.
 const filasPorPagina = 38
-
-var lima = time.FixedZone("PET", -5*60*60)
 
 // PDF imprime el manifiesto. Cada página repite el encabezado, así una hoja suelta se entiende sola.
 // Un manifiesto sin embarcados sigue siendo un documento de una página que lo dice.
@@ -33,7 +31,7 @@ func hoja(m manifiesto.Manifiesto, numero, total int, filas []manifiesto.Fila) [
 		texto(50, 790, true, 16, "MANIFIESTO DE EMBARQUE"),
 		texto(470, 790, false, 9, fmt.Sprintf("Página %d de %d", numero, total)),
 		texto(50, 768, true, 11, fmt.Sprintf("Salida %d: %s", m.SalidaID, m.Ruta)),
-		texto(50, 750, false, 10, "Sale: "+m.SaleEn.In(lima).Format("02/01/2006 15:04")+" (hora de Lima)"),
+		texto(50, 750, false, 10, "Sale: "+m.SaleEn.In(peru.Lima()).Format("02/01/2006 15:04")+" (hora de Lima)"),
 		texto(50, 734, false, 10, fmt.Sprintf("Embarcados: %d", len(m.Filas))),
 		texto(50, 704, true, 10, "Asiento"),
 		texto(100, 704, true, 10, "Pasajero"),

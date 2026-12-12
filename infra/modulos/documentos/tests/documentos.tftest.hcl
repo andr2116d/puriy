@@ -269,6 +269,41 @@ run "la_lambda_del_manifiesto_solo_escribe_bajo_salidas_y_descifra_los_datos" {
     error_message = "El módulo debe entregar la política de la Lambda que genera el manifiesto."
   }
 }
+run "el_correo_solo_lee_los_boletos_y_los_comprobantes" {
+  command = apply
+
+  assert {
+    condition = anytrue([
+      for sentencia in data.aws_iam_policy_document.leer_para_correo.statement :
+      sentencia.actions == toset(["s3:GetObject"]) && sentencia.resources == toset([
+        "arn:aws:s3:::puriy-project-dev-documentos-123456789012/boletos/*",
+        "arn:aws:s3:::puriy-project-dev-documentos-123456789012/ventas/*",
+      ])
+    ])
+    error_message = "El correo solo debe leer los boletos y los archivos de cada venta, no los manifiestos."
+  }
+
+  assert {
+    condition = anytrue([
+      for sentencia in data.aws_iam_policy_document.leer_para_correo.statement :
+      sentencia.actions == toset(["kms:Decrypt"]) && sentencia.resources == toset([aws_kms_key.this.arn]) && anytrue([for c in sentencia.condition : c.variable == "kms:ViaService"])
+    ])
+    error_message = "El correo debe poder descifrar los archivos solo a través de S3."
+  }
+
+  assert {
+    condition = !anytrue([
+      for sentencia in data.aws_iam_policy_document.leer_para_correo.statement :
+      contains(sentencia.actions, "s3:PutObject") || contains(sentencia.actions, "kms:GenerateDataKey")
+    ])
+    error_message = "El correo no escribe ni cambia ningún documento."
+  }
+
+  assert {
+    condition     = output.permisos_leer_para_correo_json == data.aws_iam_policy_document.leer_para_correo.json
+    error_message = "El módulo debe entregar la política de lectura del correo."
+  }
+}
 
 run "la_api_solo_lee_los_boletos_y_los_pdf_de_los_comprobantes" {
   command = apply

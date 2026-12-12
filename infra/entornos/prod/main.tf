@@ -42,6 +42,7 @@ module "base_datos" {
     confirmar-cuenta   = module.confirmar_cuenta.grupo_seguridad_id
     vincular-compras   = module.vincular_compras.grupo_seguridad_id
     generar-manifiesto = module.generar_manifiesto.grupo_seguridad_id
+    enviar-correo      = module.enviar_correo.grupo_seguridad_id
   }
   clase_instancia               = "db.t4g.small"
   almacenamiento_gb             = 20
@@ -272,6 +273,10 @@ module "observacion" {
       lambda_function_name = module.vincular_compras.lambda_function_name
       cola_errores_arn     = module.cuentas.colas_errores_arn["vincular-compras"]
     }
+    enviar-correo = {
+      lambda_function_name = module.enviar_correo.lambda_function_name
+      cola_errores_arn     = module.ventas.colas_errores_arn["enviar-correo"]
+    }
     generar-manifiesto = {
       lambda_function_name = module.generar_manifiesto.lambda_function_name
       cola_errores_arn     = module.generar_manifiesto.cola_errores_arn
@@ -341,12 +346,13 @@ module "datos_personales" {
   entorno     = local.entorno
   rol_api_arn = "arn:aws:iam::${var.cuenta_id}:role/${module.api.rol_tarea_name}"
   # La Lambda de comprobantes lee el contacto y el primer pasajero de cada venta; la del boleto y la
-  # del manifiesto, el nombre y el documento de cada pasajero.
+  # del manifiesto, el nombre y el documento de cada pasajero, y la del correo, los dos.
   roles_descifrar_arns = [
     "arn:aws:iam::${var.cuenta_id}:role/${module.emitir_comprobante.rol_name}",
     "arn:aws:iam::${var.cuenta_id}:role/${module.generar_boleto.rol_name}",
     "arn:aws:iam::${var.cuenta_id}:role/${module.confirmar_cuenta.rol_name}",
     "arn:aws:iam::${var.cuenta_id}:role/${module.generar_manifiesto.rol_name}",
+    "arn:aws:iam::${var.cuenta_id}:role/${module.enviar_correo.rol_name}",
   ]
   # La Lambda de vinculación busca las compras por la huella del correo y del documento.
   roles_huella_arns = ["arn:aws:iam::${var.cuenta_id}:role/${module.vincular_compras.rol_name}"]
@@ -376,6 +382,7 @@ module "ventas" {
     # dispara.
     emitir-comprobante = { tipos_evento = ["VentaConfirmada", "VentaAnulada"], visibilidad_segundos = 360 }
     generar-boleto     = { tipos_evento = ["VentaConfirmada"], visibilidad_segundos = 180 }
+    enviar-correo      = { tipos_evento = ["BoletoGenerado", "ComprobanteEmitido"], visibilidad_segundos = 360 }
   }
 }
 
@@ -448,7 +455,7 @@ module "generar_boleto" {
   descripcion            = "Arma el boleto de cada pasajero de una venta confirmada, con su QR firmado."
   memoria_mb             = 256
   tiempo_limite_segundos = 30
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 365
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/generar-boleto/${var.etiqueta_backend}.zip"
@@ -495,7 +502,7 @@ module "generar_manifiesto" {
   descripcion            = "Cierra el embarque de las salidas que ya pasaron y guarda su manifiesto."
   tiempo_limite_segundos = 120
   memoria_mb             = 256
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 365
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/generar-manifiesto/${var.etiqueta_backend}.zip"
@@ -599,6 +606,56 @@ module "correo" {
   rol_api_name = module.api.rol_tarea_name
 }
 
+module "correo_venta" {
+  source = "../../modulos/correo-venta"
+
+  documentos = {
+    bucket_id          = module.documentos.bucket_id
+    permisos_leer_json = module.documentos.permisos_leer_para_correo_json
+  }
+  correo = {
+    remitente              = module.correo.remitente
+    configuration_set_name = module.correo.configuration_set_name
+    permisos_enviar_json   = module.correo.permisos_enviar_json
+  }
+  llave_datos = {
+    alias = module.datos_personales.llave_cifrado_alias
+    arn   = module.datos_personales.llave_cifrado_arn
+  }
+}
+
+# Cuando una venta tiene sus boletos y su comprobante, manda a quien compró un correo con los PDF
+# adjuntos. Recibe de a un mensaje, así no pasa del límite de envíos por segundo de SES.
+module "enviar_correo" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "enviar-correo"
+  descripcion            = "Manda a quien compró el correo con los boletos y el comprobante de su venta."
+  memoria_mb             = 256
+  tiempo_limite_segundos = 60
+  retencion_logs_dias    = 365
+  codigo = {
+    bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
+    clave  = "lambdas/enviar-correo/${var.etiqueta_backend}.zip"
+  }
+  cola = { arn = module.ventas.colas["enviar-correo"].arn, lote = 1 }
+  # La política nombra el bucket y las llaves nuevos; format la marca como texto desde el plan, así
+  # el módulo sabe que debe crearla.
+  permisos_json     = format("%s", module.correo_venta.permisos_json)
+  variables_entorno = module.correo_venta.variables_entorno
+  base_datos = {
+    host        = module.base_datos.proxy.endpoint
+    resource_id = module.base_datos.proxy.resource_id
+  }
+  red = {
+    vpc_id     = module.red.vpc_id
+    subred_ids = module.red.subred_privada_ids
+  }
+  proxy_grupo_seguridad_id = module.base_datos.proxy.grupo_seguridad_id
+}
+
 # El disparador guarda aquí CuentaConfirmada. La cola llega con quien pasa a la cuenta las compras
 # hechas como invitado; mientras tanto el tema ya existe, así el evento no queda trabado.
 module "cuentas" {
@@ -634,7 +691,7 @@ module "vincular_compras" {
   descripcion            = "Pasa a cada cuenta nueva las compras que su dueño hizo antes sin cuenta."
   memoria_mb             = 128
   tiempo_limite_segundos = 30
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 365
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/vincular-compras/${var.etiqueta_backend}.zip"

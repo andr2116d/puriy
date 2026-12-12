@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/andr2116d/puriy/backend/internal/comprobante/dominio"
+	peru "github.com/andr2116d/puriy/backend/internal/peru/dominio"
 )
 
 var (
@@ -88,7 +89,7 @@ type constancia struct {
 // Constancia arma la constancia de recepción (CDR) con la que SUNAT acepta el comprobante: el
 // código 0 es «aceptado».
 func Constancia(c dominio.Comprobante, aceptado time.Time) ([]byte, error) {
-	en := aceptado.In(lima)
+	en := aceptado.In(peru.Lima())
 	datos, err := xml.MarshalIndent(constancia{
 		Espacio: "urn:oasis:names:specification:ubl:schema:xsd:ApplicationResponse-2", CAC: espacioCAC, CBC: espacioCBC,
 		Version: "2.0", ID: en.Format("20060102150405"), Fecha: en.Format(time.DateOnly), Hora: en.Format(time.TimeOnly),

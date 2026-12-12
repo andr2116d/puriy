@@ -188,6 +188,7 @@ Cada pasajero de una venta confirmada recibe su boleto en PDF con un QR. La Lamb
 
 - **QR**: lleva solo `<venta>:<asiento>` y su firma, nunca el nombre, el documento ni el correo. La firma la hace KMS con una llave de curva elíptica que solo firma y verifica, y la clave privada nunca sale de AWS.
 - **Embarque**: la API verifica la firma con KMS antes de buscar el boleto en la base. Un QR con un carácter cambiado, firmado para otro asiento o sin firma se rechaza con «El código del boleto no es válido.», y un boleto ya escaneado, con «Este boleto ya se usó.».
+- **Pantalla del agente**: en `/embarque`, solo para `agente-embarque`, se escribe el número de la salida y se escanea el QR con un lector de mano, que escribe el código y manda Enter. Tras cada lectura el campo se limpia y el cursor vuelve a él, así se embarca un boleto tras otro sin tocar el teclado; la pantalla dice el asiento que subió o el motivo del rechazo, elegido por el código de error y no por el texto de la API. No hay cámara ni lista de salidas: la salida se escribe a mano.
 - **Reintentos**: el PDF va en una ruta fija, así un reintento lo reescribe en lugar de duplicarlo, y si el evento llega dos veces solo se hacen los boletos que faltan. Tras cinco fallos, el mensaje pasa a la cola de errores, que tiene alarma.
 - **Venta anulada**: si se anula antes de que la Lambda llegue, ya no tiene asientos vendidos y no sale ningún boleto.
 - **Cierre del embarque**: un horario invoca `generar-manifiesto` cada 5 minutos. Cierra cada salida 10 minutos después de que el bus pasa por la última parada donde alguien sube, no al salir de la primera, así nadie de un tramo intermedio queda fuera. Desde ese momento un escaneo responde «El embarque de esta salida ya se cerró.», y el manifiesto con quienes subieron queda en `salidas/<salida>/manifiesto.pdf`. Si el PDF falla, la salida sigue cerrada y el manifiesto se vuelve a intentar en la siguiente vuelta. En local el horario dispara una sola vez, así que se invoca a mano con `awslocal lambda invoke --function-name puriy-project-local-generar-manifiesto`.
@@ -197,6 +198,21 @@ En local, los boletos quedan en el S3 de LocalStack y se bajan con las credencia
 ```sh
 aws --endpoint-url http://localhost:4566 s3 cp s3://puriy-project-local-documentos-000000000000/boletos/<venta>/<asiento>.pdf .
 ```
+
+## Correo de la venta
+
+Quien compra recibe un correo con el boleto de cada pasajero y su boleta o factura adjuntos, el resumen del viaje y la hora de estar en la terminal; el documento de cada pasajero va tapado menos sus últimos 4 dígitos, como en el boleto. Lo manda la Lambda `enviar-correo`, que escucha `BoletoGenerado` y `ComprobanteEmitido` en su propia cola FIFO del tema de ventas:
+
+- **Cuándo sale**: los boletos y el comprobante salen de dos Lambdas distintas, así que el primer aviso que llega encuentra al otro sin terminar y espera, y el segundo manda el correo. Si SUNAT o el proveedor se atrasan, el correo espera al comprobante sin reintentar a ciegas.
+- **Una sola vez**: la venta se anota en `correos_de_venta` antes de mandar, así un aviso repetido no manda dos correos. Si SES falla, la anotación se borra y la cola lo reintenta; tras cinco fallos, el mensaje pasa a la cola de errores, que tiene alarma. Si SES rechaza el destinatario, como una dirección sin verificar en el sandbox, no se reintenta: la venta queda sin correo y el log lo dice sin nombrar la dirección.
+- **Salida**: va por el configuration set del entorno, que exige TLS hasta el servidor del pasajero y avisa los rebotes y las quejas a su tema de SNS. La Lambda recibe de a un mensaje, para no pasar del límite de envíos por segundo de SES.
+
+En local no sale de la máquina: LocalStack guarda cada correo, con sus adjuntos, en `http://localhost:4566/_aws/ses`. En AWS, mientras la cuenta siga en el sandbox de SES, solo llega a direcciones verificadas.
+## Mis viajes
+
+Quien tiene cuenta ve en `/mis-viajes` sus próximos viajes y los de los últimos 12 meses, con la API en `GET /api/mis-viajes`. La cuenta sale siempre del token, así que nadie lee los viajes de otra, y un código ajeno responde igual que uno que no existe.
+
+Arriba va el resumen de esos 12 meses, de `GET /api/mis-viajes/resumen`: cuántos viajes hizo, cuánto gastó, la ruta que más repite y el asiento que más usa. Un viaje anulado no cuenta, porque ni se viajó ni se gastó, y la ruta respeta el sentido: Lima a Trujillo no es lo mismo que Trujillo a Lima. En un empate gana el asiento menor y, entre rutas, la primera por origen y después por destino, así el resultado no cambia con el orden de las ventas. Sin viajes, la ruta y el asiento salen en `null`, y si el resumen falla la lista se sigue viendo con un aviso.
 
 ## Respaldos
 

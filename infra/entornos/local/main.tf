@@ -165,6 +165,7 @@ module "ventas" {
   colas = {
     emitir-comprobante = { tipos_evento = ["VentaConfirmada", "VentaAnulada"], visibilidad_segundos = 360 }
     generar-boleto     = { tipos_evento = ["VentaConfirmada"], visibilidad_segundos = 180 }
+    enviar-correo      = { tipos_evento = ["BoletoGenerado", "ComprobanteEmitido"], visibilidad_segundos = 360 }
   }
 }
 
@@ -362,6 +363,59 @@ module "conciliar_pagos" {
 # versiones comparten las identidades, y los correos quedan en /_aws/ses.
 resource "aws_ses_email_identity" "remitente" {
   email = "no-reply@puriy.local"
+}
+
+data "aws_iam_policy_document" "mandar_correos" {
+  statement {
+    sid       = "MandarComoNoReply"
+    actions   = ["ses:SendEmail"]
+    resources = [aws_ses_email_identity.remitente.arn]
+  }
+}
+
+module "correo_venta" {
+  source = "../../modulos/correo-venta"
+
+  documentos = {
+    bucket_id          = module.documentos.bucket_id
+    permisos_leer_json = module.documentos.permisos_leer_para_correo_json
+  }
+  correo = {
+    remitente            = aws_ses_email_identity.remitente.email
+    permisos_enviar_json = data.aws_iam_policy_document.mandar_correos.json
+  }
+  llave_datos = {
+    alias = module.datos_personales.llave_cifrado_alias
+    arn   = module.datos_personales.llave_cifrado_arn
+  }
+}
+
+# Manda el correo de cada venta. En local no sale de la máquina: LocalStack lo guarda en /_aws/ses.
+module "enviar_correo" {
+  source = "../../modulos/funcion"
+
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  nombre                 = "enviar-correo"
+  descripcion            = "Manda a quien compró el correo con los boletos y el comprobante de su venta."
+  memoria_mb             = 256
+  tiempo_limite_segundos = 60
+  retencion_logs_dias    = 30
+  codigo = {
+    bucket = aws_s3_object.enviar_correo.bucket
+    clave  = aws_s3_object.enviar_correo.key
+  }
+  cola          = { arn = module.ventas.colas["enviar-correo"].arn, lote = 1 }
+  permisos_json = format("%s", module.correo_venta.permisos_json)
+  variables_entorno = merge(module.correo_venta.variables_entorno, {
+    # LocalStack solo reconoce el bucket en el nombre del servidor si empieza con s3.
+    AWS_ENDPOINT_URL_S3 = "http://s3.localhost.localstack.cloud:4566"
+  })
+  base_datos = {
+    host        = "postgres"
+    resource_id = "local"
+    contrasena  = "puriy_api"
+  }
 }
 
 module "cuentas" {
