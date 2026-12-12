@@ -102,3 +102,22 @@ func avisarAnulacion(ctx context.Context, tx pgx.Tx, ventaID, motivo string) err
 	}
 	return eventospostgres.Guardar(ctx, tx, evento)
 }
+
+// DevolucionesPendientes lee las anulaciones pagadas con tarjeta cuyo pago sigue aprobado: la venta
+// se anuló pero la pasarela no confirmó la devolución.
+func (r *Repositorio) DevolucionesPendientes(ctx context.Context) ([]dominio.CobroPorDevolver, error) {
+	filas, err := r.pool.Query(ctx, `SELECT v.id::text, p.cargo_id
+		FROM anulaciones a
+		JOIN ventas v ON v.id = a.venta_id
+		JOIN pagos p ON p.id = v.pago_id
+		WHERE p.estado = 'aprobado' AND p.cargo_id <> ''
+		ORDER BY a.hecho_en, a.id`)
+	if err != nil {
+		return nil, fmt.Errorf("leer las devoluciones pendientes: %w", err)
+	}
+	pendientes, err := pgx.CollectRows(filas, pgx.RowToStructByPos[dominio.CobroPorDevolver])
+	if err != nil {
+		return nil, fmt.Errorf("leer las devoluciones pendientes: %w", err)
+	}
+	return pendientes, nil
+}
