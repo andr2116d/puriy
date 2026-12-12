@@ -19,6 +19,11 @@ const intentosDeBusqueda = 20
 // Si hay menos personas que asientos, solo se venden tantos como personas.
 const esperados = Math.min(personas, asientos)
 
+// k6 solo deja crear métricas al cargar el script, no mientras corre cada persona.
+const apartadosLogrados = new Counter('apartados_logrados')
+const rechazosPorAsientoOcupado = new Counter('rechazos_por_asiento_ocupado')
+const pagosAprobados = new Counter('pagos_aprobados')
+
 export const options = {
   scenarios: {
     carrera: {
@@ -103,7 +108,6 @@ function intentarApartar(viaje, sesion) {
       return { asiento, compra: respuesta.json('id') }
     }
     rechazosPorAsientoOcupado.add(1)
-    const pagosAprobados = new Counter('pagos_aprobados')
   }
   return null
 }
