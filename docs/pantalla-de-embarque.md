@@ -36,3 +36,18 @@ Cuando la API rechaza el embarque responde `{"error": mensaje}` y la pantalla mu
 - Sin sesión o sesión vencida (401): la pantalla lleva a iniciar sesión sin mostrar error.
 - Sin permiso (403): muestra "Esta sección no es parte de tu panel."
 - Sin conexión, o un error sin mensaje de la API: muestra "No pudimos conectarnos. Inténtalo de nuevo en un momento."
+
+## Dónde está el código
+
+- Frontend: `frontend/src/embarque/`, con las capas `dominio`, `aplicacion`, `infraestructura` y `presentacion`. La pantalla es `VistaEmbarque.vue` y la lógica del formulario está en `useEmbarcar.ts`.
+- La ruta `/embarque` (solo para `agente-embarque`) está en `frontend/src/router.ts` y el cableado en `frontend/src/main.ts`.
+- Backend: `backend/internal/reserva/` (`httpapi/embarques.go`, `aplicacion/embarques.go`, `postgres/embarques.go`) y la tabla `embarques` en `backend/migraciones/00029_crear_tabla_embarques.sql`.
+- Quién embarca sale del token de la sesión y no del cuerpo del pedido.
+
+## Limitaciones
+
+- El agente escribe a mano el número de salida y el código: no hay lectura de QR ni cámara.
+- No hay un endpoint que liste las salidas, por eso la salida también se escribe a mano.
+- El código `<ventaId>:<asiento>` es provisional.
+- La pantalla no decide quién puede embarcar: el rol y el permiso los decide la API.
+- Un boleto embarcado ya no se puede anular.
