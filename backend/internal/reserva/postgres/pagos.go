@@ -227,28 +227,39 @@ func (r *Repositorio) Revisar(ctx context.Context, pago dominio.Pago, cargoID st
 }
 
 func (r *Repositorio) Confirmar(ctx context.Context, pago dominio.Pago, cargoID string, ahora time.Time) (dominio.Pago, error) {
+	codigo, err := r.conCodigo(ctx, func(tx pgx.Tx, codigo string) error {
+		de, err := procedenciaDe(ctx, tx, pago.CompraID)
+		if err != nil {
+			return err
+		}
+		return vender(ctx, tx, pago, de, cargoID, codigo, ahora)
+	})
+	if err != nil {
+		return dominio.Pago{}, fmt.Errorf("confirmar la venta: %w", err)
+	}
+	pago.Estado, pago.Codigo = dominio.Aprobado, codigo
+	return pago, nil
+}
+
+// conCodigo hace la venta en una transacción con un código de reserva nuevo, y la repite con otro si
+// ese código ya existe.
+func (r *Repositorio) conCodigo(ctx context.Context, venta func(tx pgx.Tx, codigo string) error) (string, error) {
 	var err error
 	for range intentosDeCodigo {
 		codigo := dominio.NuevoCodigo()
-		err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-			return vender(ctx, tx, pago, cargoID, codigo, ahora)
-		})
+		err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error { return venta(tx, codigo) })
 		var errPG *pgconn.PgError
 		if errors.As(err, &errPG) && errPG.Code == codigoRepetido && errPG.ConstraintName == "ventas_codigo_key" {
 			continue
 		}
-		if err != nil {
-			break
-		}
-		pago.Estado, pago.Codigo = dominio.Aprobado, codigo
-		return pago, nil
+		return codigo, err
 	}
-	return dominio.Pago{}, fmt.Errorf("confirmar la venta: %w", err)
+	return "", err
 }
 
 // vender hace toda la venta en una transacción: nunca queda un pago sin asientos ni asientos sin pago.
 // Solo avanza un pago que sigue sin resolver, así un aviso repetido no vende dos veces.
-func vender(ctx context.Context, tx pgx.Tx, pago dominio.Pago, cargoID, codigo string, ahora time.Time) error {
+func vender(ctx context.Context, tx pgx.Tx, pago dominio.Pago, de procedencia, cargoID, codigo string, ahora time.Time) error {
 	if err := bloquearSinResolver(ctx, tx, pago.ID); err != nil {
 		return err
 	}
@@ -271,9 +282,9 @@ func vender(ctx context.Context, tx pgx.Tx, pago dominio.Pago, cargoID, codigo s
 	}
 	var ventaID string
 	err := tx.QueryRow(ctx, `INSERT INTO ventas (codigo, pago_id, salida_id, origen, destino, titular, total_centimos, contacto,
-		huella_correo, huella_documento, creado_en) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+		huella_correo, huella_documento, creado_en, canal, caja_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
 		codigo, pago.ID, pago.SalidaID, pago.Tramo.Origen, pago.Tramo.Destino, pago.Titular, pago.MontoCentimos, pago.Contacto,
-		pago.HuellaCorreo, pago.HuellaDocumento, ahora).Scan(&ventaID)
+		pago.HuellaCorreo, pago.HuellaDocumento, ahora, de.canal, de.cajaID).Scan(&ventaID)
 	if err != nil {
 		return err
 	}
