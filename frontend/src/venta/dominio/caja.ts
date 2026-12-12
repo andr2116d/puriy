@@ -79,17 +79,19 @@ export function aCentimos(texto: string): number | null {
   return Number(partes[1]) * 100 + Number((partes[2] ?? '').padEnd(2, '0'))
 }
 
-export interface Vuelto {
-  centimos: number
+export interface MontoRecibido {
+  vueltoCentimos: number
   error: string
 }
 
-// vueltoDe dice cuánto devolver de lo que entregó el cliente, o por qué todavía no se puede cobrar.
-export function vueltoDe(recibido: string, totalCentimos: number): Vuelto {
-  const centimos = aCentimos(recibido)
-  if (centimos === null) return { centimos: 0, error: 'Escribe cuánto te entregó, como 100 o 100.50.' }
-  if (centimos < totalCentimos) return { centimos: 0, error: 'Lo que te entregó no alcanza para el total.' }
-  return { centimos: centimos - totalCentimos, error: '' }
+// revisarMonto compara lo que recibió el agente con lo que cuesta. En efectivo puede sobrar y se
+// devuelve; en el POS y en Yape tiene que ser justo, porque ahí no hay vuelto.
+export function revisarMonto(medio: MedioDeCaja, escrito: string, totalCentimos: number): MontoRecibido {
+  const centimos = aCentimos(escrito)
+  if (centimos === null) return { vueltoCentimos: 0, error: 'Escribe el monto, como 100 o 100.50.' }
+  if (medio !== 'efectivo' && centimos !== totalCentimos) return { vueltoCentimos: 0, error: 'El monto tiene que ser igual al total.' }
+  if (centimos < totalCentimos) return { vueltoCentimos: 0, error: 'Lo que te entregó no alcanza para el total.' }
+  return { vueltoCentimos: centimos - totalCentimos, error: '' }
 }
 
 export function hayEnlacesPorPagar({ enlaces }: Caja): boolean {

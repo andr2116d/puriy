@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { aCentimos, hayEnlacesPorPagar, vueltoDe, type Caja, type EstadoEnlace } from './caja'
+import { aCentimos, hayEnlacesPorPagar, revisarMonto, type Caja, type EstadoEnlace } from './caja'
 
 describe('aCentimos', () => {
   it.each([
@@ -18,15 +18,21 @@ describe('aCentimos', () => {
   })
 })
 
-describe('vueltoDe', () => {
-  it('resta el total de lo que entregó el cliente', () => {
-    expect(vueltoDe('100', 9000)).toEqual({ centimos: 1000, error: '' })
-    expect(vueltoDe('90', 9000)).toEqual({ centimos: 0, error: '' })
+describe('revisarMonto', () => {
+  it('en efectivo resta el total de lo que entregó el cliente', () => {
+    expect(revisarMonto('efectivo', '100', 9000)).toEqual({ vueltoCentimos: 1000, error: '' })
+    expect(revisarMonto('efectivo', '90', 9000)).toEqual({ vueltoCentimos: 0, error: '' })
   })
 
-  it('explica por qué no se puede cobrar', () => {
-    expect(vueltoDe('89.99', 9000).error).toContain('no alcanza')
-    expect(vueltoDe('', 9000).error).toContain('Escribe cuánto')
+  it('no deja cobrar menos del total ni un monto mal escrito', () => {
+    expect(revisarMonto('efectivo', '89.99', 9000).error).toContain('no alcanza')
+    expect(revisarMonto('efectivo', '', 9000).error).toContain('Escribe el monto')
+  })
+
+  it.each(['tarjeta', 'yape'] as const)('con %s el monto tiene que ser justo', (medio) => {
+    expect(revisarMonto(medio, '90', 9000)).toEqual({ vueltoCentimos: 0, error: '' })
+    expect(revisarMonto(medio, '100', 9000).error).toContain('igual al total')
+    expect(revisarMonto(medio, '80', 9000).error).toContain('igual al total')
   })
 })
 
