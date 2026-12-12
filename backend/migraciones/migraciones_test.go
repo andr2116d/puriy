@@ -788,3 +788,23 @@ func TestCierresDeEmbarque(t *testing.T) {
 		quiereCodigo(t, ejecutar(t, pool, "DELETE FROM cierres_de_embarque WHERE salida_id = $1", salida), codigoSinPrivilegios)
 	})
 }
+
+func TestCorreosDeVenta(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	salida := insertarSalida(t, pool)
+	venta := insertarVenta(t, pool, salida, "CDE456")
+	const anotar = "INSERT INTO correos_de_venta (venta_id, enviado_en) VALUES ($1, '2027-01-10 12:00-05')"
+	ejecutarSinError(t, pool, anotar, venta)
+
+	t.Run("una venta tiene un solo correo", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, anotar, venta), codigoRepetido)
+	})
+
+	t.Run("la venta existe", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, anotar, "00000000-0000-0000-0000-000000000000"), codigoSinReferencia)
+	})
+
+	t.Run("si SES falla, la Lambda suelta el correo para reintentarlo", func(t *testing.T) {
+		ejecutarSinError(t, pool, "DELETE FROM correos_de_venta WHERE venta_id = $1", venta)
+	})
+}
