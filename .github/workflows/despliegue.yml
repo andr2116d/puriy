@@ -266,20 +266,16 @@ jobs:
           .github/scripts/subir-web.sh "infra/entornos/$ENTORNO" frontend/dist
           echo "url=$(terraform -chdir="infra/entornos/$ENTORNO" output -raw web_url)" >> "$GITHUB_OUTPUT"
 
-  # Lo mismo en los tres entornos y sin credenciales de AWS: solo lee, así que también corre en prod.
-  # Las pruebas de carga no van aquí, porque compran asientos y llenan la API; corren a mano en dev o qa.
+  # Lo mismo en los tres entornos: solo lee, así que también corre en prod. Las pruebas de carga no van
+  # aquí, porque compran asientos y llenan la API; corren a mano en dev o qa.
   humo:
     name: Humo
     needs: web
-    if: needs.web.result == 'success'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Sin cambios en la infraestructura el apply se salta, y sin !cancelled() GitHub salta también todo
+    # lo que viene después, aunque la web se haya publicado.
+    if: ${{ !cancelled() && needs.web.result == 'success' }}
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Revisar que el entorno responde
-        env:
-          WEB_URL: ${{ needs.web.outputs.url }}
-        run: .github/scripts/humo.sh "$WEB_URL" >> "$GITHUB_STEP_SUMMARY"
+    uses: ./.github/workflows/humo.yml
+    with:
+      url: ${{ needs.web.outputs.url }}
