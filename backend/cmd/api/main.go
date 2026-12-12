@@ -29,6 +29,9 @@ import (
 	busquedahttp "github.com/andr2116d/puriy/backend/internal/busqueda/httpapi"
 	busquedapostgres "github.com/andr2116d/puriy/backend/internal/busqueda/postgres"
 	"github.com/andr2116d/puriy/backend/internal/busqueda/valkey"
+	cajaaplicacion "github.com/andr2116d/puriy/backend/internal/caja/aplicacion"
+	cajapostgres "github.com/andr2116d/puriy/backend/internal/caja/postgres"
+	correoses "github.com/andr2116d/puriy/backend/internal/correo/ses"
 	cuentaaplicacion "github.com/andr2116d/puriy/backend/internal/cuenta/aplicacion"
 	cuentacognito "github.com/andr2116d/puriy/backend/internal/cuenta/cognito"
 	cuentahttp "github.com/andr2116d/puriy/backend/internal/cuenta/httpapi"
@@ -103,7 +106,8 @@ func run(ctx context.Context, variable func(string) string) error {
 	verificador := cognito.NuevoVerificador(config.emisores, &http.Client{Timeout: esperaLlavesDeAWS}, time.Now)
 	servidor := &http.Server{
 		Addr: ":" + puerto,
-		Handler: nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, busquedahttp.Servicios{Buscador: buscador, Eleccion: eleccion, Ficha: ficha}, reserva, cuentas, config.proxiesConfiables,
+		Handler: nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, busquedahttp.Servicios{Buscador: buscador, Eleccion: eleccion, Ficha: ficha}, reserva, cuentas,
+			servicioDeCaja{casos: cajaaplicacion.NuevaCaja(cajapostgres.NuevoRepositorio(pool), time.Now), origenWeb: config.origenWeb}, config.proxiesConfiables,
 			func(ctx context.Context) (basedatos.Revision, error) { return basedatos.Revisar(ctx, pool) }),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
@@ -187,8 +191,16 @@ func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configur
 		// Los pasajeros frecuentes salen de las ventas de la cuenta y se descifran con la misma llave.
 		Pasajeros: reservaaplicacion.NuevosMisPasajeros(repositorio, llaves),
 		Descargas: reservaaplicacion.NuevasDescargas(repositorio, firmador, consultas),
+		// El agente cobra en la terminal o manda un enlace de pago, que sale del mismo remitente que los
+		// demás correos. El secreto del enlace es lo único que abre esa compra.
+		Mostrador: reservaaplicacion.NuevoMostrador(repositorio, llaves,
+			correoses.NuevoCartero(sesv2.NewFromConfig(aws), config.cuentas.remitente, config.cuentas.configuracion),
+			config.origenWeb, secretoDeEnlace, time.Now),
 	}, nil
 }
+
+// secretoDeEnlace tiene unos 260 bits al azar y el largo que la API acepta para quien compra sin cuenta.
+func secretoDeEnlace() string { return rand.Text() + rand.Text() }
 
 // serviciosDeCuentas arma la creación de cuentas: Cognito guarda la contraseña, SES manda el código
 // y Valkey lo guarda 15 minutos. Sin Valkey las cuentas responden que no están disponibles.

@@ -17,5 +17,14 @@ export const useBorradorStore = defineStore('borradorDeViajeros', () => {
     while (personas.length < asientos) personas.push(personaVacia())
   }
 
-  return { tramos, contacto, factura, ruc, prepararTramo }
+  // En la terminal el mismo navegador atiende a un cliente tras otro: lo que escribió uno no debe
+  // aparecer en la compra del siguiente.
+  function vaciar() {
+    tramos.value = []
+    contacto.value = contactoVacio()
+    factura.value = false
+    ruc.value = ''
+  }
+
+  return { tramos, contacto, factura, ruc, prepararTramo, vaciar }
 })

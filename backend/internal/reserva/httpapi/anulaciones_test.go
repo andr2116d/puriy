@@ -32,13 +32,15 @@ func (a *anulacionesEnMemoria) Anular(_ context.Context, venta, motivo, hechoPor
 	return a.estado, a.err
 }
 
-// verificadorDeRoles reconoce al token por su nombre: «supervisor» o «pasajera».
+// verificadorDeRoles reconoce al token por su nombre: «supervisor», «agente» o «pasajera».
 type verificadorDeRoles struct{}
 
 func (verificadorDeRoles) Verificar(_ context.Context, token string) (identidad.Identidad, error) {
 	switch token {
 	case "supervisor":
 		return identidad.Identidad{UsuarioID: "sup-1", Rol: identidad.Supervisor}, nil
+	case "agente":
+		return identidad.Identidad{UsuarioID: "agente-1", Rol: identidad.AgenteVentas}, nil
 	case "pasajera":
 		return identidad.Identidad{UsuarioID: "pasajera-1", Rol: identidad.Pasajero}, nil
 	}
@@ -77,6 +79,7 @@ func TestAnulacion(t *testing.T) {
 			codigo: 200, quiere: map[string]any{"devolucion": "en_caja"}, llamadas: 1},
 		{nombre: "sin sesión no entra", cuerpo: motivo, codigo: 401},
 		{nombre: "un pasajero no puede anular", token: "pasajera", cuerpo: motivo, codigo: 403},
+		{nombre: "un agente de ventas no puede anular", token: "agente", cuerpo: motivo, codigo: 403},
 		{nombre: "sin motivo es un pedido inválido", token: "supervisor", cuerpo: `{}`, err: dominio.ErrFaltaMotivo, codigo: 400,
 			quiere: map[string]any{"error": "Escribe el motivo de la anulación.", "codigo": "falta-motivo"}, llamadas: 1},
 		{nombre: "un cuerpo que no es JSON se rechaza antes de anular", token: "supervisor", cuerpo: `no es json`, codigo: 400,

@@ -85,6 +85,16 @@ export function crearReserva({ api, almacen, sesiones, avisos }: DependenciasRes
       return pago
     },
 
+    // El agente de ventas termina la compra de otra forma: la cobra en su caja o la pasa a su cliente
+    // con un enlace. Si sale bien ya no es suya, por eso se olvida.
+    async entregar<T>(viaje: TramoDeSalida, operacion: (compra: string) => Promise<T>): Promise<T> {
+      const id = almacen.leer(claveDe(viaje))
+      if (id === null) throw liberados()
+      const resultado = await olvidandoLaVencida(viaje, async () => operacion(id))
+      almacen.borrar(claveDe(viaje))
+      return resultado
+    },
+
     // quedan es cuántos asientos conserva la compra; sin ninguno, la API ya la borró.
     async soltar(viaje: TramoDeSalida, asiento: number, quedan: number): Promise<void> {
       const id = almacen.leer(claveDe(viaje))

@@ -21,7 +21,7 @@ const porPagar: Pago = {
 
 function reservaFalsa(resumen: Pago = porPagar) {
   return {
-    compraEnCurso: vi.fn<Reserva['compraEnCurso']>(async () => ({ id: 'c-1', segundosRestantes: 600, asientos: [3, 4] })),
+    compraEnCurso: vi.fn<Reserva['compraEnCurso']>(async () => ({ id: 'c-1', viaje: { salidaId: 7, origen: 1, destino: 2 }, segundosRestantes: 600, asientos: [3, 4] })),
     resumenPago: vi.fn<Reserva['resumenPago']>(async () => resumen),
     pagar: vi.fn<Reserva['pagar']>(async () => ({ ...porPagar, estado: 'aprobado', codigo: 'K7Q2MP' })),
   }

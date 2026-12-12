@@ -14,7 +14,7 @@ import VistaPasajeros from './VistaPasajeros.vue'
 function reservaFalsa(asientos = [3, 4]) {
   return {
     compraEnCurso: vi.fn<Reserva['compraEnCurso']>(async () =>
-      asientos.length ? { id: 'c-1', segundosRestantes: 120, asientos } : null,
+      asientos.length ? { id: 'c-1', viaje: { salidaId: 7, origen: 1, destino: 2 }, segundosRestantes: 120, asientos } : null,
     ),
     guardarViajeros: vi.fn<Reserva['guardarViajeros']>(async () => {}),
   }

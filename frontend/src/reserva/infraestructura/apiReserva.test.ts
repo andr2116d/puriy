@@ -29,11 +29,11 @@ describe('apiReserva', () => {
   })
 
   it('aparta identificando al navegador o a la cuenta', async () => {
-    const pedir = responder(201, { id: 'c-1', segundosRestantes: 600, asientos: [{ numero: 12, necesitaPreferencial: false }] })
+    const pedir = responder(201, { id: 'c-1', salidaId: 7, origen: 1, destino: 2, segundosRestantes: 600, asientos: [{ numero: 12, necesitaPreferencial: false }] })
 
     const compra = await crearApiReserva().apartar(viaje, { ...quien, token: 't' }, { asiento: 12, necesitaPreferencial: false })
 
-    expect(compra).toEqual({ id: 'c-1', segundosRestantes: 600, asientos: [12] })
+    expect(compra).toEqual({ id: 'c-1', viaje, segundosRestantes: 600, asientos: [12] })
     expect(pedir.mock.calls[0]?.[1]).toMatchObject({
       method: 'POST',
       headers: { 'X-Sesion-Compra': 'sesion-de-navegador', Authorization: 'Bearer t' },

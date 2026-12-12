@@ -210,6 +210,20 @@ Quien compra recibe un correo con el boleto de cada pasajero y su boleta o factu
 - **Salida**: va por el configuration set del entorno, que exige TLS hasta el servidor del pasajero y avisa los rebotes y las quejas a su tema de SNS. La Lambda recibe de a un mensaje, para no pasar del límite de envíos por segundo de SES.
 
 En local no sale de la máquina: LocalStack guarda cada correo, con sus adjuntos, en `http://localhost:4566/_aws/ses`. En AWS, mientras la cuenta siga en el sandbox de SES, solo llega a direcciones verificadas.
+
+## Venta en la terminal y por teléfono
+
+Quien tiene el rol `agente-ventas` vende con el mismo mapa, los mismos precios y las mismas reglas que la web: busca el viaje, aparta los asientos y escribe los pasajeros como cualquier comprador. Solo cambia el final, porque en lugar de pagar cobra, y cada venta queda con su agente, su terminal y su canal. El canal en vivo del mapa acepta también los tokens del personal, que entran como OpenID Connect porque el modo de Cognito de AppSync ya es el de los pasajeros.
+
+- **Caja**: para vender, el agente abre su caja en `/venta-terminal` con la terminal y el efectivo inicial, y solo puede tener una abierta. Al cerrar escribe lo que contó de cada medio y ve la diferencia con lo vendido; el efectivo esperado incluye el inicial. El cierre queda guardado en `arqueos` y no se puede cambiar.
+- **En la terminal**: `POST /api/compras/{compra}/venta` recibe el medio (`efectivo`, `tarjeta` del POS o `yape`) y el monto, que debe ser igual al total calculado por la API. El vuelto lo calcula la pantalla y no se guarda. La venta se confirma igual que en la web, así el boleto y el comprobante salen solos: llegan por correo y también se bajan ahí mismo para imprimirlos.
+- **Por teléfono**: `POST /api/compras/{compra}/enlace` pasa la compra al cliente, le manda un correo con un enlace y alarga el apartado a 15 minutos. El cliente paga en `/pagar/<compra>#<secreto>` sin cuenta. El secreto va después del `#`, que el navegador nunca manda, por eso no queda en los logs. Si vence, los asientos se liberan solos. Si el correo no sale, el agente puede copiar el enlace.
+- **Un enlace que se paga tarde**: si el cliente paga después de que el agente cerró su caja, la venta se anota en esa caja, pero no cambia el cuadre, porque el dinero lo recibe la pasarela.
+- **Anular**: el agente no puede anular una venta y la API le responde 403.
+- **Alarma**: `ventas-fallidas` suena si la API no puede terminar 3 ventas en 5 minutos, en cualquier canal. Un rechazo del banco o un asiento ocupado no cuentan, porque son respuestas normales.
+
+El enlace del correo se arma con `ORIGEN_WEB`, que en AWS es el dominio del entorno y en `compose.yaml` es `http://localhost:5173`. Para probar en local se crea una cuenta en el grupo `agente-ventas`, como explica «Iniciar sesión en local», y el correo del enlace se lee en `http://localhost:4566/_aws/ses`.
+
 ## Mis viajes
 
 Quien tiene cuenta ve en `/mis-viajes` sus próximos viajes y los de los últimos 12 meses, con la API en `GET /api/mis-viajes`, de 10 en 10. La cuenta sale siempre del token, así que nadie lee los viajes de otra, y un código ajeno responde igual que uno que no existe.

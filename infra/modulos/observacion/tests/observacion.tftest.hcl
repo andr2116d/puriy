@@ -241,7 +241,7 @@ run "el_tablero_muestra_el_estado_de_todas_las_alarmas" {
       [for alarma in values(aws_cloudwatch_metric_alarm.servicios) : alarma.arn],
       [for alarma in values(aws_cloudwatch_metric_alarm.funciones) : alarma.arn],
       [for alarma in values(aws_cloudwatch_metric_alarm.colas_errores) : alarma.arn],
-      [aws_cloudwatch_metric_alarm.pagos_en_revision.arn, aws_cloudwatch_metric_alarm.comprobantes_atrasados.arn, aws_cloudwatch_metric_alarm.panel_lento.arn],
+      [aws_cloudwatch_metric_alarm.pagos_en_revision.arn, aws_cloudwatch_metric_alarm.ventas_fallidas.arn, aws_cloudwatch_metric_alarm.comprobantes_atrasados.arn, aws_cloudwatch_metric_alarm.panel_lento.arn],
       aws_cloudwatch_metric_alarm.pagos_atrasados[*].arn,
       aws_cloudwatch_metric_alarm.avisos_con_errores[*].arn,
     ))
@@ -316,8 +316,8 @@ run "sin_funciones_el_tablero_no_tiene_graficos_de_lambda" {
   }
 
   assert {
-    condition     = length(one([for widget in jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets : widget.properties.alarms if widget.type == "alarm"])) == 12
-    error_message = "Sin Lambdas, el tablero solo debe mostrar las 9 alarmas del balanceador y los servicios, las 2 de las ventas y la del panel."
+    condition     = length(one([for widget in jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets : widget.properties.alarms if widget.type == "alarm"])) == 13
+    error_message = "Sin Lambdas, el tablero solo debe mostrar las 9 alarmas del balanceador y los servicios, las 3 de las ventas y la del panel."
   }
 }
 
@@ -543,5 +543,29 @@ run "el_tablero_muestra_el_tiempo_y_las_visitas_del_panel" {
       ]
     ]))
     error_message = "Ningún gráfico debe quedar encima de otro."
+  }
+}
+
+run "varias_ventas_fallidas_avisan_al_tema" {
+  command = apply
+
+  assert {
+    condition     = aws_cloudwatch_log_metric_filter.ventas_fallidas.log_group_name == "/puriy-project/dev/api" && aws_cloudwatch_log_metric_filter.ventas_fallidas.pattern == "{ $.msg = \"venta fallida\" }"
+    error_message = "Las ventas fallidas se cuentan con el aviso «venta fallida» de los logs de la API."
+  }
+
+  assert {
+    condition = (
+      aws_cloudwatch_metric_alarm.ventas_fallidas.metric_name == aws_cloudwatch_log_metric_filter.ventas_fallidas.metric_transformation[0].name
+      && aws_cloudwatch_metric_alarm.ventas_fallidas.namespace == "puriy-project-dev/ventas"
+      && aws_cloudwatch_metric_alarm.ventas_fallidas.threshold == 3
+      && aws_cloudwatch_metric_alarm.ventas_fallidas.period == 300
+    )
+    error_message = "La alarma debe saltar con 3 ventas fallidas en 5 minutos."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.ventas_fallidas.treat_missing_data == "notBreaching" && aws_cloudwatch_metric_alarm.ventas_fallidas.alarm_actions == toset([aws_sns_topic.this.arn]) && aws_cloudwatch_metric_alarm.ventas_fallidas.ok_actions == toset([aws_sns_topic.this.arn])
+    error_message = "La alarma debe avisar al tema, y no saltar cuando ninguna venta falla."
   }
 }
