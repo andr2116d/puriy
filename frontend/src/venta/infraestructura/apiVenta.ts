@@ -1,7 +1,7 @@
-import { pedirConToken, type Respuesta } from '../../acceso/infraestructura/pedirConToken'
-import { campo, fecha, numero, texto } from '../../compartido/leerJson'
-import { ReservaRechazadaError } from '../../reserva/dominio/errores'
+import { pedirConToken } from '../../acceso/infraestructura/pedirConToken'
+import { campo, exigir, fecha, lista, monto, texto, unoDe } from '../../compartido/leerJson'
 import { aPago } from '../../reserva/infraestructura/apiReserva'
+import { hecho } from '../../reserva/infraestructura/hecho'
 import type { ApiVenta } from '../aplicacion/puertos'
 import {
   mediosDeCaja,
@@ -19,21 +19,6 @@ import {
 const medios: Medio[] = [...mediosDeCaja, 'en_linea']
 const canales: Canal[] = ['terminal', 'telefono']
 const estados: EstadoEnlace[] = ['pendiente', 'pagado', 'en_revision', 'vencido']
-
-// exigir corta la lectura si falta un dato: con montos, es mejor avisar que mostrar un cero inventado.
-function exigir<T>(valor: T | undefined): T {
-  if (valor === undefined) throw new Error('la API devolvió datos incompletos de la caja')
-  return valor
-}
-
-const monto = (cuerpo: unknown, nombre: string) => exigir(numero(cuerpo, nombre))
-const unoDe = <T extends string>(opciones: readonly T[], cuerpo: unknown, nombre: string) =>
-  exigir(opciones.find((opcion) => opcion === texto(cuerpo, nombre)))
-
-function lista<T>(cuerpo: unknown, nombre: string, leer: (elemento: unknown) => T): T[] {
-  const elementos = campo(cuerpo, nombre)
-  return exigir(Array.isArray(elementos) ? elementos : undefined).map(leer)
-}
 
 function aTerminal(cuerpo: unknown): Terminal {
   return { id: monto(cuerpo, 'id'), nombre: exigir(texto(cuerpo, 'nombre')), ciudad: exigir(texto(cuerpo, 'ciudad')) }
@@ -90,12 +75,6 @@ function aCierre(cuerpo: unknown): Cierre {
     diferenciaCentimos: monto(cuerpo, 'diferenciaCentimos'),
     cuentas: lista(cuerpo, 'cuentas', aCuenta),
   }
-}
-
-// hecho devuelve lo que respondió la API o lanza la regla que no dejó pasar.
-function hecho({ estado, cuerpo }: Respuesta): unknown {
-  if (estado < 300) return cuerpo
-  throw new ReservaRechazadaError(texto(cuerpo, 'codigo') ?? 'pedido-invalido', texto(cuerpo, 'error') ?? 'No se pudo completar el pedido.')
 }
 
 const rutaDeCompra = (compra: string, final: string) => `/api/compras/${encodeURIComponent(compra)}/${final}`
