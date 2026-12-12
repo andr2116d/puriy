@@ -199,6 +199,12 @@ En local, los boletos quedan en el S3 de LocalStack y se bajan con las credencia
 aws --endpoint-url http://localhost:4566 s3 cp s3://puriy-project-local-documentos-000000000000/boletos/<venta>/<asiento>.pdf .
 ```
 
+## Mis viajes
+
+Quien tiene cuenta ve en `/mis-viajes` sus próximos viajes y los de los últimos 12 meses, con la API en `GET /api/mis-viajes`. La cuenta sale siempre del token, así que nadie lee los viajes de otra, y un código ajeno responde igual que uno que no existe.
+
+Arriba va el resumen de esos 12 meses, de `GET /api/mis-viajes/resumen`: cuántos viajes hizo, cuánto gastó, la ruta que más repite y el asiento que más usa. Un viaje anulado no cuenta, porque ni se viajó ni se gastó, y la ruta respeta el sentido: Lima a Trujillo no es lo mismo que Trujillo a Lima. En un empate gana el asiento menor y, entre rutas, la primera por origen y después por destino, así el resultado no cambia con el orden de las ventas. Sin viajes, la ruta y el asiento salen en `null`, y si el resumen falla la lista se sigue viendo con un aviso.
+
 ## Respaldos
 
 AWS Backup copia la base de prod todos los días y la guarda 35 días, y la de los domingos 185 días. Cada copia va también a us-east-1, para recuperar la base si São Paulo cae. Dev hace lo mismo con copias diarias por 7 días, así cada noche prueba también la copia a us-east-1, y qa no tiene, porque se rehace.
