@@ -99,8 +99,9 @@ func run(ctx context.Context, variable func(string) string) error {
 	puerto := config.puerto
 	verificador := cognito.NuevoVerificador(config.emisores, &http.Client{Timeout: esperaLlavesDeAWS}, time.Now)
 	servidor := &http.Server{
-		Addr:              ":" + puerto,
-		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, busquedahttp.Servicios{Buscador: buscador, Eleccion: eleccion, Ficha: ficha}, reserva, cuentas),
+		Addr: ":" + puerto,
+		Handler: nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, busquedahttp.Servicios{Buscador: buscador, Eleccion: eleccion, Ficha: ficha}, reserva, cuentas,
+			func(ctx context.Context) (basedatos.Revision, error) { return basedatos.Revisar(ctx, pool) }),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

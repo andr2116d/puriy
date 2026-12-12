@@ -18,9 +18,10 @@ type rutasDeCuentas struct {
 	proxiesConfiables int
 }
 
-func nuevoRuteador(autorizacion *aplicacion.Autorizacion, programacion programacionhttp.Servicios, busqueda busquedahttp.Servicios, reserva reservahttp.Servicios, cuentas rutasDeCuentas) http.Handler {
+func nuevoRuteador(autorizacion *aplicacion.Autorizacion, programacion programacionhttp.Servicios, busqueda busquedahttp.Servicios, reserva reservahttp.Servicios, cuentas rutasDeCuentas, revisar revisarBase) http.Handler {
 	ruteador := http.NewServeMux()
 	ruteador.HandleFunc("GET /api/salud", salud)
+	ruteador.HandleFunc("GET /api/salud/base", saludDeLaBase(revisar))
 	httpapi.Registrar(ruteador, autorizacion)
 	programacionhttp.Registrar(ruteador, autorizacion, programacion)
 	busquedahttp.Registrar(ruteador, busqueda)
