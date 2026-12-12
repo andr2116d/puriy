@@ -43,6 +43,7 @@ type Servicios struct {
 	Escaneos    Escaneos
 	Consultas   Consultas
 	Viajes      Viajes
+	Resumen     Resumen
 }
 
 type manejador struct {
@@ -54,10 +55,11 @@ type manejador struct {
 	escaneos    Escaneos
 	consultas   Consultas
 	viajes      Viajes
+	resumen     Resumen
 }
 
 func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servicios Servicios, ahora func() time.Time) {
-	m := manejador{apartados: servicios.Apartados, datos: servicios.Datos, pagos: servicios.Pagos, anulaciones: servicios.Anulaciones, escaneos: servicios.Escaneos, consultas: servicios.Consultas, viajes: servicios.Viajes, ahora: ahora}
+	m := manejador{apartados: servicios.Apartados, datos: servicios.Datos, pagos: servicios.Pagos, anulaciones: servicios.Anulaciones, escaneos: servicios.Escaneos, consultas: servicios.Consultas, viajes: servicios.Viajes, resumen: servicios.Resumen, ahora: ahora}
 	admitir := accesohttp.Admitir(autorizacion)
 	for ruta, funcion := range map[string]http.HandlerFunc{
 		"GET /api/salidas/{salida}/asientos":              m.mapa,
@@ -82,6 +84,9 @@ func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servi
 	ruteador.Handle("GET /api/mis-viajes", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.misViajes)))
 
 	ruteador.Handle("GET /api/mis-viajes/{codigo}", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.unViaje)))
+
+	// El resumen va aparte del boleto: la ruta literal gana a /{codigo}.
+	ruteador.Handle("GET /api/mis-viajes/resumen", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.miResumen)))
 }
 
 type asiento struct {
