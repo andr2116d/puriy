@@ -203,3 +203,85 @@ func TestMiViaje(t *testing.T) {
 		}
 	})
 }
+
+func TestViajeConPagoEnRevision(t *testing.T) {
+	_, repositorio, salida := conSalida(t)
+	cuenta := dominio.TitularDeCuenta("cuenta-ana")
+	pago := enRevision(t, repositorio, salida, cuenta, 5, ahora)
+	enRevision(t, repositorio, salida, dominio.TitularDeCuenta("cuenta-otra"), 6, ahora)
+	proximos := func(t *testing.T) []dominio.Viaje {
+		t.Helper()
+		viajes, err := repositorio.MisViajes(t.Context(), cuenta, ahora, dominio.ViajesProximos, 10, 0)
+		if err != nil {
+			t.Fatalf("MisViajes() = %v", err)
+		}
+		return viajes
+	}
+
+	t.Run("aparece con sus asientos y sin código, porque todavía no hay venta", func(t *testing.T) {
+		quiere := []dominio.Viaje{{
+			Origen: "Lima", Destino: "Trujillo", Terminal: "Terminal Lima", SaleEn: time.Date(2027, 1, 11, 1, 0, 0, 0, time.UTC),
+			Asientos: asientosDe(5), TotalCentimos: 4500, Estado: dominio.ViajeEnRevision,
+			Documentos: dominio.Documentos{BoletosListos: []int{}},
+		}}
+		if diff := cmp.Diff(quiere, proximos(t)); diff != "" {
+			t.Errorf("próximos (-quiere +obtiene):\n%s", diff)
+		}
+	})
+
+	t.Run("al confirmarse la venta queda un solo viaje, pagado y con su código", func(t *testing.T) {
+		vendido, err := repositorio.Confirmar(t.Context(), pago, "chr_5", ahora)
+		if err != nil {
+			t.Fatalf("Confirmar() = %v", err)
+		}
+		viajes := proximos(t)
+		if len(viajes) != 1 || viajes[0].Estado != dominio.ViajePagado || viajes[0].Codigo != vendido.Codigo {
+			t.Errorf("próximos = %+v, quiere solo %s pagado", viajes, vendido.Codigo)
+		}
+	})
+
+	t.Run("un pago que no se cobró no deja ningún viaje", func(t *testing.T) {
+		sinCobro := enRevision(t, repositorio, salida, cuenta+"-2", 7, ahora)
+		if err := repositorio.Cancelar(t.Context(), sinCobro, dominio.Rechazado, "sin cobro", ""); err != nil {
+			t.Fatalf("Cancelar() = %v", err)
+		}
+		if viajes, err := repositorio.MisViajes(t.Context(), cuenta+"-2", ahora, dominio.ViajesProximos, 10, 0); err != nil || len(viajes) != 0 {
+			t.Errorf("MisViajes() = %+v, %v; quiere ninguno", viajes, err)
+		}
+	})
+}
+
+// Quien viajó mucho lee sus viajes de a diez: la última página trae solo lo que queda.
+func TestMisViajesPagina3(t *testing.T) {
+	pool, repositorio, salida := conSalida(t)
+	cuenta := dominio.TitularDeCuenta("cuenta-ana")
+	conVenta(t, pool, repositorio, salida, cuenta, 1, "chr_1")
+	// Las otras 22 son copias de la primera, cada una con su pago, en la misma salida.
+	_, err := pool.Exec(t.Context(), `WITH copias AS MATERIALIZED (SELECT gen_random_uuid() AS id, n FROM generate_series(1, 22) n),
+		cobros AS (INSERT INTO pagos (id, compra_id, titular, salida_id, origen, destino, monto_centimos, estado, detalle)
+			SELECT c.id, gen_random_uuid(), titular, salida_id, origen, destino, monto_centimos, estado, detalle FROM pagos, copias c)
+		INSERT INTO ventas (codigo, pago_id, salida_id, origen, destino, titular, total_centimos, contacto, huella_correo, huella_documento)
+		SELECT 'C' || lpad(c.n::text, 5, '0'), c.id, v.salida_id, v.origen, v.destino, v.titular, v.total_centimos, v.contacto, v.huella_correo, v.huella_documento
+		FROM ventas v, copias c`)
+	if err != nil {
+		t.Fatalf("crear los viajes: %v", err)
+	}
+	misViajes := aplicacion.NuevosMisViajes(repositorio, func() time.Time { return ahora.AddDate(0, 1, 0) })
+
+	vistos := map[string]bool{}
+	for pagina, quiere := range []int{10, 10, 3} {
+		leida, err := misViajes.Listar(t.Context(), "cuenta-ana", dominio.ViajesAnteriores, pagina+1)
+		if err != nil {
+			t.Fatalf("Listar(página %d) = %v", pagina+1, err)
+		}
+		if len(leida.Viajes) != quiere || leida.HayMas != (pagina < 2) {
+			t.Errorf("página %d = %d viajes y hay más = %v, quiere %d y %v", pagina+1, len(leida.Viajes), leida.HayMas, quiere, pagina < 2)
+		}
+		for _, viaje := range leida.Viajes {
+			vistos[viaje.Codigo] = true
+		}
+	}
+	if len(vistos) != 23 {
+		t.Errorf("viajes distintos = %d, quiere 23: ninguno repetido ni perdido entre páginas", len(vistos))
+	}
+}
