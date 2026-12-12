@@ -19,7 +19,7 @@ describe('apiResumen.miResumen', () => {
       viajes: 3,
       totalCentimos: 13500,
       rutaFrecuente: { origen: 'Lima', destino: 'Trujillo', veces: 2 },
-      asientoMasUsado: 7,
+      tipoMasUsado: 'Cama 160°',
     })
 
     const resumen = await crearApiResumen().miResumen('token-1')
@@ -31,26 +31,26 @@ describe('apiResumen.miResumen', () => {
       viajes: 3,
       totalCentimos: 13500,
       rutaFrecuente: { origen: 'Lima', destino: 'Trujillo', veces: 2 },
-      asientoMasUsado: 7,
+      tipoMasUsado: 'Cama 160°',
     })
   })
 
-  it('acepta un resumen sin viajes, con la ruta y el asiento en null', async () => {
-    responderCon(200, { viajes: 0, totalCentimos: 0, rutaFrecuente: null, asientoMasUsado: null })
+  it('acepta un resumen sin viajes, con la ruta y el tipo de asiento en null', async () => {
+    responderCon(200, { viajes: 0, totalCentimos: 0, rutaFrecuente: null, tipoMasUsado: null })
 
     expect(await crearApiResumen().miResumen('token-1')).toEqual({
       viajes: 0,
       totalCentimos: 0,
       rutaFrecuente: null,
-      asientoMasUsado: null,
+      tipoMasUsado: null,
     })
   })
 
   it.each([
-    ['no trae el numero de viajes', { totalCentimos: 0, rutaFrecuente: null, asientoMasUsado: null }],
-    ['no trae lo gastado', { viajes: 0, rutaFrecuente: null, asientoMasUsado: null }],
-    ['trae una ruta sin destino', { viajes: 1, totalCentimos: 1, rutaFrecuente: { origen: 'Lima', veces: 1 }, asientoMasUsado: 1 }],
-    ['trae un asiento que no es un numero', { viajes: 1, totalCentimos: 1, rutaFrecuente: null, asientoMasUsado: '7' }],
+    ['no trae el numero de viajes', { totalCentimos: 0, rutaFrecuente: null, tipoMasUsado: null }],
+    ['no trae lo gastado', { viajes: 0, rutaFrecuente: null, tipoMasUsado: null }],
+    ['trae una ruta sin destino', { viajes: 1, totalCentimos: 1, rutaFrecuente: { origen: 'Lima', veces: 1 }, tipoMasUsado: 'Cama 160°' }],
+    ['trae un tipo de asiento que no es un texto', { viajes: 1, totalCentimos: 1, rutaFrecuente: null, tipoMasUsado: 7 }],
   ])('rechaza una respuesta que %s', async (_caso, cuerpo) => {
     responderCon(200, cuerpo)
 

@@ -34,7 +34,7 @@ const sinResumen: Resumen['miResumen'] = async () => ({
   viajes: 0,
   totalCentimos: 0,
   rutaFrecuente: null,
-  asientoMasUsado: null,
+  tipoMasUsado: null,
 })
 
 async function montar(
@@ -80,7 +80,7 @@ describe('VistaMisViajes', () => {
       viajes: 3,
       totalCentimos: 13500,
       rutaFrecuente: { origen: 'Lima', destino: 'Trujillo', veces: 2 },
-      asientoMasUsado: 7,
+      tipoMasUsado: 'Cama 160°',
     }))
 
     expect(app.find('[data-test="resumen-viajes"]').text()).toBe('3')

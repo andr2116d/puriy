@@ -21,16 +21,16 @@ export function crearApiResumen(): ApiResumen {
       const viajes = numero(cuerpo, 'viajes')
       const totalCentimos = numero(cuerpo, 'totalCentimos')
       const rutaFrecuente = aRuta(campo(cuerpo, 'rutaFrecuente'))
-      const asientoMasUsado = campo(cuerpo, 'asientoMasUsado')
+      const tipoMasUsado = campo(cuerpo, 'tipoMasUsado')
       if (
         viajes === undefined ||
         totalCentimos === undefined ||
         rutaFrecuente === undefined ||
-        (asientoMasUsado !== null && typeof asientoMasUsado !== 'number')
+        (tipoMasUsado !== null && typeof tipoMasUsado !== 'string')
       ) {
         throw new Error('la API no devolvió el resumen de viajes')
       }
-      return { viajes, totalCentimos, rutaFrecuente, asientoMasUsado }
+      return { viajes, totalCentimos, rutaFrecuente, tipoMasUsado }
     },
   }
 }

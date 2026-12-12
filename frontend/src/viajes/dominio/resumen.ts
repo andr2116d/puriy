@@ -4,10 +4,10 @@ export interface RutaFrecuente {
   veces: number
 }
 
-// Lo que una cuenta hizo en los últimos 12 meses. Sin viajes, la ruta y el asiento son null.
+// Lo que una cuenta compró desde hace 12 meses. Sin viajes, la ruta y el tipo de asiento son null.
 export interface ResumenDeViajes {
   viajes: number
   totalCentimos: number
   rutaFrecuente: RutaFrecuente | null
-  asientoMasUsado: number | null
+  tipoMasUsado: string | null
 }
