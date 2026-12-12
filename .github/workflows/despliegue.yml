@@ -271,7 +271,9 @@ jobs:
   humo:
     name: Humo
     needs: web
-    if: needs.web.result == 'success'
+    # Sin cambios en la infraestructura el apply se salta, y sin !cancelled() GitHub salta también todo
+    # lo que viene después, aunque la web se haya publicado.
+    if: ${{ !cancelled() && needs.web.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
