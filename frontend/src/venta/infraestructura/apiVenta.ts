@@ -9,6 +9,7 @@ import {
   type Canal,
   type Cierre,
   type CuentaDeCierre,
+  type DevolucionDeCaja,
   type EnlaceDeCaja,
   type EstadoEnlace,
   type Medio,
@@ -47,6 +48,10 @@ function aEnlace(cuerpo: unknown): EnlaceDeCaja {
   }
 }
 
+function aDevolucion(cuerpo: unknown): DevolucionDeCaja {
+  return { codigo: exigir(texto(cuerpo, 'codigo')), montoCentimos: monto(cuerpo, 'montoCentimos'), hechaEn: exigir(fecha(cuerpo, 'hechaEn')) }
+}
+
 function aCaja(cuerpo: unknown): Caja {
   const vendido = campo(cuerpo, 'vendido')
   return {
@@ -56,6 +61,7 @@ function aCaja(cuerpo: unknown): Caja {
     vendido: Object.fromEntries(medios.map((medio) => [medio, monto(vendido, medio)])) as Record<Medio, number>,
     ventas: lista(cuerpo, 'ventas', aVenta),
     enlaces: lista(cuerpo, 'enlaces', aEnlace),
+    devoluciones: lista(cuerpo, 'devoluciones', aDevolucion),
   }
 }
 
@@ -63,6 +69,7 @@ function aCuenta(cuerpo: unknown): CuentaDeCierre {
   return {
     medio: unoDe(mediosDeCaja, cuerpo, 'medio'),
     vendidoCentimos: monto(cuerpo, 'vendidoCentimos'),
+    devueltoCentimos: monto(cuerpo, 'devueltoCentimos'),
     esperadoCentimos: monto(cuerpo, 'esperadoCentimos'),
     contadoCentimos: monto(cuerpo, 'contadoCentimos'),
     diferenciaCentimos: monto(cuerpo, 'diferenciaCentimos'),

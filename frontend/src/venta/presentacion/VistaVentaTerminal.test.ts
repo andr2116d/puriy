@@ -21,14 +21,15 @@ const abierta: Caja = {
     { codigo: 'W3X4YZ', canal: 'telefono', medio: 'en_linea', montoCentimos: 4500, hechaEn: new Date('2027-01-10T15:00:00Z'), anulada: true },
   ],
   enlaces: [{ estado: 'pendiente', montoCentimos: 4500, segundosRestantes: 600, direccion: 'https://puriy.pe/pagar/c-1#s' }],
+  devoluciones: [],
 }
 const cierre: Cierre = {
   cerradaEn: new Date('2027-01-10T22:00:00Z'),
   diferenciaCentimos: -500,
   cuentas: [
-    { medio: 'efectivo', vendidoCentimos: 30000, esperadoCentimos: 40000, contadoCentimos: 39500, diferenciaCentimos: -500 },
-    { medio: 'tarjeta', vendidoCentimos: 15000, esperadoCentimos: 15000, contadoCentimos: 15000, diferenciaCentimos: 0 },
-    { medio: 'yape', vendidoCentimos: 0, esperadoCentimos: 0, contadoCentimos: 0, diferenciaCentimos: 0 },
+    { medio: 'efectivo', vendidoCentimos: 30000, devueltoCentimos: 0, esperadoCentimos: 40000, contadoCentimos: 39500, diferenciaCentimos: -500 },
+    { medio: 'tarjeta', vendidoCentimos: 15000, devueltoCentimos: 0, esperadoCentimos: 15000, contadoCentimos: 15000, diferenciaCentimos: 0 },
+    { medio: 'yape', vendidoCentimos: 0, devueltoCentimos: 0, esperadoCentimos: 0, contadoCentimos: 0, diferenciaCentimos: 0 },
   ],
 }
 
@@ -118,6 +119,28 @@ describe('VistaVentaTerminal con la caja abierta', () => {
     expect(ventas[0]).toContain('K7Q2MP')
     expect(ventas[1]).toContain('Anulada')
     expect(texto(vista, '[data-test="enlace"]')).toContain('Vence en 10:00')
+  })
+
+  it('dice qué efectivo salió por ventas anuladas de otros turnos', async () => {
+    const devoluciones = [{ codigo: 'H5J6KL', montoCentimos: 4500, hechaEn: new Date('2027-01-10T16:00:00Z') }]
+    const { vista } = await montar(ventaFalsa({ ...abierta, devoluciones }))
+
+    expect(texto(vista, '[data-test="devolucion"]')).toContain('H5J6KL')
+    expect(texto(vista, '[data-test="devolucion"]')).toContain('−S/ 45.00')
+    expect((await montar(ventaFalsa(abierta))).vista.find('[data-test="devolucion"]').exists()).toBe(false)
+  })
+
+  it('el cuadre muestra lo devuelto solo donde hubo', async () => {
+    const venta = ventaFalsa(abierta)
+    venta.cerrar.mockResolvedValue({ ...cierre, cuentas: cierre.cuentas.map((cuenta, i) => ({ ...cuenta, devueltoCentimos: i === 0 ? 4500 : 0 })) })
+    const { vista } = await montar(venta)
+
+    await vista.get('[data-test="ir-a-cerrar"]').trigger('click')
+    for (const medio of ['efectivo', 'tarjeta', 'yape']) await vista.get(`[data-test="contado-${medio}"]`).setValue('1')
+    await enviar(vista, 'cerrar-caja')
+
+    expect(texto(vista, '[data-test="cuenta-efectivo"]')).toContain('Devuelto de otros turnos −S/ 45.00')
+    expect(texto(vista, '[data-test="cuenta-tarjeta"]')).not.toContain('Devuelto')
   })
 
   it('vuelve a leer la caja mientras un cliente todavía puede pagar', async () => {

@@ -47,6 +47,17 @@ function textoDe(centimos: number): string {
               {{ formatearSoles(cuenta.vendidoCentimos) }}
             </dd>
           </div>
+          <div
+            v-if="cuenta.devueltoCentimos > 0"
+            class="flex justify-between gap-4"
+          >
+            <dt class="text-noche/65">
+              Devuelto de otros turnos
+            </dt>
+            <dd class="tabular-nums">
+              −{{ formatearSoles(cuenta.devueltoCentimos) }}
+            </dd>
+          </div>
           <div class="flex justify-between gap-4">
             <dt class="text-noche/65">
               Debe haber
