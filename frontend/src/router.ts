@@ -93,8 +93,7 @@ export function crearRuteador({ acceso, historial = createWebHistory(import.meta
       {
         path: '/embarque',
         name: 'embarque',
-        component: VistaPanelPersonal,
-        props: { panel: 'embarque' },
+        component: () => import('./embarque/presentacion/VistaEmbarque.vue'),
         meta: { roles: ['agente-embarque'] },
       },
       {
