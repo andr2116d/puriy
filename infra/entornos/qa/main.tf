@@ -80,31 +80,39 @@ module "identidad" {
   }
 }
 
+# Las pruebas de carga corren en QA desde una sola máquina: un feriado de 1 800 personas manda unos
+# 150 000 pedidos cada 5 minutos, y 300 compras a la vez pasan de los 10 000 intentos de apartar. Con
+# los límites de prod, el WAF bloquearía o desafiaría a k6 y la prueba no mediría la API.
 module "proteccion" {
   source = "../../modulos/proteccion"
 
-  proyecto            = local.proyecto
-  entorno             = local.entorno
-  retencion_logs_dias = 30
+  proyecto                         = local.proyecto
+  entorno                          = local.entorno
+  retencion_logs_dias              = 90
+  limite_api_por_ip                = 300000
+  limite_compras_sin_cuenta_por_ip = 20000
 }
 
 module "api" {
   source = "../../modulos/api"
 
-  proyecto                      = local.proyecto
-  entorno                       = local.entorno
-  vpc_id                        = module.red.vpc_id
-  vpc_cidr_block                = module.red.vpc_cidr_block
-  subred_ids                    = module.red.subred_privada_ids
-  dominio                       = "api.${local.dominio}"
-  zona_id                       = data.aws_route53_zone.puriy.zone_id
-  imagen                        = "${data.aws_ecr_repository.api.repository_url}:${var.etiqueta_backend}"
-  repositorio_imagen_arn        = data.aws_ecr_repository.api.arn
-  cpu                           = 256
-  memoria_mb                    = 512
-  tareas                        = 1
-  spot_habilitado               = true
-  retencion_logs_dias           = 30
+  proyecto               = local.proyecto
+  entorno                = local.entorno
+  vpc_id                 = module.red.vpc_id
+  vpc_cidr_block         = module.red.vpc_cidr_block
+  subred_ids             = module.red.subred_privada_ids
+  dominio                = "api.${local.dominio}"
+  zona_id                = data.aws_route53_zone.puriy.zone_id
+  imagen                 = "${data.aws_ecr_repository.api.repository_url}:${var.etiqueta_backend}"
+  repositorio_imagen_arn = data.aws_ecr_repository.api.arn
+  cpu                    = 256
+  memoria_mb             = 512
+  # Dos tareas sin Spot, como prod, para probar en QA que la API sigue respondiendo si una zona cae
+  # o si ECS reemplaza una tarea, aunque la base y la caché sigan en una sola zona para ahorrar.
+  tareas                        = 2
+  tareas_maximas                = 4
+  spot_habilitado               = false
+  retencion_logs_dias           = 90
   proteccion_borrado_habilitada = false
   salida_internet_habilitada    = true
   grupos_permitidos_ids         = { cloudfront = module.frontend.grupo_seguridad_cloudfront_id }
@@ -134,8 +142,6 @@ module "api" {
     # CloudFront y el balanceador agregan cada uno una IP al final de X-Forwarded-For; la de la
     # persona es la que queda antes de esas dos.
     PROXIES_CONFIABLES = "2"
-    # Prod no la tiene: ahí nadie puede cargar las rutas de ejemplo.
-    DATOS_DE_EJEMPLO = "true"
   }
 
   cache = {
@@ -206,7 +212,7 @@ module "redimensionar_foto" {
   descripcion            = "Crea los tamaños de cada foto nueva de un bus."
   memoria_mb             = 1024
   tiempo_limite_segundos = 60
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 90
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/redimensionar-foto/${var.etiqueta_backend}.zip"
@@ -319,7 +325,7 @@ module "publicar_asientos" {
   nombre                 = "publicar-asientos"
   descripcion            = "Publica en el canal de cada salida los asientos que se ocupan o se liberan."
   tiempo_limite_segundos = 15
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 90
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/publicar-asientos/${var.etiqueta_backend}.zip"
@@ -414,7 +420,7 @@ module "emitir_comprobante" {
   descripcion            = "Emite la boleta o la factura de cada venta y la nota de crédito de cada anulación."
   memoria_mb             = 256
   tiempo_limite_segundos = 60
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 90
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/emitir-comprobante/${var.etiqueta_backend}.zip"
@@ -446,7 +452,7 @@ module "generar_boleto" {
   descripcion            = "Arma el boleto de cada pasajero de una venta confirmada, con su QR firmado."
   memoria_mb             = 256
   tiempo_limite_segundos = 30
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 90
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/generar-boleto/${var.etiqueta_backend}.zip"
@@ -493,7 +499,7 @@ module "generar_manifiesto" {
   descripcion            = "Cierra el embarque de las salidas que ya pasaron y guarda su manifiesto."
   memoria_mb             = 256
   tiempo_limite_segundos = 120
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 90
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/generar-manifiesto/${var.etiqueta_backend}.zip"
@@ -533,7 +539,7 @@ module "avisos_pago" {
   waf = {
     web_acl_arn = module.proteccion.web_acl_regional_arn
   }
-  retencion_logs_dias = 30
+  retencion_logs_dias = 90
 }
 
 module "recibir_aviso_pago" {
@@ -544,7 +550,7 @@ module "recibir_aviso_pago" {
   nombre                 = "recibir-aviso-pago"
   descripcion            = "Atiende los avisos de la pasarela de pagos consultando el cobro antes de creerle a cada uno."
   tiempo_limite_segundos = 30
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 90
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/recibir-aviso-pago/${var.etiqueta_backend}.zip"
@@ -569,7 +575,7 @@ module "conciliar_pagos" {
   nombre                 = "conciliar-pagos"
   descripcion            = "Resuelve cada 5 minutos los pagos que siguen en curso o en revisión consultando su cobro."
   tiempo_limite_segundos = 120
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 90
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/conciliar-pagos/${var.etiqueta_backend}.zip"
@@ -632,7 +638,7 @@ module "vincular_compras" {
   descripcion            = "Pasa a cada cuenta nueva las compras que su dueño hizo antes sin cuenta."
   memoria_mb             = 128
   tiempo_limite_segundos = 30
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 90
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/vincular-compras/${var.etiqueta_backend}.zip"
@@ -663,7 +669,7 @@ module "confirmar_cuenta" {
   nombre                 = "confirmar-cuenta"
   descripcion            = "Crea el perfil del pasajero al confirmarse su cuenta y avisa que se confirmó."
   tiempo_limite_segundos = 5
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 90
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/confirmar-cuenta/${var.etiqueta_backend}.zip"
