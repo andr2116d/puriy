@@ -24,6 +24,8 @@ type configuracion struct {
 	// origenFotos es desde donde la web pide las fotos: la distribución de CloudFront de medios en
 	// AWS y el S3 de LocalStack en local. Las fotos nunca pasan por la API.
 	origenFotos string
+	// origenWeb es donde se abre la web, para armar el enlace de pago que llega por correo.
+	origenWeb string
 	// llaveDatos cifra los datos de los pasajeros y llaveHuella calcula la huella de sus documentos.
 	llaveDatos  string
 	llaveHuella string
@@ -94,6 +96,9 @@ func leerConfiguracion(variable func(string) string) (configuracion, error) {
 	}
 	c.origenFotos, err = leerOrigen(variable, "ORIGEN_FOTOS")
 	if err != nil {
+		return configuracion{}, err
+	}
+	if c.origenWeb, err = leerOrigen(variable, "ORIGEN_WEB"); err != nil {
 		return configuracion{}, err
 	}
 	if c.llaveDatos, err = requerida(variable, "LLAVE_DATOS_PERSONALES"); err != nil {
