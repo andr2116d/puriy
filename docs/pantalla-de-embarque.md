@@ -17,3 +17,22 @@ Ruta del frontend: `/embarque`. Solo entra el rol `agente-embarque`.
 `POST /api/salidas/{salida}/embarques` con el cuerpo `{"codigo": "..."}`. La respuesta `201` significa embarcado.
 
 El código es provisional: `<ventaId>:<asiento>`, por ejemplo `7:14`.
+
+## Rechazos
+
+Cuando la API rechaza el embarque responde `{"error": mensaje}` y la pantalla muestra ese mensaje tal cual.
+
+| Caso | Estado | Código de error | Mensaje |
+| --- | --- | --- | --- |
+| Código mal formado | 400 | `codigo-invalido` | El código del boleto no es válido. |
+| El boleto no existe | 404 | `boleto-no-existe` | No encontramos ese boleto. |
+| El boleto es de otra salida | 409 | `otra-salida` | Este boleto es de otra salida. |
+| El boleto fue anulado | 409 | `boleto-anulado` | Este boleto fue anulado. |
+| El boleto ya embarcó | 409 | `boleto-usado` | Este boleto ya se usó. |
+| El embarque de la salida está cerrado | 409 | `embarque-cerrado` | El embarque de esta salida ya se cerró. |
+
+## Otros fallos
+
+- Sin sesión o sesión vencida (401): la pantalla lleva a iniciar sesión sin mostrar error.
+- Sin permiso (403): muestra "Esta sección no es parte de tu panel."
+- Sin conexión, o un error sin mensaje de la API: muestra "No pudimos conectarnos. Inténtalo de nuevo en un momento."
