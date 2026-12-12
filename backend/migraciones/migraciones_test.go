@@ -757,3 +757,34 @@ func TestBoletos(t *testing.T) {
 		quiereCodigo(t, ejecutar(t, pool, anotar, venta, 3, ""), codigoRestriccion)
 	})
 }
+
+func TestCierresDeEmbarque(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	salida := insertarSalida(t, pool)
+	const cerrar = "INSERT INTO cierres_de_embarque (salida_id, cerrado_en) VALUES ($1, '2027-01-11 00:10-05')"
+	ejecutarSinError(t, pool, cerrar, salida)
+
+	t.Run("una salida se cierra una sola vez", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, cerrar, salida), codigoRepetido)
+	})
+
+	t.Run("la salida existe", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, cerrar, -1), codigoSinReferencia)
+	})
+
+	t.Run("la API anota cuándo guardó el manifiesto", func(t *testing.T) {
+		ejecutarSinError(t, pool, "UPDATE cierres_de_embarque SET manifiesto_en = '2027-01-11 00:12-05' WHERE salida_id = $1", salida)
+	})
+
+	t.Run("el manifiesto se guarda después del cierre", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, "UPDATE cierres_de_embarque SET manifiesto_en = '2027-01-10 00:00-05' WHERE salida_id = $1", salida), codigoRestriccion)
+	})
+
+	t.Run("la API no puede cambiar la hora del cierre", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, "UPDATE cierres_de_embarque SET cerrado_en = '2027-01-11 00:11-05' WHERE salida_id = $1", salida), codigoSinPrivilegios)
+	})
+
+	t.Run("la API no puede borrar un cierre", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, "DELETE FROM cierres_de_embarque WHERE salida_id = $1", salida), codigoSinPrivilegios)
+	})
+}
