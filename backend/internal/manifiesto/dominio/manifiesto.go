@@ -7,6 +7,10 @@ import (
 	"time"
 )
 
+// EsperaParaCerrar es cuánto después de pasar por la última parada donde alguien sube se cierra el
+// embarque: el agente termina de escanear a quien subió a última hora.
+const EsperaParaCerrar = 10 * time.Minute
+
 // Fila es un pasajero que embarcó. Los datos ya vienen descifrados: el manifiesto es para quien
 // cierra el embarque y no se muestra a nadie más.
 type Fila struct {
