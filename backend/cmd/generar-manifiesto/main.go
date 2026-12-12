@@ -1,15 +1,14 @@
-// La Lambda generar-manifiesto cierra el embarque de una salida cuando EventBridge Scheduler la invoca:
-// arma el manifiesto de quienes subieron al bus y lo guarda en PDF en el bucket de documentos.
+// La Lambda generar-manifiesto cierra cada 5 minutos el embarque de las salidas cuyo bus ya pasó por
+// la última parada donde se sube, arma el manifiesto de quienes subieron y lo guarda en PDF en el
+// bucket de documentos. EventBridge Scheduler la invoca.
 package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
-	"strconv"
-	"strings"
+	"time"
 
 	"github.com/aws/aws-lambda-go/lambda"
 	"github.com/aws/aws-sdk-go-v2/config"
@@ -23,18 +22,13 @@ import (
 	"github.com/andr2116d/puriy/backend/internal/reserva/postgres"
 )
 
-// Evento es lo que el horario de la salida envía al invocar la función.
-type Evento struct {
-	SalidaID string `json:"salida_id"`
-}
-
-// Generador imprime y guarda el manifiesto de una salida.
-type Generador interface {
-	Generar(ctx context.Context, salidaID int64) error
+// Cierre cierra el embarque de las salidas que ya pasaron y guarda sus manifiestos.
+type Cierre interface {
+	CerrarVencidos(ctx context.Context) error
 }
 
 type manejador struct {
-	generador Generador
+	cierre Cierre
 }
 
 func main() {
@@ -65,25 +59,15 @@ func construir(ctx context.Context, variable func(string) string) (manejador, er
 	}
 	// La llave de huellas no se usa aquí: el manifiesto solo descifra.
 	llaves := kms.NuevasLlaves(awskms.NewFromConfig(nube), configuracion.llaveDatos, "")
-	armador := aplicacion.NuevoArmador(postgres.NuevoRepositorio(pool), llaves)
+	repositorio := postgres.NuevoRepositorio(pool)
+	armador := aplicacion.NuevoArmador(repositorio, llaves)
 	almacen := s3.NuevoAlmacen(awss3.NewFromConfig(nube), configuracion.bucket)
-	return manejador{generador: aplicacion.NuevoGenerador(armador, almacen)}, nil
+	generador := aplicacion.NuevoGenerador(armador, almacen)
+	return manejador{cierre: aplicacion.NuevoCierre(repositorio, generador, time.Now)}, nil
 }
 
-// Manejar recibe el cierre programado de una salida y genera su manifiesto. Si algo falla devuelve
-// el error: el horario reintenta y, si no logra invocar la función, deja el aviso en su cola de errores.
-func (m manejador) Manejar(ctx context.Context, evento Evento) error {
-	texto := strings.TrimSpace(evento.SalidaID)
-	if texto == "" {
-		return errors.New("el evento no trae salida_id")
-	}
-	salida, err := strconv.ParseInt(texto, 10, 64)
-	if err != nil || salida < 1 {
-		return fmt.Errorf("salida_id %q no es el número de una salida", evento.SalidaID)
-	}
-	if err := m.generador.Generar(ctx, salida); err != nil {
-		return fmt.Errorf("generar el manifiesto de la salida %d: %w", salida, err)
-	}
-	slog.InfoContext(ctx, "manifiesto generado", "salidaID", salida)
-	return nil
+// Manejar atiende el horario que la invoca cada 5 minutos. Si algo falla devuelve el error, para
+// la alarma de errores de la función; lo que quedó pendiente se intenta en la siguiente vuelta.
+func (m manejador) Manejar(ctx context.Context) error {
+	return m.cierre.CerrarVencidos(ctx)
 }
