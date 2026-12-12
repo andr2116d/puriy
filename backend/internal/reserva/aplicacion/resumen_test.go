@@ -28,19 +28,19 @@ func TestMiResumen(t *testing.T) {
 
 	t.Run("resume los viajes de la cuenta sin contar los anulados", func(t *testing.T) {
 		lector := &lectorDeResumenFalso{viajes: []dominio.Viaje{
-			{Origen: "Lima", Destino: "Trujillo", TotalCentimos: 4500, Estado: dominio.ViajePagado, Asientos: []dominio.AsientoDeViaje{{Numero: 7}}},
-			{Origen: "Lima", Destino: "Trujillo", TotalCentimos: 4500, Estado: dominio.ViajeEmbarcado, Asientos: []dominio.AsientoDeViaje{{Numero: 7}}},
-			{Origen: "Lima", Destino: "Piura", TotalCentimos: 9000, Estado: dominio.ViajeAnulado, Asientos: []dominio.AsientoDeViaje{{Numero: 1}}},
+			{Origen: "Lima", Destino: "Trujillo", TotalCentimos: 4500, Estado: dominio.ViajePagado, Asientos: []dominio.AsientoDeViaje{{Tipo: "Cama 160°"}}},
+			{Origen: "Lima", Destino: "Trujillo", TotalCentimos: 4500, Estado: dominio.ViajeEmbarcado, Asientos: []dominio.AsientoDeViaje{{Tipo: "Cama 160°"}}},
+			{Origen: "Lima", Destino: "Piura", TotalCentimos: 9000, Estado: dominio.ViajeAnulado, Asientos: []dominio.AsientoDeViaje{{Tipo: "Cama 160°"}}},
 		}}
 		resumen, err := aplicacion.NuevoMiResumen(lector, func() time.Time { return ahora }).Ver(t.Context(), "ana")
 		if err != nil {
 			t.Fatalf("Ver() = %v", err)
 		}
 		quiere := dominio.ResumenDeViajes{
-			Viajes:          2,
-			TotalCentimos:   9000,
-			RutaFrecuente:   dominio.RutaFrecuente{Origen: "Lima", Destino: "Trujillo", Veces: 2},
-			AsientoMasUsado: 7,
+			Viajes:        2,
+			TotalCentimos: 9000,
+			RutaFrecuente: dominio.RutaFrecuente{Origen: "Lima", Destino: "Trujillo", Veces: 2},
+			TipoMasUsado:  "Cama 160°",
 		}
 		if resumen != quiere {
 			t.Errorf("Ver() = %+v, quiere %+v", resumen, quiere)

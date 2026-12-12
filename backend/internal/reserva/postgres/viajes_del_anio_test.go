@@ -3,6 +3,8 @@ package postgres_test
 import (
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
 )
 
@@ -19,10 +21,14 @@ func TestViajesDelAnio(t *testing.T) {
 		t.Fatalf("Anular() = %v", err)
 	}
 
-	t.Run("trae los viajes que ya salieron, también los anulados, y ninguno ajeno", func(t *testing.T) {
+	t.Run("trae los viajes hechos y los comprados por hacer, también los anulados, y ninguno ajeno", func(t *testing.T) {
 		viajes, err := repositorio.ViajesDelAnio(t.Context(), cuenta, ahora.AddDate(0, 0, 3))
 		if err != nil {
 			t.Fatalf("ViajesDelAnio() = %v", err)
+		}
+		porHacer, err := repositorio.ViajesDelAnio(t.Context(), cuenta, ahora)
+		if err != nil || !cmp.Equal(porHacer, viajes) {
+			t.Errorf("antes de salir trae %+v, %v; quiere los mismos %+v", porHacer, err, viajes)
 		}
 		estados := map[string]dominio.EstadoDeViaje{}
 		for _, viaje := range viajes {
@@ -39,16 +45,6 @@ func TestViajesDelAnio(t *testing.T) {
 			if estados[codigo] != estado {
 				t.Errorf("estado de %s = %q, quiere %q", codigo, estados[codigo], estado)
 			}
-		}
-	})
-
-	t.Run("no trae lo que todavia no sale", func(t *testing.T) {
-		viajes, err := repositorio.ViajesDelAnio(t.Context(), cuenta, ahora)
-		if err != nil {
-			t.Fatalf("ViajesDelAnio() = %v", err)
-		}
-		if len(viajes) != 0 {
-			t.Errorf("viajes = %d, quiere 0", len(viajes))
 		}
 	})
 
