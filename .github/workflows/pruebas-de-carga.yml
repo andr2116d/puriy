@@ -1,0 +1,78 @@
+name: Pruebas de carga
+
+# Se lanzan a mano y solo en dev o qa: compran asientos y llenan la API de gente, por eso prod no está
+# entre las opciones, y además comun.js frena a k6 si la dirección no es la de local, dev o qa.
+# QA corre el escenario entero, porque tiene dos tareas como prod y un WAF que deja pasar a k6. Dev
+# solo sirve para ver que el escenario funciona: va con poca gente para no chocar con su WAF.
+on:
+  workflow_dispatch:
+    inputs:
+      entorno:
+        description: Entorno donde corre la prueba
+        type: choice
+        options: [qa, dev]
+      escenario:
+        description: Escenario de pruebas/carga
+        type: choice
+        options: [busqueda, carga-de-feriado, elegir-servicio, integridad-ventas]
+      personas:
+        description: Personas a la vez. Vacío usa las del escenario en qa, y 20 en dev (10 en integridad).
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-de-carga-${{ inputs.entorno }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  carga:
+    name: Carga en ${{ inputs.entorno }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ENTORNO: ${{ inputs.entorno }}
+      ESCENARIO: ${{ inputs.escenario }}
+      PERSONAS: ${{ inputs.personas }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Correr k6
+        run: |
+          opciones=()
+          case "$ENTORNO" in
+            qa)
+              [[ -n "$PERSONAS" ]] && opciones+=(-e "PERSONAS=$PERSONAS")
+              ;;
+            dev)
+              [[ "$ESCENARIO" == integridad-ventas ]] && por_defecto=10 || por_defecto=20
+              opciones+=(-e "PERSONAS=${PERSONAS:-$por_defecto}" -e SUBIDA=30s -e PICO=1m -e BAJADA=30s -e ASIENTOS=4)
+              ;;
+            *)
+              echo "::error::Las pruebas de carga solo corren en dev o qa."
+              exit 1
+              ;;
+          esac
+          docker run --rm -v "$PWD/pruebas/carga:/carga" grafana/k6:2.4.0 run --no-color \
+            -e "PURIY_URL=https://$ENTORNO.puriy.andr2116d.online" "${opciones[@]}" "/carga/$ESCENARIO.js" 2>&1 \
+            | tee "$RUNNER_TEMP/k6.txt"
+
+      - name: Resumen
+        if: always()
+        run: |
+          {
+            echo "### $ESCENARIO en $ENTORNO"
+            echo
+            echo '```'
+            # Si k6 se corta al arrancar igual imprime los umbrales en verde, sin haber medido nada: por eso
+            # el motivo del corte va primero.
+            grep -o 'level=error msg="[^"\\]*' "$RUNNER_TEMP/k6.txt" | sed 's/.*msg="/Error: /' | sort -u | head -n 5 || true
+            sed -nE '/THRESHOLDS/,/TOTAL RESULTS/p' "$RUNNER_TEMP/k6.txt" | grep -v 'TOTAL RESULTS' | grep . || echo "k6 no llegó a medir."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
