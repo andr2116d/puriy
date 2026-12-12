@@ -28,7 +28,8 @@ describe('anulacion', () => {
   })
 
   it('dice dónde se vendió y con qué se pagó', () => {
-    expect(dondeSeVendio(venta)).toBe('En la terminal · Terminal Lima')
+    expect(dondeSeVendio(venta)).toBe('Terminal Lima')
+    expect(dondeSeVendio({ ...venta, canal: 'telefono' })).toBe('Por teléfono')
     expect(dondeSeVendio({ ...venta, canal: 'web' })).toBe('En la web')
     expect(conQueSePago(venta)).toBe('Efectivo')
     expect(conQueSePago({ ...venta, medio: 'en_linea' })).toBe('Tarjeta o Yape en línea')

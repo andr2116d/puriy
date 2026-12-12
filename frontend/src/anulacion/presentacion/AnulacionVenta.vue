@@ -40,7 +40,7 @@ const vendida = computed(() => formatearSalida(venta.vendidaEn))
         {{ salida.dia }}, {{ salida.hora }}
       </p>
     </div>
-    <dl class="grid grid-cols-2 gap-x-6 gap-y-5 border-t border-dashed border-white/20 px-6 py-6 text-sm sm:grid-cols-4 sm:px-8">
+    <dl class="grid grid-cols-2 gap-x-8 gap-y-5 border-t border-dashed border-white/20 px-6 py-6 text-sm sm:grid-cols-[auto_auto_auto_minmax(0,1fr)] sm:px-8">
       <div>
         <dt class="text-xs text-arena/60">
           {{ venta.asientos.length > 1 ? 'Asientos' : 'Asiento' }}

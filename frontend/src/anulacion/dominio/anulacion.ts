@@ -46,7 +46,8 @@ export function errorDeMotivo(escrito: string): string {
 
 export function dondeSeVendio({ canal, terminal }: VentaPorAnular): string {
   if (canal === 'web') return 'En la web'
-  return terminal ? `${nombreDeCanal[canal]} · ${terminal}` : nombreDeCanal[canal]
+  if (canal === 'telefono' || !terminal) return nombreDeCanal[canal]
+  return terminal
 }
 
 export function conQueSePago({ medio }: VentaPorAnular): string {
