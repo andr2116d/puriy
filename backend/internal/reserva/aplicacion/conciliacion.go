@@ -34,6 +34,15 @@ type ConsultaDeCobros interface {
 	Devolver(ctx context.Context, cargoID string) error
 }
 
+// Devoluciones son las anulaciones cuyo dinero no se pudo devolver al anular.
+type Devoluciones interface {
+	// DevolucionesPendientes devuelve de la anulación más vieja a la más nueva las ventas anuladas
+	// cuyo cobro con tarjeta sigue sin devolver.
+	DevolucionesPendientes(ctx context.Context) ([]dominio.CobroPorDevolver, error)
+	// Devuelta anota que el dinero ya volvió al pasajero.
+	Devuelta(ctx context.Context, ventaID string) error
+}
+
 type Conciliacion struct {
 	pagos    PagosSinResolver
 	pasarela ConsultaDeCobros

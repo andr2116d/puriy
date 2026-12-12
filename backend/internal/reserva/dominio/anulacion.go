@@ -17,3 +17,9 @@ var (
 	ErrVentaAnulada  = errors.New("la venta ya está anulada")
 	ErrVentaNoExiste = errors.New("la venta no existe")
 )
+
+// CobroPorDevolver es una venta anulada cuyo cobro con tarjeta todavía no volvió al pasajero.
+type CobroPorDevolver struct {
+	VentaID string
+	CargoID string
+}
