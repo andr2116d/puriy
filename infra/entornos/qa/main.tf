@@ -84,7 +84,7 @@ module "proteccion" {
 
   proyecto            = local.proyecto
   entorno             = local.entorno
-  retencion_logs_dias = 30
+  retencion_logs_dias = 90
 }
 
 module "api" {
@@ -106,7 +106,7 @@ module "api" {
   tareas                        = 2
   tareas_maximas                = 4
   spot_habilitado               = false
-  retencion_logs_dias           = 30
+  retencion_logs_dias           = 90
   proteccion_borrado_habilitada = false
   salida_internet_habilitada    = true
   grupos_permitidos_ids         = { cloudfront = module.frontend.grupo_seguridad_cloudfront_id }
@@ -206,7 +206,7 @@ module "redimensionar_foto" {
   descripcion            = "Crea los tamaños de cada foto nueva de un bus."
   memoria_mb             = 1024
   tiempo_limite_segundos = 60
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 90
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/redimensionar-foto/${var.etiqueta_backend}.zip"
@@ -319,7 +319,7 @@ module "publicar_asientos" {
   nombre                 = "publicar-asientos"
   descripcion            = "Publica en el canal de cada salida los asientos que se ocupan o se liberan."
   tiempo_limite_segundos = 15
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 90
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/publicar-asientos/${var.etiqueta_backend}.zip"
@@ -413,7 +413,7 @@ module "emitir_comprobante" {
   descripcion            = "Emite la boleta o la factura de cada venta y la nota de crédito de cada anulación."
   memoria_mb             = 256
   tiempo_limite_segundos = 60
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 90
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/emitir-comprobante/${var.etiqueta_backend}.zip"
@@ -445,7 +445,7 @@ module "generar_boleto" {
   descripcion            = "Arma el boleto de cada pasajero de una venta confirmada, con su QR firmado."
   memoria_mb             = 256
   tiempo_limite_segundos = 30
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 90
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/generar-boleto/${var.etiqueta_backend}.zip"
@@ -492,7 +492,7 @@ module "generar_manifiesto" {
   descripcion            = "Cierra el embarque de una salida cuando EventBridge Scheduler lo programa."
   memoria_mb             = 256
   tiempo_limite_segundos = 60
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 90
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/generar-manifiesto/${var.etiqueta_backend}.zip"
@@ -532,7 +532,7 @@ module "avisos_pago" {
   waf = {
     web_acl_arn = module.proteccion.web_acl_regional_arn
   }
-  retencion_logs_dias = 30
+  retencion_logs_dias = 90
 }
 
 module "recibir_aviso_pago" {
@@ -543,7 +543,7 @@ module "recibir_aviso_pago" {
   nombre                 = "recibir-aviso-pago"
   descripcion            = "Atiende los avisos de la pasarela de pagos consultando el cobro antes de creerle a cada uno."
   tiempo_limite_segundos = 30
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 90
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/recibir-aviso-pago/${var.etiqueta_backend}.zip"
@@ -568,7 +568,7 @@ module "conciliar_pagos" {
   nombre                 = "conciliar-pagos"
   descripcion            = "Resuelve cada 5 minutos los pagos que siguen en curso o en revisión consultando su cobro."
   tiempo_limite_segundos = 120
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 90
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/conciliar-pagos/${var.etiqueta_backend}.zip"
@@ -631,7 +631,7 @@ module "vincular_compras" {
   descripcion            = "Pasa a cada cuenta nueva las compras que su dueño hizo antes sin cuenta."
   memoria_mb             = 128
   tiempo_limite_segundos = 30
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 90
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/vincular-compras/${var.etiqueta_backend}.zip"
@@ -662,7 +662,7 @@ module "confirmar_cuenta" {
   nombre                 = "confirmar-cuenta"
   descripcion            = "Crea el perfil del pasajero al confirmarse su cuenta y avisa que se confirmó."
   tiempo_limite_segundos = 5
-  retencion_logs_dias    = 30
+  retencion_logs_dias    = 90
   codigo = {
     bucket = "${local.proyecto}-artefactos-${var.cuenta_id}"
     clave  = "lambdas/confirmar-cuenta/${var.etiqueta_backend}.zip"
