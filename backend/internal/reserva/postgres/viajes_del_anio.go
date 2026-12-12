@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
 )
 
@@ -18,7 +20,7 @@ func (r *Repositorio) ViajesDelAnio(ctx context.Context, titular string, ahora t
 	if err != nil {
 		return nil, fmt.Errorf("leer los viajes del último año de la cuenta: %w", err)
 	}
-	viajes, err := leerViajes(filas)
+	viajes, err := pgx.CollectRows(filas, leerViaje)
 	if err != nil {
 		return nil, fmt.Errorf("leer los viajes del último año de la cuenta: %w", err)
 	}

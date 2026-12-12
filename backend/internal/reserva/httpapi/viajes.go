@@ -15,20 +15,31 @@ type Viajes interface {
 	Ver(ctx context.Context, usuarioID, codigo string) (dominio.Viaje, error)
 }
 
+type asientoDeViaje struct {
+	Numero int    `json:"numero"`
+	Piso   int    `json:"piso"`
+	Tipo   string `json:"tipo"`
+}
+
 type viajeDeCuenta struct {
 	Codigo        string                `json:"codigo"`
 	Origen        string                `json:"origen"`
 	Destino       string                `json:"destino"`
 	SaleEn        time.Time             `json:"saleEn"`
-	Asientos      []int                 `json:"asientos"`
+	Terminal      string                `json:"terminal"`
+	Asientos      []asientoDeViaje      `json:"asientos"`
 	TotalCentimos int64                 `json:"totalCentimos"`
 	Estado        dominio.EstadoDeViaje `json:"estado"`
 	Documentos    documentos            `json:"documentos"`
 }
 
 func viajeDe(v dominio.Viaje) viajeDeCuenta {
+	asientos := make([]asientoDeViaje, len(v.Asientos))
+	for i, a := range v.Asientos {
+		asientos[i] = asientoDeViaje(a)
+	}
 	return viajeDeCuenta{
-		Codigo: v.Codigo, Origen: v.Origen, Destino: v.Destino, SaleEn: v.SaleEn, Asientos: v.Asientos,
+		Codigo: v.Codigo, Origen: v.Origen, Destino: v.Destino, SaleEn: v.SaleEn, Terminal: v.Terminal, Asientos: asientos,
 		TotalCentimos: v.TotalCentimos, Estado: v.Estado, Documentos: documentosDe(v.Documentos),
 	}
 }

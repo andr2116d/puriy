@@ -7,7 +7,11 @@ import (
 )
 
 func viajeParaResumen(origen, destino string, centimos int64, estado dominio.EstadoDeViaje, asientos ...int) dominio.Viaje {
-	return dominio.Viaje{Origen: origen, Destino: destino, TotalCentimos: centimos, Estado: estado, Asientos: asientos}
+	viaje := dominio.Viaje{Origen: origen, Destino: destino, TotalCentimos: centimos, Estado: estado}
+	for _, numero := range asientos {
+		viaje.Asientos = append(viaje.Asientos, dominio.AsientoDeViaje{Numero: numero})
+	}
+	return viaje
 }
 
 func TestResumirViajes(t *testing.T) {

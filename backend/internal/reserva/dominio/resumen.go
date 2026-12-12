@@ -30,7 +30,7 @@ func ResumirViajes(viajes []Viaje) ResumenDeViajes {
 		resumen.TotalCentimos += viaje.TotalCentimos
 		rutas[[2]string{viaje.Origen, viaje.Destino}]++
 		for _, asiento := range viaje.Asientos {
-			asientos[asiento]++
+			asientos[asiento.Numero]++
 		}
 	}
 	for ruta, veces := range rutas {

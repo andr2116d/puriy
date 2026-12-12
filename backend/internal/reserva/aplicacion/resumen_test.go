@@ -28,9 +28,9 @@ func TestMiResumen(t *testing.T) {
 
 	t.Run("resume los viajes de la cuenta sin contar los anulados", func(t *testing.T) {
 		lector := &lectorDeResumenFalso{viajes: []dominio.Viaje{
-			{Origen: "Lima", Destino: "Trujillo", TotalCentimos: 4500, Estado: dominio.ViajePagado, Asientos: []int{7}},
-			{Origen: "Lima", Destino: "Trujillo", TotalCentimos: 4500, Estado: dominio.ViajeEmbarcado, Asientos: []int{7}},
-			{Origen: "Lima", Destino: "Piura", TotalCentimos: 9000, Estado: dominio.ViajeAnulado, Asientos: []int{1}},
+			{Origen: "Lima", Destino: "Trujillo", TotalCentimos: 4500, Estado: dominio.ViajePagado, Asientos: []dominio.AsientoDeViaje{{Numero: 7}}},
+			{Origen: "Lima", Destino: "Trujillo", TotalCentimos: 4500, Estado: dominio.ViajeEmbarcado, Asientos: []dominio.AsientoDeViaje{{Numero: 7}}},
+			{Origen: "Lima", Destino: "Piura", TotalCentimos: 9000, Estado: dominio.ViajeAnulado, Asientos: []dominio.AsientoDeViaje{{Numero: 1}}},
 		}}
 		resumen, err := aplicacion.NuevoMiResumen(lector, func() time.Time { return ahora }).Ver(t.Context(), "ana")
 		if err != nil {

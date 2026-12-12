@@ -23,13 +23,22 @@ const (
 	ViajesAnteriores CualesViajes = "anteriores"
 )
 
+// AsientoDeViaje es un asiento con el piso donde está y cómo es. Piso es 0 si el bus de la salida ya
+// no tiene ese asiento.
+type AsientoDeViaje struct {
+	Numero int
+	Piso   int
+	Tipo   string
+}
+
 // Viaje es una venta de la cuenta tal como la ve su dueño. No lleva datos personales de los pasajeros.
 type Viaje struct {
 	Codigo        string
 	Origen        string
 	Destino       string
 	SaleEn        time.Time
-	Asientos      []int
+	Terminal      string
+	Asientos      []AsientoDeViaje
 	TotalCentimos int64
 	Estado        EstadoDeViaje
 	Documentos    Documentos

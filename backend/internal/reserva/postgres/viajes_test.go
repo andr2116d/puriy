@@ -34,6 +34,14 @@ func codigoDeLaVenta(t *testing.T, pool *pgxpool.Pool, venta string) (codigo str
 	return codigo
 }
 
+// asientosDe son asientos del único piso del bus de conSalida.
+func asientosDe(numeros ...int) (asientos []dominio.AsientoDeViaje) {
+	for _, numero := range numeros {
+		asientos = append(asientos, dominio.AsientoDeViaje{Numero: numero, Piso: 1, Tipo: "Cama 160°"})
+	}
+	return asientos
+}
+
 func TestMisViajes(t *testing.T) {
 	pool, repositorio, salida := conSalida(t)
 	cuenta := dominio.TitularDeCuenta("cuenta-ana")
@@ -66,12 +74,31 @@ func TestMisViajes(t *testing.T) {
 		return porCodigo
 	}
 
-	t.Run("muestra el viaje con su ruta, su hora, sus asientos y su total", func(t *testing.T) {
+	t.Run("muestra el viaje con su ruta, su terminal, su hora, sus asientos y su total", func(t *testing.T) {
 		viaje, hay := leer(t, dominio.ViajesProximos, ahora, 10, 0)[codigoPagada]
 		salidaEsperada := time.Date(2027, 1, 11, 1, 0, 0, 0, time.UTC)
 		if !hay || viaje.Origen != "Lima" || viaje.Destino != "Trujillo" || !viaje.SaleEn.Equal(salidaEsperada) ||
-			!slices.Equal(viaje.Asientos, []int{1}) || viaje.TotalCentimos != 4500 {
+			viaje.Terminal != "Terminal Lima" ||
+			!slices.Equal(viaje.Asientos, asientosDe(1)) || viaje.TotalCentimos != 4500 {
 			t.Errorf("viaje = %+v (hay = %v)", viaje, hay)
+		}
+	})
+
+	t.Run("un viaje anulado conserva sus asientos con su piso", func(t *testing.T) {
+		viaje := leer(t, dominio.ViajesProximos, ahora, 10, 0)[codigoDeLaVenta(t, pool, anulada)]
+		if !slices.Equal(viaje.Asientos, asientosDe(2)) {
+			t.Errorf("asientos = %+v, quiere %+v", viaje.Asientos, asientosDe(2))
+		}
+	})
+
+	t.Run("si la salida embarca en otra terminal, muestra esa", func(t *testing.T) {
+		_, err := pool.Exec(t.Context(), `WITH nueva AS (INSERT INTO terminales (nombre, ciudad) VALUES ('Terminal Norte', 'Lima') RETURNING id)
+			INSERT INTO terminales_de_salida (salida_id, orden, terminal_id) SELECT $1, 1, id FROM nueva`, salida)
+		if err != nil {
+			t.Fatalf("cambiar la terminal: %v", err)
+		}
+		if viaje := leer(t, dominio.ViajesProximos, ahora, 10, 0)[codigoPagada]; viaje.Terminal != "Terminal Norte" {
+			t.Errorf("terminal = %q, quiere Terminal Norte", viaje.Terminal)
 		}
 	})
 
@@ -149,7 +176,7 @@ func TestMiViaje(t *testing.T) {
 		if err != nil {
 			t.Fatalf("MiViaje() = %v", err)
 		}
-		if viaje.Codigo != codigoSuyo || viaje.Estado != dominio.ViajePagado || !slices.Equal(viaje.Asientos, []int{1}) {
+		if viaje.Codigo != codigoSuyo || viaje.Estado != dominio.ViajePagado || !slices.Equal(viaje.Asientos, asientosDe(1)) {
 			t.Errorf("MiViaje() = %+v, quiere %s pagado con el asiento 1", viaje, codigoSuyo)
 		}
 		if viaje.Origen == "" || viaje.Destino == "" || viaje.SaleEn.IsZero() {
