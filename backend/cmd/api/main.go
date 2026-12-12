@@ -180,8 +180,8 @@ func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configur
 		Consultas: consultas,
 		// «Mis viajes» lee de la misma base solo lo de quien tiene sesión.
 		Viajes: reservaaplicacion.NuevosMisViajes(repositorio, time.Now),
-		// El resumen de los últimos 12 meses sale de la misma base y de los mismos viajes.
-		Resumen:   reservaaplicacion.NuevoMiResumen(repositorio, time.Now),
+		// El resumen sale de los mismos viajes y Valkey lo guarda 5 minutos.
+		Resumen:   reservaaplicacion.NuevoMiResumen(repositorio, reservavalkey.NuevosResumenes(valkeyConectado), time.Now),
 		Descargas: reservaaplicacion.NuevasDescargas(repositorio, firmador, consultas),
 	}, nil
 }

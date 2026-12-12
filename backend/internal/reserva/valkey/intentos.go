@@ -1,5 +1,5 @@
-// Package valkey cuenta en Valkey las búsquedas fallidas de cada conexión en «Mis compras». La cuenta
-// y el bloqueo vencen solos, así nadie queda bloqueado para siempre.
+// Package valkey guarda en Valkey el resumen del panel de cada cuenta y cuenta las búsquedas fallidas
+// de cada conexión en «Mis compras». Todo vence solo, así nadie queda bloqueado para siempre.
 package valkey
 
 import (
