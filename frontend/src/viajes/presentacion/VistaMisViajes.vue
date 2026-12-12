@@ -70,7 +70,7 @@ const { resumen, error: errorResumen } = useMiResumen()
       >
         <MisViajesTarjeta
           v-for="viaje in viajes"
-          :key="viaje.codigo"
+          :key="viaje.codigo || `${viaje.saleEn.getTime()}-${viaje.asientos[0]?.numero}`"
           :viaje="viaje"
         >
           <MisViajesDescargas :viaje="viaje" />
