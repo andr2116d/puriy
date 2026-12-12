@@ -9,7 +9,7 @@ const conViajes: ResumenDeViajes = {
   viajes: 3,
   totalCentimos: 13500,
   rutaFrecuente: { origen: 'Lima', destino: 'Trujillo', veces: 2 },
-  asientoMasUsado: 7,
+  tipoMasUsado: 'Cama 160°',
 }
 
 function montar(resumen: ResumenDeViajes) {
@@ -17,7 +17,7 @@ function montar(resumen: ResumenDeViajes) {
 }
 
 describe('MisViajesResumen', () => {
-  it('muestra los viajes, lo gastado, la ruta frecuente y el asiento favorito', () => {
+  it('muestra los viajes, lo gastado, la ruta frecuente y el tipo de asiento preferido', () => {
     const tarjeta = montar(conViajes)
 
     expect(tarjeta.find('[data-test="resumen-viajes"]').text()).toBe('3')
@@ -26,7 +26,7 @@ describe('MisViajesResumen', () => {
     expect(ruta).toContain('Lima')
     expect(ruta).toContain('Trujillo')
     expect(ruta).toContain('2 veces')
-    expect(tarjeta.find('[data-test="resumen-asiento"]').text()).toBe('7')
+    expect(tarjeta.find('[data-test="resumen-asiento"]').text()).toBe('Cama 160°')
   })
 
   it('dice una vez en singular cuando la ruta se hizo una sola vez', () => {
@@ -38,7 +38,7 @@ describe('MisViajesResumen', () => {
   })
 
   it('invita a viajar en lugar de mostrar ceros cuando no hay viajes', () => {
-    const tarjeta = montar({ viajes: 0, totalCentimos: 0, rutaFrecuente: null, asientoMasUsado: null })
+    const tarjeta = montar({ viajes: 0, totalCentimos: 0, rutaFrecuente: null, tipoMasUsado: null })
 
     expect(tarjeta.find('[data-test="resumen-vacio"]').exists()).toBe(true)
     expect(tarjeta.find('[data-test="resumen-viajes"]').exists()).toBe(false)

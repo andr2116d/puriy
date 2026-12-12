@@ -106,10 +106,12 @@ module "asientos" {
 module "tiempo_real" {
   source = "../../modulos/tiempo-real"
 
-  proyecto                  = local.proyecto
-  entorno                   = local.entorno
-  region                    = var.region
-  user_pool_id              = module.identidad.user_pool_ids["pasajeros"]
+  proyecto     = local.proyecto
+  entorno      = local.entorno
+  region       = var.region
+  user_pool_id = module.identidad.user_pool_ids["pasajeros"]
+  # LocalStack firma los tokens con su propia dirección, la misma que la API lee en compose.yaml.
+  emisor_personal           = "http://localhost.localstack.cloud:4566/${module.identidad.user_pool_ids["personal"]}"
   cola_arn                  = module.asientos.colas["publicar-asientos"].arn
   id_fijo                   = "tiemporeallocal"
   funcion_publicar_asientos = module.publicar_asientos.lambda_function_arn

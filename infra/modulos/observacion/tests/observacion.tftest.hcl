@@ -241,7 +241,7 @@ run "el_tablero_muestra_el_estado_de_todas_las_alarmas" {
       [for alarma in values(aws_cloudwatch_metric_alarm.servicios) : alarma.arn],
       [for alarma in values(aws_cloudwatch_metric_alarm.funciones) : alarma.arn],
       [for alarma in values(aws_cloudwatch_metric_alarm.colas_errores) : alarma.arn],
-      [aws_cloudwatch_metric_alarm.pagos_en_revision.arn, aws_cloudwatch_metric_alarm.comprobantes_atrasados.arn],
+      [aws_cloudwatch_metric_alarm.pagos_en_revision.arn, aws_cloudwatch_metric_alarm.ventas_fallidas.arn, aws_cloudwatch_metric_alarm.devolucion_pendiente.arn, aws_cloudwatch_metric_alarm.comprobantes_atrasados.arn, aws_cloudwatch_metric_alarm.panel_lento.arn],
       aws_cloudwatch_metric_alarm.pagos_atrasados[*].arn,
       aws_cloudwatch_metric_alarm.avisos_con_errores[*].arn,
     ))
@@ -293,8 +293,8 @@ run "cada_lambda_agrega_su_fila_de_graficos" {
   command = apply
 
   assert {
-    condition     = length(jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets) == 11
-    error_message = "El tablero debe tener 7 gráficos fijos más 4 por cada Lambda."
+    condition     = length(jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets) == 12
+    error_message = "El tablero debe tener 8 gráficos fijos más 4 por cada Lambda."
   }
 }
 
@@ -306,8 +306,8 @@ run "sin_funciones_el_tablero_no_tiene_graficos_de_lambda" {
   }
 
   assert {
-    condition     = length(jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets) == 7
-    error_message = "Sin Lambdas, el tablero solo debe tener los 7 gráficos fijos."
+    condition     = length(jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets) == 8
+    error_message = "Sin Lambdas, el tablero solo debe tener los 8 gráficos fijos."
   }
 
   assert {
@@ -316,8 +316,8 @@ run "sin_funciones_el_tablero_no_tiene_graficos_de_lambda" {
   }
 
   assert {
-    condition     = length(one([for widget in jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets : widget.properties.alarms if widget.type == "alarm"])) == 11
-    error_message = "Sin Lambdas, el tablero solo debe mostrar las 9 alarmas del balanceador y los servicios, y las 2 de las ventas."
+    condition     = length(one([for widget in jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets : widget.properties.alarms if widget.type == "alarm"])) == 14
+    error_message = "Sin Lambdas, el tablero solo debe mostrar las 9 alarmas del balanceador y los servicios, las 4 de las ventas y la del panel."
   }
 }
 
@@ -484,16 +484,109 @@ run "una_devolucion_pendiente_avisa_con_la_primera" {
 
   assert {
     condition     = aws_cloudwatch_metric_alarm.devolucion_pendiente.metric_name == "DevolucionesPendientes" && aws_cloudwatch_metric_alarm.devolucion_pendiente.namespace == "puriy-project-dev/ventas" && aws_cloudwatch_metric_alarm.devolucion_pendiente.threshold == 1
-    error_message = "Una sola devolución pendiente en 5 minutos debe sonar: hay un cliente al que no se le devolvió el dinero."
+    error_message = "Una sola devolución pendiente en 10 minutos debe sonar: hay un cliente al que no se le devolvió el dinero."
   }
 
   assert {
-    condition     = aws_cloudwatch_metric_alarm.devolucion_pendiente.treat_missing_data == "notBreaching" && aws_cloudwatch_metric_alarm.devolucion_pendiente.period == 300
+    condition     = aws_cloudwatch_metric_alarm.devolucion_pendiente.treat_missing_data == "notBreaching" && aws_cloudwatch_metric_alarm.devolucion_pendiente.period == 600
     error_message = "Sin devoluciones pendientes no hay datos, y eso es lo normal: un dato que falta no cuenta como alarma."
   }
 
   assert {
     condition     = length(aws_cloudwatch_metric_alarm.devolucion_pendiente.alarm_actions) == 1 && contains(aws_cloudwatch_metric_alarm.devolucion_pendiente.alarm_actions, aws_sns_topic.this.arn)
     error_message = "La alarma debe avisar al tema de alarmas del entorno."
+  }
+}
+
+run "una_devolucion_que_sigue_pendiente_mantiene_la_alarma" {
+  command = apply
+
+  variables {
+    conciliacion = {
+      grupo_logs_name         = "/puriy-project/dev/lambda/conciliar-pagos"
+      cola_errores_avisos_arn = "arn:aws:sqs:sa-east-1:123456789012:puriy-project-dev-avisos-pago-errores.fifo"
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      aws_cloudwatch_log_metric_filter.devolucion_sigue_pendiente[0].log_group_name == "/puriy-project/dev/lambda/conciliar-pagos",
+      aws_cloudwatch_log_metric_filter.devolucion_sigue_pendiente[0].pattern == aws_cloudwatch_log_metric_filter.devolucion_pendiente.pattern,
+      aws_cloudwatch_log_metric_filter.devolucion_sigue_pendiente[0].metric_transformation[0].name == aws_cloudwatch_metric_alarm.devolucion_pendiente.metric_name,
+      aws_cloudwatch_log_metric_filter.devolucion_sigue_pendiente[0].metric_transformation[0].namespace == aws_cloudwatch_metric_alarm.devolucion_pendiente.namespace,
+    ])
+    error_message = "Cada reintento que falla en la conciliación debe contar en la misma métrica, para que la alarma no se apague antes de devolver el dinero."
+  }
+}
+
+run "el_panel_del_pasajero_avisa_si_su_p95_pasa_de_2_segundos" {
+  command = apply
+
+  assert {
+    condition     = aws_cloudwatch_log_metric_filter.panel.log_group_name == "/puriy-project/dev/api" && aws_cloudwatch_log_metric_filter.panel.pattern == "{ $.msg = \"panel del pasajero atendido\" }" && aws_cloudwatch_log_metric_filter.panel.metric_transformation[0].value == "$.duracionMs"
+    error_message = "La métrica del panel debe salir de la duración que la API anota en cada pedido del panel."
+  }
+
+  assert {
+    condition = (
+      aws_cloudwatch_metric_alarm.panel_lento.extended_statistic == "p95"
+      && aws_cloudwatch_metric_alarm.panel_lento.threshold == 2000
+      && aws_cloudwatch_metric_alarm.panel_lento.comparison_operator == "GreaterThanThreshold"
+      && aws_cloudwatch_metric_alarm.panel_lento.metric_name == aws_cloudwatch_log_metric_filter.panel.metric_transformation[0].name
+      && aws_cloudwatch_metric_alarm.panel_lento.namespace == aws_cloudwatch_log_metric_filter.panel.metric_transformation[0].namespace
+    )
+    error_message = "La alarma debe saltar cuando el p95 del panel pasa de 2 segundos."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.panel_lento.treat_missing_data == "notBreaching" && aws_cloudwatch_metric_alarm.panel_lento.alarm_actions == toset([aws_sns_topic.this.arn]) && aws_cloudwatch_metric_alarm.panel_lento.ok_actions == toset([aws_sns_topic.this.arn])
+    error_message = "La alarma debe avisar al tema, y no saltar cuando nadie abre el panel."
+  }
+}
+
+run "el_tablero_muestra_el_tiempo_y_las_visitas_del_panel" {
+  command = apply
+
+  assert {
+    condition = one([
+      for widget in jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets : toset([for metrica in widget.properties.metrics : metrica[2].stat])
+      if widget.type == "metric" && startswith(widget.properties.title, "Panel del pasajero")
+    ]) == toset(["p50", "p95", "SampleCount"])
+    error_message = "El tablero debe mostrar el p50 y el p95 del panel, y cuántas veces se abre."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for a, uno in jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets : [
+        for b, otro in jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets :
+        uno.x + uno.width <= otro.x || otro.x + otro.width <= uno.x || uno.y + uno.height <= otro.y || otro.y + otro.height <= uno.y
+        if a < b
+      ]
+    ]))
+    error_message = "Ningún gráfico debe quedar encima de otro."
+  }
+}
+
+run "varias_ventas_fallidas_avisan_al_tema" {
+  command = apply
+
+  assert {
+    condition     = aws_cloudwatch_log_metric_filter.ventas_fallidas.log_group_name == "/puriy-project/dev/api" && aws_cloudwatch_log_metric_filter.ventas_fallidas.pattern == "{ $.msg = \"venta fallida\" }"
+    error_message = "Las ventas fallidas se cuentan con el aviso «venta fallida» de los logs de la API."
+  }
+
+  assert {
+    condition = (
+      aws_cloudwatch_metric_alarm.ventas_fallidas.metric_name == aws_cloudwatch_log_metric_filter.ventas_fallidas.metric_transformation[0].name
+      && aws_cloudwatch_metric_alarm.ventas_fallidas.namespace == "puriy-project-dev/ventas"
+      && aws_cloudwatch_metric_alarm.ventas_fallidas.threshold == 3
+      && aws_cloudwatch_metric_alarm.ventas_fallidas.period == 300
+    )
+    error_message = "La alarma debe saltar con 3 ventas fallidas en 5 minutos."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.ventas_fallidas.treat_missing_data == "notBreaching" && aws_cloudwatch_metric_alarm.ventas_fallidas.alarm_actions == toset([aws_sns_topic.this.arn]) && aws_cloudwatch_metric_alarm.ventas_fallidas.ok_actions == toset([aws_sns_topic.this.arn])
+    error_message = "La alarma debe avisar al tema, y no saltar cuando ninguna venta falla."
   }
 }

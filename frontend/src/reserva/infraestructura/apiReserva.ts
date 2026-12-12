@@ -56,9 +56,20 @@ function aCompra(cuerpo: unknown): Compra {
   const id = texto(cuerpo, 'id')
   const segundosRestantes = numero(cuerpo, 'segundosRestantes')
   const asientos = campo(cuerpo, 'asientos')
-  if (id === undefined || segundosRestantes === undefined || !Array.isArray(asientos)) throw incompleto()
+  const [salidaId, origen, destino] = ['salidaId', 'origen', 'destino'].map((nombre) => numero(cuerpo, nombre))
+  if (
+    id === undefined ||
+    segundosRestantes === undefined ||
+    salidaId === undefined ||
+    origen === undefined ||
+    destino === undefined ||
+    !Array.isArray(asientos)
+  ) {
+    throw incompleto()
+  }
   return {
     id,
+    viaje: { salidaId, origen, destino },
     segundosRestantes,
     asientos: asientos.map((a) => {
       const n = numero(a, 'numero')
@@ -68,7 +79,7 @@ function aCompra(cuerpo: unknown): Compra {
   }
 }
 
-function aPago(cuerpo: unknown): Pago {
+export function aPago(cuerpo: unknown): Pago {
   const estado = estadosDePago.find((e) => e === texto(cuerpo, 'estado'))
   const totalCentimos = numero(cuerpo, 'totalCentimos')
   const asientos = campo(cuerpo, 'asientos')

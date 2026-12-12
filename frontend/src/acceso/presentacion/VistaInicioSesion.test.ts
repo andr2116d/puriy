@@ -15,6 +15,7 @@ import { llaveAcceso } from './llaveAcceso'
 import type { Viajes } from '../../viajes/aplicacion/viajes'
 import { llaveViajes } from '../../viajes/presentacion/llaveViajes'
 import type { Resumen } from '../../viajes/aplicacion/resumen'
+import { llavePasajeros } from '../../reserva/presentacion/llavePasajeros'
 import { llaveResumen } from '../../viajes/presentacion/llaveResumen'
 
 const desafio: DesafioPendiente = { grupo: 'personal', sesion: 's', usuario: 'u' }
@@ -61,8 +62,9 @@ async function montarEn(ruta: string) {
         [llaveAcceso as symbol]: acceso,
         [llaveCuentas as symbol]: cuentas,
         [llaveViajes as symbol]: { misViajes: async () => ({ viajes: [], hayMas: false }) } as unknown as Viajes,
+        [llavePasajeros as symbol]: { frecuentes: async () => [] },
         [llaveResumen as symbol]: {
-          miResumen: async () => ({ viajes: 0, totalCentimos: 0, rutaFrecuente: null, asientoMasUsado: null }),
+          miResumen: async () => ({ viajes: 0, totalCentimos: 0, rutaFrecuente: null, tipoMasUsado: null }),
         } as unknown as Resumen,
       },
     }, })
@@ -87,7 +89,7 @@ describe('VistaInicioSesion', () => {
 
     await ingresar(app, 'luis@correo.pe', 'Viaje2026')
 
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.name).toBe('crear-cuenta'))
+    await expect.poll(() => ruteador.currentRoute.value.name).toBe('crear-cuenta')
     expect(ruteador.currentRoute.value.query.correo).toBe('luis@correo.pe')
   })
 
@@ -108,7 +110,7 @@ describe('VistaInicioSesion', () => {
 
     await ingresar(app, 'ana@correo.pe', 'Viaje2026')
 
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.name).toBe('mis-viajes'))
+    await expect.poll(() => ruteador.currentRoute.value.name).toBe('mis-viajes')
   })
 
   it.each([
@@ -141,7 +143,7 @@ describe('VistaInicioSesion', () => {
     await app.find('form').trigger('submit')
     await flushPromises()
 
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.name).toBe('resumen'))
+    await expect.poll(() => ruteador.currentRoute.value.name).toBe('resumen')
   })
 
   it('avisa si el código no coincide y sigue pidiéndolo', async () => {
@@ -161,7 +163,7 @@ describe('VistaInicioSesion', () => {
 
     await ingresar(app, 'ana@correo.pe', 'Viaje2026')
 
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.fullPath).toBe('/compra/K7Q2MP?paso=asientos'))
+    await expect.poll(() => ruteador.currentRoute.value.fullPath).toBe('/compra/K7Q2MP?paso=asientos')
   })
 
   it('ignora una vuelta a otro sitio y va al panel', async () => {
@@ -169,7 +171,7 @@ describe('VistaInicioSesion', () => {
 
     await ingresar(app, 'ana@correo.pe', 'Viaje2026')
 
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.name).toBe('mis-viajes'))
+    await expect.poll(() => ruteador.currentRoute.value.name).toBe('mis-viajes')
   })
 
   it('no envía dos veces si se pulsa mientras espera', async () => {

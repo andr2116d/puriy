@@ -56,6 +56,12 @@ type Compra struct {
 // PrefijoNavegador marca a quien compra sin cuenta, para que al crear una sus ventas pasen a ella.
 const PrefijoNavegador = "navegador:"
 
+// PrefijoMostrador marca las ventas que cobró un agente: son de su cliente, así que no aparecen entre
+// los viajes del agente y pasan a la cuenta del cliente cuando la crea.
+const PrefijoMostrador = "mostrador:"
+
+func TitularDeMostrador(agenteID string) string { return PrefijoMostrador + agenteID }
+
 func TitularDeCuenta(usuarioID string) string { return "cuenta:" + usuarioID }
 
 func TitularDeNavegador(sesion string) string { return PrefijoNavegador + sesion }

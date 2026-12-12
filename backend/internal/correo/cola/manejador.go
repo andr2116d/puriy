@@ -15,6 +15,7 @@ import (
 
 type Envio interface {
 	Enviar(ctx context.Context, ventaID string) error
+	AvisarAnulacion(ctx context.Context, ventaID string) error
 }
 
 type Manejador struct {
@@ -47,10 +48,9 @@ func (m *Manejador) atender(ctx context.Context, mensaje events.SQSMessage) erro
 	if evento.VentaID == "" {
 		return errors.New("el evento no dice de qué venta es")
 	}
-	// La nota de crédito sale al anular, y el correo de la compra ya se mandó con la boleta o la
-	// factura.
+	// La nota de crédito sale al anular: con ella va el correo que avisa la anulación.
 	if tipo == "ComprobanteEmitido" && evento.Tipo == "nota_credito" {
-		return nil
+		return m.envio.AvisarAnulacion(ctx, evento.VentaID)
 	}
 	return m.envio.Enviar(ctx, evento.VentaID)
 }

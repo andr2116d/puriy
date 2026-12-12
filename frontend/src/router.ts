@@ -53,6 +53,17 @@ export function crearRuteador({ acceso, historial = createWebHistory(import.meta
         component: () => import('./reserva/presentacion/VistaPago.vue'),
       },
       {
+        path: '/viajes/:salida(\\d+)/cobro',
+        name: 'cobro',
+        component: () => import('./venta/presentacion/VistaCobro.vue'),
+        meta: { roles: ['agente-ventas'] },
+      },
+      {
+        path: '/pagar/:compra',
+        name: 'enlace-de-pago',
+        component: () => import('./reserva/presentacion/VistaEnlace.vue'),
+      },
+      {
         path: '/mis-compras',
         name: 'mis-compras',
         component: () => import('./reserva/presentacion/VistaMisCompras.vue'),
@@ -86,8 +97,7 @@ export function crearRuteador({ acceso, historial = createWebHistory(import.meta
       {
         path: '/venta-terminal',
         name: 'venta-terminal',
-        component: VistaPanelPersonal,
-        props: { panel: 'venta-terminal' },
+        component: () => import('./venta/presentacion/VistaVentaTerminal.vue'),
         meta: { roles: ['agente-ventas'] },
       },
       {
@@ -102,6 +112,12 @@ export function crearRuteador({ acceso, historial = createWebHistory(import.meta
         component: VistaPanelPersonal,
         props: { panel: 'resumen' },
         meta: { roles: ['supervisor', 'administracion'] },
+      },
+      {
+        path: '/anulaciones',
+        name: 'anulaciones',
+        component: () => import('./anulacion/presentacion/VistaAnulaciones.vue'),
+        meta: { roles: ['supervisor'] },
       },
       {
         path: '/programacion',
@@ -124,6 +140,10 @@ export function crearRuteador({ acceso, historial = createWebHistory(import.meta
 
     if (destino.name === 'iniciar-sesion' || destino.name === 'crear-cuenta') {
       return sesion ? { name: panelDe(sesion.rol) } : undefined
+    }
+    // Quien vende en la terminal sigue los mismos pasos que un pasajero, pero no paga: cobra.
+    if (destino.name === 'pago' && sesion?.rol === 'agente-ventas') {
+      return { name: 'cobro', params: destino.params, query: destino.query, replace: true }
     }
     const roles = destino.meta.roles
     if (!roles) return

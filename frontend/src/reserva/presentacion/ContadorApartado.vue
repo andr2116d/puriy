@@ -3,9 +3,8 @@ import { computed } from 'vue'
 
 import { formatearRestante } from '../dominio/mapa'
 
-const { segundos } = defineProps<{ segundos: number }>()
+const { segundos, duracion = 600 } = defineProps<{ segundos: number; duracion?: number }>()
 
-const duracion = 600
 const porTerminar = computed(() => segundos <= 120)
 const avance = computed(() => `${Math.min(100, (segundos / duracion) * 100)}%`)
 </script>

@@ -6,19 +6,34 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { llaveAcceso } from '../../acceso/presentacion/llaveAcceso'
 import type { Reserva } from '../aplicacion/reserva'
 import { ReservaRechazadaError } from '../dominio/errores'
+import type { Persona } from '../dominio/viajeros'
+import { llavePasajeros } from './llavePasajeros'
 import { llaveReserva } from './llaveReserva'
 import VistaPasajeros from './VistaPasajeros.vue'
 
 function reservaFalsa(asientos = [3, 4]) {
   return {
     compraEnCurso: vi.fn<Reserva['compraEnCurso']>(async () =>
-      asientos.length ? { id: 'c-1', segundosRestantes: 120, asientos } : null,
+      asientos.length ? { id: 'c-1', viaje: { salidaId: 7, origen: 1, destino: 2 }, segundosRestantes: 120, asientos } : null,
     ),
     guardarViajeros: vi.fn<Reserva['guardarViajeros']>(async () => {}),
   }
 }
 
-async function montar(reserva: ReturnType<typeof reservaFalsa>, pinia: Pinia = createPinia()) {
+const anaTorres: Persona = {
+  tipoDocumento: 'CE',
+  numeroDocumento: 'AB1234567',
+  nombres: 'Ana',
+  apellidos: 'Torres',
+  fechaNacimiento: '1990-03-02',
+}
+const beto: Persona = { tipoDocumento: 'DNI', numeroDocumento: '40000001', nombres: 'Beto', apellidos: 'Ruiz', fechaNacimiento: '1985-07-20' }
+
+async function montar(
+  reserva: ReturnType<typeof reservaFalsa>,
+  pinia: Pinia = createPinia(),
+  frecuentes: () => Promise<Persona[]> = async () => [],
+) {
   const vacia = { template: '<div />' }
   const ruteador = createRouter({
     history: createMemoryHistory(),
@@ -32,7 +47,7 @@ async function montar(reserva: ReturnType<typeof reservaFalsa>, pinia: Pinia = c
   const vista = mount(VistaPasajeros, {
     global: {
       plugins: [ruteador, pinia],
-      provide: { [llaveReserva as symbol]: reserva, [llaveAcceso as symbol]: {} },
+      provide: { [llavePasajeros as symbol]: { frecuentes }, [llaveReserva as symbol]: reserva, [llaveAcceso as symbol]: {} },
       stubs: { EncabezadoSitio: true },
     },
   })
@@ -98,6 +113,58 @@ describe('VistaPasajeros', () => {
     )
     expect(texto(vista)).toContain('Tus datos quedaron guardados')
     expect(vista.get('[data-test="ir-al-pago"]').attributes('href')).toContain('/viajes/7/pago')
+  })
+
+  describe('pasajeros frecuentes', () => {
+    const botones = (vista: Vista, formulario: number) => vista.findAll('fieldset')[formulario]!.findAll('[data-test="pasajero-frecuente"]')
+    const valor = (vista: Vista, campo: string) => (vista.get(`[name="${campo}"]`).element as HTMLInputElement).value
+
+    it('elegir a Ana Torres llena su documento, sus nombres y su fecha de nacimiento', async () => {
+      const vista = await montar(reservaFalsa(), undefined, async () => [anaTorres, beto])
+
+      await botones(vista, 0)[0]!.trigger('click')
+
+      expect(valor(vista, 'pasajeros.0.tipoDocumento')).toBe('CE')
+      expect(valor(vista, 'pasajeros.0.numeroDocumento')).toBe('AB1234567')
+      expect(valor(vista, 'pasajeros.0.nombres')).toBe('Ana')
+      expect(valor(vista, 'pasajeros.0.apellidos')).toBe('Torres')
+      expect(valor(vista, 'pasajeros.0.fechaNacimiento')).toBe('1990-03-02')
+      expect(botones(vista, 0)[0]!.attributes('aria-pressed')).toBe('true')
+    })
+
+    it('no ofrece en otro asiento a quien ya tiene uno', async () => {
+      const vista = await montar(reservaFalsa(), undefined, async () => [anaTorres, beto])
+
+      await botones(vista, 0)[0]!.trigger('click')
+
+      expect(botones(vista, 1).map((boton) => boton.text())).toEqual([expect.stringContaining('Beto Ruiz')])
+    })
+
+    it('corregir un dato no cambia a la persona guardada para otro asiento', async () => {
+      const vista = await montar(reservaFalsa(), undefined, async () => [anaTorres])
+      await botones(vista, 0)[0]!.trigger('click')
+
+      await escribir(vista, 'pasajeros.0.nombres', 'Ana María')
+
+      expect(anaTorres.nombres).toBe('Ana')
+      expect(botones(vista, 0)[0]!.text()).toContain('Ana Torres')
+    })
+
+    it('muestra el documento tapado', async () => {
+      const vista = await montar(reservaFalsa(), undefined, async () => [anaTorres])
+
+      expect(botones(vista, 0)[0]!.text()).toContain('•••• 4567')
+      expect(botones(vista, 0)[0]!.text()).not.toContain('AB1234567')
+    })
+
+    it('si no cargan, la compra sigue igual', async () => {
+      const vista = await montar(reservaFalsa(), undefined, async () => {
+        throw new Error('caída')
+      })
+
+      expect(texto(vista)).not.toContain('pasajero frecuente')
+      expect(vista.find('[name="pasajeros.0.nombres"]').exists()).toBe(true)
+    })
   })
 
   it('avisa lo que debe llevar un menor de edad', async () => {

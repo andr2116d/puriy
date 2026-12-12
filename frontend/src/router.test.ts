@@ -32,6 +32,7 @@ describe('crearRuteador', () => {
     ['/viajes/siete/asientos', 'no-encontrada'],
     ['/viajes/7/pasajeros', 'pasajeros'],
     ['/viajes/7/pago', 'pago'],
+    ['/pagar/0193a1b2-7c4d-7e8f-9a0b-1c2d3e4f5a6b#secreto', 'enlace-de-pago'],
   ])('en %s muestra %s, también sin cuenta', async (direccion, nombre) => {
     expect((await navegar(direccion, null)).name).toBe(nombre)
   })
@@ -51,6 +52,23 @@ describe('crearRuteador', () => {
     ['administracion', 'resumen'],
   ])('lleva a %s directo a su panel si ya tiene sesión', async (rol, panel) => {
     expect((await navegar('/iniciar-sesion', rol)).name).toBe(panel)
+  })
+
+  it('lleva al cobro a quien vende en la terminal, con el viaje que eligió', async () => {
+    const ruta = await navegar('/viajes/7/pago?tramo=ida&sube=1&baja=2', 'agente-ventas')
+
+    expect(ruta.fullPath).toBe('/viajes/7/cobro?tramo=ida&sube=1&baja=2')
+  })
+
+  it('no deja cobrar a un pasajero ni a quien no tiene sesión', async () => {
+    expect((await navegar('/viajes/7/cobro', 'pasajero')).name).toBe('mis-viajes')
+    expect((await navegar('/viajes/7/cobro', null)).name).toBe('iniciar-sesion')
+  })
+
+  it('solo el supervisor entra a anular ventas', async () => {
+    expect((await navegar('/anulaciones', 'supervisor')).name).toBe('anulaciones')
+    expect((await navegar('/anulaciones', 'administracion')).name).toBe('resumen')
+    expect((await navegar('/anulaciones', 'agente-ventas')).name).toBe('venta-terminal')
   })
 
   it('lleva a su panel a quien ya tiene sesión y entra a crear una cuenta', async () => {

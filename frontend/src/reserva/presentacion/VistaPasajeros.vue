@@ -6,9 +6,11 @@ import EncabezadoSitio from '../../acceso/presentacion/EncabezadoSitio.vue'
 import MensajeError from '../../acceso/presentacion/MensajeError.vue'
 import { hoyEnLima } from '../../busqueda/dominio/busqueda'
 import BaseBoton from '../../ui/BaseBoton.vue'
+import { mismoDocumento } from '../dominio/viajeros'
 import ContadorApartado from './ContadorApartado.vue'
 import DatosCompra from './DatosCompra.vue'
 import FormularioPasajero from './FormularioPasajero.vue'
+import { usePasajerosFrecuentes } from './usePasajerosFrecuentes'
 import { useViajeros } from './useViajeros'
 import { viajesDeLaRuta } from './viajesDeLaRuta'
 
@@ -17,6 +19,13 @@ const ruta = useRoute()
 const hoy = hoyEnLima(new Date())
 const { borrador, tramos, cargando, liberados, enviando, guardado, errores, aviso, segundosRestantes, guardar, cargar } =
   useViajeros(viajesDeLaRuta(ruta), hoy)
+
+const frecuentes = usePasajerosFrecuentes()
+// Una persona no ocupa dos asientos del mismo tramo, así que deja de ofrecerse en los demás.
+const frecuentesPara = (tramo: number, posicion: number) =>
+  frecuentes.value.filter(
+    (frecuente) => !borrador.tramos[tramo]?.some((persona, i) => i !== posicion && mismoDocumento(frecuente, persona)),
+  )
 
 const razonConfirmada = ref(false)
 const faltaConfirmar = ref(false)
@@ -124,6 +133,7 @@ function enviar() {
             :campo="`pasajeros.${i}`"
             :errores="errores[t] ?? {}"
             :hoy="hoy"
+            :frecuentes="frecuentesPara(t, i)"
           />
         </template>
         <DatosCompra

@@ -28,6 +28,7 @@ func completas() map[string]string {
 		"BUCKET_MEDIOS":             "puriy-project-dev-medios",
 		"BUCKET_DOCUMENTOS":         "puriy-project-dev-documentos-123456789012",
 		"ORIGEN_FOTOS":              "https://d123.cloudfront.net",
+		"ORIGEN_WEB":                "https://dev.puriy.pe/",
 		"LLAVE_DATOS_PERSONALES":    "alias/puriy-project-dev-datos-personales",
 		"LLAVE_HUELLA_DOCUMENTOS":   "alias/puriy-project-dev-datos-personales-huella",
 		"LLAVE_FIRMA_BOLETOS":       "alias/puriy-project-dev-documentos-firma",
@@ -67,6 +68,7 @@ func TestLeerConfiguracion(t *testing.T) {
 		bucketMedios:     "puriy-project-dev-medios",
 		bucketDocumentos: "puriy-project-dev-documentos-123456789012",
 		origenFotos:      "https://d123.cloudfront.net",
+		origenWeb:        "https://dev.puriy.pe",
 		llaveDatos:       "alias/puriy-project-dev-datos-personales",
 		llaveHuella:      "alias/puriy-project-dev-datos-personales-huella",
 		llaveFirma:       "alias/puriy-project-dev-documentos-firma",
@@ -246,14 +248,16 @@ func TestLeerConfiguracionCache(t *testing.T) {
 	})
 }
 
-func TestLeerConfiguracionConUnOrigenDeFotosQueNoEsUnEnlace(t *testing.T) {
-	for _, origen := range []string{"d123.cloudfront.net", "ftp://fotos.puriy", "https://"} {
-		t.Run(origen, func(t *testing.T) {
-			valores := completas()
-			valores["ORIGEN_FOTOS"] = origen
-			if _, err := leerConfiguracion(variables(valores)); err == nil || !strings.Contains(err.Error(), "ORIGEN_FOTOS") {
-				t.Errorf("leerConfiguracion() = %v, quiere un error que nombre ORIGEN_FOTOS", err)
-			}
-		})
+func TestLeerConfiguracionConUnOrigenQueNoEsUnEnlace(t *testing.T) {
+	for _, nombre := range []string{"ORIGEN_FOTOS", "ORIGEN_WEB"} {
+		for _, origen := range []string{"", "d123.cloudfront.net", "ftp://fotos.puriy", "https://"} {
+			t.Run(nombre+"="+origen, func(t *testing.T) {
+				valores := completas()
+				valores[nombre] = origen
+				if _, err := leerConfiguracion(variables(valores)); err == nil || !strings.Contains(err.Error(), nombre) {
+					t.Errorf("leerConfiguracion() = %v, quiere un error que nombre %s", err, nombre)
+				}
+			})
+		}
 	}
 }

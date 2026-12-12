@@ -1,4 +1,5 @@
-// Package ses manda con Amazon SES el correo de la venta, con sus boletos y su comprobante adjuntos.
+// Package ses manda con Amazon SES los correos a quien compra: sus boletos y su comprobante, o el
+// enlace con el que paga.
 package ses
 
 import (
@@ -66,10 +67,10 @@ func (c *Cartero) Mandar(ctx context.Context, correo dominio.Correo) error {
 	// personas.
 	var rechazo *types.MessageRejected
 	if errors.As(err, &rechazo) {
-		return fmt.Errorf("mandar el correo de la venta: %w", aplicacion.ErrCorreoRechazado)
+		return fmt.Errorf("mandar el correo: %w", aplicacion.ErrCorreoRechazado)
 	}
 	if err != nil {
-		return fmt.Errorf("mandar el correo de la venta: %w", err)
+		return fmt.Errorf("mandar el correo: %w", err)
 	}
 	return nil
 }

@@ -31,7 +31,7 @@ function accesoDe(rol: Rol | null, abrirPanel: Acceso['abrirPanel']) {
   return { acceso, cerrarSesion }
 }
 
-async function montarEn(ruta: string, rol: Rol | null, abrirPanel: Acceso['abrirPanel'] = async () => 'Venta en terminal') {
+async function montarEn(ruta: string, rol: Rol | null, abrirPanel: Acceso['abrirPanel'] = async () => 'Resumen') {
   const { acceso, cerrarSesion } = accesoDe(rol, abrirPanel)
   const ruteador = crearRuteador({ acceso, historial: createMemoryHistory() })
   await ruteador.push(ruta)
@@ -46,13 +46,18 @@ beforeEach(() => {
 
 describe('VistaPanelPersonal', () => {
   it('muestra el panel con el nombre que confirma la API', async () => {
-    const { app } = await montarEn('/venta-terminal', 'agente-ventas')
+    const { app } = await montarEn('/resumen', 'supervisor')
 
-    expect(app.find('h1').text()).toBe('Venta en terminal')
+    expect(app.find('h1').text()).toBe('Resumen')
+  })
+
+  it('lleva al supervisor a anular ventas, y a administración no', async () => {
+    expect((await montarEn('/resumen', 'supervisor')).app.get('[data-test="abrir-anulaciones"]').attributes('href')).toBe('/anulaciones')
+    expect((await montarEn('/resumen', 'administracion')).app.find('[data-test="abrir-anulaciones"]').exists()).toBe(false)
   })
 
   it('explica que el panel no es suyo cuando la API responde 403', async () => {
-    const { app } = await montarEn('/venta-terminal', 'agente-ventas', async () => {
+    const { app } = await montarEn('/resumen', 'supervisor', async () => {
       throw new SinPermisoError()
     })
 
@@ -60,12 +65,12 @@ describe('VistaPanelPersonal', () => {
   })
 
   it('pide iniciar sesión de nuevo si la sesión terminó', async () => {
-    const { ruteador } = await montarEn('/venta-terminal', 'agente-ventas', async () => {
+    const { ruteador } = await montarEn('/resumen', 'supervisor', async () => {
       throw new SesionVencidaError()
     })
 
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.name).toBe('iniciar-sesion'))
-    expect(ruteador.currentRoute.value.query.volver).toBe('/venta-terminal')
+    await expect.poll(() => ruteador.currentRoute.value.name).toBe('iniciar-sesion')
+    expect(ruteador.currentRoute.value.query.volver).toBe('/resumen')
   })
 })
 
@@ -79,12 +84,12 @@ describe('EncabezadoSitio', () => {
   })
 
   it('cierra la sesión y vuelve a la pantalla de inicio', async () => {
-    const { app, ruteador, cerrarSesion } = await montarEn('/venta-terminal', 'agente-ventas')
+    const { app, ruteador, cerrarSesion } = await montarEn('/resumen', 'supervisor')
 
     await app.find('[data-test="cerrar-sesion"]').trigger('click')
     await flushPromises()
 
     expect(cerrarSesion).toHaveBeenCalledTimes(1)
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.name).toBe('iniciar-sesion'))
+    await expect.poll(() => ruteador.currentRoute.value.name).toBe('iniciar-sesion')
   })
 })

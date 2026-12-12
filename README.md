@@ -209,12 +209,49 @@ Quien compra recibe un correo con el boleto de cada pasajero y su boleta o factu
 - **Una sola vez**: la venta se anota en `correos_de_venta` antes de mandar, así un aviso repetido no manda dos correos. Si SES falla, la anotación se borra y la cola lo reintenta; tras cinco fallos, el mensaje pasa a la cola de errores, que tiene alarma. Si SES rechaza el destinatario, como una dirección sin verificar en el sandbox, no se reintenta: la venta queda sin correo y el log lo dice sin nombrar la dirección.
 - **Salida**: va por el configuration set del entorno, que exige TLS hasta el servidor del pasajero y avisa los rebotes y las quejas a su tema de SNS. La Lambda recibe de a un mensaje, para no pasar del límite de envíos por segundo de SES.
 
+La misma Lambda manda el correo de una venta anulada cuando su nota de crédito está lista. Dice qué viaje era, cuánto se devuelve y por dónde vuelve el dinero, con la nota adjunta. Se anota aparte, en `correos_de_anulacion`, para que también salga una sola vez. No dice el motivo, porque lo escribe el supervisor para el registro y puede hablar de otras personas.
+
 En local no sale de la máquina: LocalStack guarda cada correo, con sus adjuntos, en `http://localhost:4566/_aws/ses`. En AWS, mientras la cuenta siga en el sandbox de SES, solo llega a direcciones verificadas.
+
+## Venta en la terminal y por teléfono
+
+Quien tiene el rol `agente-ventas` vende con el mismo mapa, los mismos precios y las mismas reglas que la web: busca el viaje, aparta los asientos y escribe los pasajeros como cualquier comprador. Solo cambia el final, porque en lugar de pagar cobra, y cada venta queda con su agente, su terminal y su canal. El canal en vivo del mapa acepta también los tokens del personal, que entran como OpenID Connect porque el modo de Cognito de AppSync ya es el de los pasajeros.
+
+- **Caja**: para vender, el agente abre su caja en `/venta-terminal` con la terminal y el efectivo inicial, y solo puede tener una abierta. Al cerrar escribe lo que contó de cada medio y ve la diferencia con lo vendido; el efectivo esperado incluye el inicial. El cierre queda guardado en `arqueos` y no se puede cambiar. Si un supervisor anula en efectivo una venta de otro turno, ese monto se resta de lo que debe haber y sale con el código de la venta.
+- **En la terminal**: `POST /api/compras/{compra}/venta` recibe el medio (`efectivo`, `tarjeta` del POS o `yape`) y el monto, que debe ser igual al total calculado por la API. El vuelto lo calcula la pantalla y no se guarda. La venta se confirma igual que en la web, así el boleto y el comprobante salen solos: llegan por correo y también se bajan ahí mismo para imprimirlos.
+- **Por teléfono**: `POST /api/compras/{compra}/enlace` pasa la compra al cliente, le manda un correo con un enlace y alarga el apartado a 15 minutos. El cliente paga en `/pagar/<compra>#<secreto>` sin cuenta. El secreto va después del `#`, que el navegador nunca manda, por eso no queda en los logs. Si vence, los asientos se liberan solos. Si el correo no sale, el agente puede copiar el enlace.
+- **Un enlace que se paga tarde**: si el cliente paga después de que el agente cerró su caja, la venta se anota en esa caja, pero no cambia el cuadre, porque el dinero lo recibe la pasarela.
+- **Anular**: el agente no puede anular una venta y la API le responde 403. Lo hace el supervisor, como explica «Anular una venta».
+- **Alarma**: `ventas-fallidas` suena si la API no puede terminar 3 ventas en 5 minutos, en cualquier canal. Un rechazo del banco o un asiento ocupado no cuentan, porque son respuestas normales.
+
+El enlace del correo se arma con `ORIGEN_WEB`, que en AWS es el dominio del entorno y en `compose.yaml` es `http://localhost:5173`. Para probar en local se crea una cuenta en el grupo `agente-ventas`, como explica «Iniciar sesión en local», y el correo del enlace se lee en `http://localhost:4566/_aws/ses`.
+
+## Anular una venta
+
+Solo el rol `supervisor` anula, y para entrar ya pasó por el segundo factor que Cognito exige a todo el personal. En `/anulaciones` busca la venta por su código, revisa el viaje, escribe el motivo y confirma. La pantalla usa `GET /api/ventas/{codigo}`, que no devuelve datos de los pasajeros, y `POST /api/ventas/{venta}/anulacion`.
+
+- **Los asientos**: quedan libres en la misma transacción y el mapa en vivo los muestra al instante, así que otra persona los puede apartar en ese momento. Los boletos dejan de servir para embarcar.
+- **El dinero**: depende de cómo se pagó.
+  - **En línea**: lo devuelve la pasarela. Si no responde, la venta queda anulada y `conciliar-pagos` lo vuelve a pedir cada 5 minutos. Un cargo ya devuelto no se devuelve otra vez, así que repetir el pedido es seguro.
+  - **En efectivo**: sale de la caja donde se vendió o, si ya cerró, de otra abierta de la misma terminal que tenga ese monto. Queda en `devoluciones_en_caja`. Si ninguna alcanza, la venta no se anula, porque no habría con qué pagarle al pasajero.
+  - **Con el POS o con Yape en la terminal**: el cobro no pasó por la pasarela, por eso el personal hace la devolución con el mismo POS o el mismo Yape, y la pantalla lo avisa.
+- **Los avisos**: sale la nota de crédito y, con ella, el correo al pasajero.
+- **Lo que no se anula**: una venta ya embarcada o ya anulada. Si dos personas la anulan a la vez, una termina y la otra recibe un 409, con una sola devolución.
+- **El registro**: `anulaciones` guarda quién, cuándo y por qué. El usuario de la base con el que corre la API no tiene permiso para cambiarlo ni borrarlo. El motivo tiene hasta 80 caracteres, porque entra en una línea de la nota de crédito.
+- **Alarma**: `devolucion-pendiente` suena mientras la pasarela siga sin devolver el dinero de alguna venta, y se apaga cuando ya no queda ninguna.
+
+Para probarlo en local se crea una cuenta en el grupo `supervisor`, como explica «Iniciar sesión en local».
+
 ## Mis viajes
 
-Quien tiene cuenta ve en `/mis-viajes` sus próximos viajes y los de los últimos 12 meses, con la API en `GET /api/mis-viajes`. La cuenta sale siempre del token, así que nadie lee los viajes de otra, y un código ajeno responde igual que uno que no existe.
+Quien tiene cuenta ve en `/mis-viajes` sus próximos viajes y los de los últimos 12 meses, con la API en `GET /api/mis-viajes`, de 10 en 10. La cuenta sale siempre del token, así que nadie lee los viajes de otra, y un código ajeno responde igual que uno que no existe.
 
-Arriba va el resumen de esos 12 meses, de `GET /api/mis-viajes/resumen`: cuántos viajes hizo, cuánto gastó, la ruta que más repite y el asiento que más usa. Un viaje anulado no cuenta, porque ni se viajó ni se gastó, y la ruta respeta el sentido: Lima a Trujillo no es lo mismo que Trujillo a Lima. En un empate gana el asiento menor y, entre rutas, la primera por origen y después por destino, así el resultado no cambia con el orden de las ventas. Sin viajes, la ruta y el asiento salen en `null`, y si el resumen falla la lista se sigue viendo con un aviso.
+- **Cada viaje**: dice la ruta, la hora en que el bus pasa por la ciudad donde sube el pasajero, la terminal, y el número, el piso y el tipo de cada asiento. Si la salida cambió de terminal, muestra la nueva, igual que el boleto. Está pagado, en revisión, embarcado o anulado.
+- **Pago en revisión**: todavía no hay venta, así que el viaje sale de la tabla de pagos, sin código ni descargas. Cuando la conciliación lo confirma pasa a pagado, y si no se cobró desaparece.
+- **Resumen**: `GET /api/mis-viajes/resumen` dice cuántos viajes compró desde hace 12 meses, cuánto gastó, la ruta que más repite y el tipo de asiento que más usa. Un viaje cuenta desde que se paga, aunque el bus no haya salido. Uno anulado no cuenta, porque ni se viajó ni se gastó, y uno en revisión tampoco, porque no se sabe si se cobró. La ruta respeta el sentido: Lima a Trujillo no es lo mismo que Trujillo a Lima. En un empate gana el primer tipo de asiento por orden alfabético y, entre rutas, la primera por origen y después por destino, así el resultado no cambia con el orden de las ventas. Sin viajes, la ruta y el tipo salen en `null`.
+- **Caché del resumen**: Valkey lo guarda 5 minutos por cuenta y una compra nueva lo borra, así se ve enseguida. Con un pago en revisión no se guarda, porque la conciliación puede confirmar esa venta en cualquier momento. Una anulación también lo borra, así deja de contar al instante. Si Valkey no responde, el resumen sale de la base, y si el resumen falla la lista se sigue viendo con un aviso.
+- **Pasajeros frecuentes**: `GET /api/mis-pasajeros` entrega hasta 8 personas, primero las que más viajan con la cuenta. Salen de los asientos vendidos, que ya guardan esos datos cifrados, en lugar de copiar datos de terceros en otra tabla. En la pantalla de pasajeros se elige a la persona y sus datos se completan con un toque; en el panel se ven con el documento tapado. Quien compra sin cuenta no los tiene.
+- **Tiempo de respuesta**: la API anota cuánto tarda cada pedido del panel. De ahí salen el gráfico «Panel del pasajero» del tablero `operacion` y la alarma `panel-lento`, que suena si el p95 pasa de 2 segundos.
 
 ## Respaldos
 

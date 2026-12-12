@@ -20,7 +20,7 @@ watch(
 )
 
 const descargas = useDescargas({
-  archivos: computed(() => archivosDescargables(viaje.asientos, documentos.value, viaje.estado === 'anulado')),
+  archivos: computed(() => archivosDescargables(viaje.asientos.map((asiento) => asiento.numero), documentos.value, viaje.estado === 'anulado')),
   pedirEnlace: (descarga) => viajes.descargar(viaje.codigo, descarga),
   revisar: async () => {
     documentos.value = (await viajes.unViaje(viaje.codigo)).documentos

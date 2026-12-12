@@ -42,10 +42,10 @@ func pedirResumen(resumen *resumenEnMemoria, token string) *httptest.ResponseRec
 
 func TestResumenDeViajes(t *testing.T) {
 	conViajes := dominio.ResumenDeViajes{
-		Viajes:          3,
-		TotalCentimos:   13500,
-		RutaFrecuente:   dominio.RutaFrecuente{Origen: "Lima", Destino: "Trujillo", Veces: 2},
-		AsientoMasUsado: 7,
+		Viajes:        3,
+		TotalCentimos: 13500,
+		RutaFrecuente: dominio.RutaFrecuente{Origen: "Lima", Destino: "Trujillo", Veces: 2},
+		TipoMasUsado:  "Cama 160°",
 	}
 	pruebas := []struct {
 		nombre   string
@@ -58,19 +58,19 @@ func TestResumenDeViajes(t *testing.T) {
 	}{
 		{nombre: "responde el resumen de la cuenta", token: "pasajera", resumen: conViajes, codigo: 200, llamadas: 1,
 			quiere: map[string]any{
-				"viajes":          float64(3),
-				"totalCentimos":   float64(13500),
-				"rutaFrecuente":   map[string]any{"origen": "Lima", "destino": "Trujillo", "veces": float64(2)},
-				"asientoMasUsado": float64(7),
+				"viajes":        float64(3),
+				"totalCentimos": float64(13500),
+				"rutaFrecuente": map[string]any{"origen": "Lima", "destino": "Trujillo", "veces": float64(2)},
+				"tipoMasUsado":  "Cama 160°",
 			}},
-		{nombre: "sin viajes la ruta y el asiento salen null", token: "pasajera", codigo: 200, llamadas: 1,
-			quiere: map[string]any{"viajes": float64(0), "totalCentimos": float64(0), "rutaFrecuente": nil, "asientoMasUsado": nil}},
+		{nombre: "sin viajes la ruta y el tipo de asiento salen null", token: "pasajera", codigo: 200, llamadas: 1,
+			quiere: map[string]any{"viajes": float64(0), "totalCentimos": float64(0), "rutaFrecuente": nil, "tipoMasUsado": nil}},
 		{nombre: "cualquier rol con sesión puede verlo", token: "embarque", resumen: conViajes, codigo: 200, llamadas: 1,
 			quiere: map[string]any{
-				"viajes":          float64(3),
-				"totalCentimos":   float64(13500),
-				"rutaFrecuente":   map[string]any{"origen": "Lima", "destino": "Trujillo", "veces": float64(2)},
-				"asientoMasUsado": float64(7),
+				"viajes":        float64(3),
+				"totalCentimos": float64(13500),
+				"rutaFrecuente": map[string]any{"origen": "Lima", "destino": "Trujillo", "veces": float64(2)},
+				"tipoMasUsado":  "Cama 160°",
 			}},
 		{nombre: "sin sesión no entra", codigo: 401},
 		{nombre: "un error inesperado no cuenta detalles", token: "pasajera", err: errors.New("se cayo la base"), codigo: 500,

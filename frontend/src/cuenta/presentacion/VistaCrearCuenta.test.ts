@@ -12,6 +12,7 @@ import { CuentaRechazadaError } from '../dominio/errores'
 import { llaveCuentas } from './llaveCuentas'
 import type { Resumen } from '../../viajes/aplicacion/resumen'
 import type { Viajes } from '../../viajes/aplicacion/viajes'
+import { llavePasajeros } from '../../reserva/presentacion/llavePasajeros'
 import { llaveResumen } from '../../viajes/presentacion/llaveResumen'
 import { llaveViajes } from '../../viajes/presentacion/llaveViajes'
 
@@ -39,8 +40,9 @@ async function montar(ruta = '/crear-cuenta', conSesion = false) {
         [llaveAcceso as symbol]: acceso,
         [llaveCuentas as symbol]: cuentas,
         [llaveViajes as symbol]: { misViajes: async () => ({ viajes: [], hayMas: false }) } as unknown as Viajes,
+        [llavePasajeros as symbol]: { frecuentes: async () => [] },
         [llaveResumen as symbol]: {
-          miResumen: async () => ({ viajes: 0, totalCentimos: 0, rutaFrecuente: null, asientoMasUsado: null }),
+          miResumen: async () => ({ viajes: 0, totalCentimos: 0, rutaFrecuente: null, tipoMasUsado: null }),
         } as unknown as Resumen,
       },
     },
@@ -119,7 +121,7 @@ describe('VistaCrearCuenta', () => {
     await flushPromises()
 
     expect(cuentas.confirmar).toHaveBeenCalledWith('ana@correo.pe', '000007', 'viajes2026')
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.name).toBe('mis-viajes'))
+    await expect.poll(() => ruteador.currentRoute.value.name).toBe('mis-viajes')
   })
 
   it('marca el documento que ya tiene cuenta junto a su campo', async () => {
@@ -163,12 +165,12 @@ describe('VistaCrearCuenta', () => {
     await flushPromises()
 
     expect(cuentas.confirmar).toHaveBeenCalledWith('ana@correo.pe', '000007', '')
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.name).toBe('iniciar-sesion'))
+    await expect.poll(() => ruteador.currentRoute.value.name).toBe('iniciar-sesion')
   })
 
   it('con una sesión abierta va directo a su panel', async () => {
     const { ruteador } = await montar('/crear-cuenta', true)
 
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.name).toBe('mis-viajes'))
+    await expect.poll(() => ruteador.currentRoute.value.name).toBe('mis-viajes')
   })
 })

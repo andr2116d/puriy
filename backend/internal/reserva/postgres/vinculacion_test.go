@@ -58,11 +58,11 @@ func titulares(t *testing.T, pool *pgxpool.Pool) map[string]int {
 func TestPasarALaCuenta(t *testing.T) {
 	pool, repositorio, salida := conSalida(t)
 	venderSinCuenta(t, repositorio, salida, "navegador:a", 1, "ana@correo", "DNI 1")
-	venderSinCuenta(t, repositorio, salida, "navegador:b", 2, "ana@correo", "DNI 1")
+	venderSinCuenta(t, repositorio, salida, "mostrador:luis", 2, "ana@correo", "DNI 1")
 	venderSinCuenta(t, repositorio, salida, "navegador:c", 3, "ana@correo", "DNI 9")
 	venderSinCuenta(t, repositorio, salida, "cuenta:sub-2", 4, "ana@correo", "DNI 1")
 
-	t.Run("pasa a la cuenta las dos compras sin cuenta del mismo correo y documento", func(t *testing.T) {
+	t.Run("pasa a la cuenta la compra sin cuenta y la que cobró un agente, del mismo correo y documento", func(t *testing.T) {
 		pasadas, err := repositorio.PasarALaCuenta(t.Context(), "cuenta:sub-1", []byte("ana@correo"), []byte("DNI 1"))
 		if err != nil || pasadas != 2 {
 			t.Errorf("PasarALaCuenta() = (%d, %v), quiere (2, nil)", pasadas, err)

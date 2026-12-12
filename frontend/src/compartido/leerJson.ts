@@ -18,3 +18,21 @@ export function fecha(cuerpo: unknown, nombre: string): Date | undefined {
   const valor = new Date(texto(cuerpo, nombre) ?? Number.NaN)
   return Number.isNaN(valor.getTime()) ? undefined : valor
 }
+
+// exigir corta la lectura si falta un dato: con montos, es mejor avisar que mostrar un cero inventado.
+export function exigir<T>(valor: T | undefined): T {
+  if (valor === undefined) throw new Error('la API devolvió datos incompletos')
+  return valor
+}
+
+export const monto = (cuerpo: unknown, nombre: string): number => exigir(numero(cuerpo, nombre))
+
+export function unoDe<T extends string>(opciones: readonly T[], cuerpo: unknown, nombre: string): T {
+  const valor = texto(cuerpo, nombre)
+  return exigir(opciones.find((opcion) => opcion === valor))
+}
+
+export function lista<T>(cuerpo: unknown, nombre: string, leer: (elemento: unknown) => T): T[] {
+  const elementos = campo(cuerpo, nombre)
+  return exigir(Array.isArray(elementos) ? elementos : undefined).map(leer)
+}

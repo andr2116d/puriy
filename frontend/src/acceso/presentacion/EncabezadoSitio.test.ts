@@ -12,7 +12,7 @@ async function montar(rol: Rol | null) {
   const vacia = { template: '<div />' }
   const ruteador = createRouter({
     history: createMemoryHistory(),
-    routes: ['/', '/mis-compras', '/mis-viajes', '/iniciar-sesion', '/programacion'].map((path) => ({
+    routes: ['/', '/mis-compras', '/mis-viajes', '/iniciar-sesion', '/programacion', '/resumen', '/anulaciones'].map((path) => ({
       path,
       name: path === '/' ? 'inicio' : path.slice(1),
       component: vacia,
@@ -33,6 +33,11 @@ describe('EncabezadoSitio', () => {
 
     expect(encabezado.get('[data-test="mis-compras"]').attributes('href')).toBe('/mis-compras')
     expect(encabezado.find('[data-test="iniciar-sesion"]').exists()).toBe(true)
+  })
+
+  it('solo al supervisor le muestra las anulaciones', async () => {
+    expect((await montar('supervisor')).get('[data-test="ir-anulaciones"]').attributes('href')).toBe('/anulaciones')
+    expect((await montar('administracion')).find('[data-test="ir-anulaciones"]').exists()).toBe(false)
   })
 
   it('con sesión de pasajero no muestra la búsqueda sin cuenta', async () => {

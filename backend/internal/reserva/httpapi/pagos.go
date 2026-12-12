@@ -75,7 +75,7 @@ func (m manejador) pagar(w http.ResponseWriter, r *http.Request) {
 	}
 	hecho, err := m.pagos.Pagar(r.Context(), r.PathValue("compra"), titular, cuerpo.Token)
 	if err != nil {
-		responderError(w, r, err)
+		responderVentaFallida(w, r, err)
 		return
 	}
 	estado := http.StatusCreated

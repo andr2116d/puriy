@@ -21,8 +21,22 @@ resource "aws_appsync_api" "this" {
       }
     }
 
+    # El grupo del personal entra como OpenID Connect, que es lo que Cognito es para quien recibe sus
+    # tokens, porque el modo de Cognito ya es el de los pasajeros.
+    auth_provider {
+      auth_type = "OPENID_CONNECT"
+
+      openid_connect_config {
+        issuer = var.emisor_personal
+      }
+    }
+
     connection_auth_mode {
       auth_type = "AMAZON_COGNITO_USER_POOLS"
+    }
+
+    connection_auth_mode {
+      auth_type = "OPENID_CONNECT"
     }
 
     default_publish_auth_mode {
@@ -31,6 +45,10 @@ resource "aws_appsync_api" "this" {
 
     default_subscribe_auth_mode {
       auth_type = "AMAZON_COGNITO_USER_POOLS"
+    }
+
+    default_subscribe_auth_mode {
+      auth_type = "OPENID_CONNECT"
     }
   }
 

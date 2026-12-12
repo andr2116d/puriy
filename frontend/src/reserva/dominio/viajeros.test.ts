@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { esMenor, personaVacia, revisarViajeros, type Viajeros } from './viajeros'
+import { documentoTapado, esMenor, mismoDocumento, nombreCompleto, personaVacia, revisarViajeros, type Viajeros } from './viajeros'
 
 const hoy = '2027-01-10'
 const valido = (): Viajeros => ({
@@ -53,5 +53,19 @@ describe('datos de los viajeros', () => {
     ['', false],
   ])('quien nació el %s es menor: %s', (nacimiento, menor) => {
     expect(esMenor(nacimiento, hoy)).toBe(menor)
+  })
+
+  it('nombra a la persona y tapa su documento menos los últimos 4', () => {
+    const ana = valido().pasajeros[0]!
+
+    expect(nombreCompleto(ana)).toBe('Ana Quispe')
+    expect(documentoTapado(ana)).toBe('DNI •••• 8912')
+  })
+
+  it('reconoce el mismo documento aunque se escriba distinto, y no el mismo número de otro tipo', () => {
+    const carne = { ...personaVacia(), tipoDocumento: 'CE' as const, numeroDocumento: 'AB1234567' }
+
+    expect(mismoDocumento(carne, { ...carne, numeroDocumento: ' ab1234567 ' })).toBe(true)
+    expect(mismoDocumento(carne, { ...carne, tipoDocumento: 'PAS' })).toBe(false)
   })
 })

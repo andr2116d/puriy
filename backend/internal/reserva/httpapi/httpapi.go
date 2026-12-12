@@ -7,12 +7,14 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
 	acceso "github.com/andr2116d/puriy/backend/internal/acceso/aplicacion"
 	accesodominio "github.com/andr2116d/puriy/backend/internal/acceso/dominio"
 	accesohttp "github.com/andr2116d/puriy/backend/internal/acceso/httpapi"
+	caja "github.com/andr2116d/puriy/backend/internal/caja/dominio"
 	programacion "github.com/andr2116d/puriy/backend/internal/programacion/dominio"
 	"github.com/andr2116d/puriy/backend/internal/reserva/aplicacion"
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
@@ -45,6 +47,8 @@ type Servicios struct {
 	Viajes      Viajes
 	Descargas   Descargas
 	Resumen     Resumen
+	Pasajeros   Pasajeros
+	Mostrador   Mostrador
 }
 
 type manejador struct {
@@ -58,13 +62,15 @@ type manejador struct {
 	viajes      Viajes
 	descargas   Descargas
 	resumen     Resumen
+	pasajeros   Pasajeros
+	mostrador   Mostrador
 	// proxies son los saltos de confianza de X-Forwarded-For, con los que «Mis compras» cuenta los
 	// intentos de cada conexión.
 	proxies int
 }
 
 func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servicios Servicios, proxiesConfiables int, ahora func() time.Time) {
-	m := manejador{apartados: servicios.Apartados, datos: servicios.Datos, pagos: servicios.Pagos, anulaciones: servicios.Anulaciones, escaneos: servicios.Escaneos, consultas: servicios.Consultas, viajes: servicios.Viajes, descargas: servicios.Descargas, resumen: servicios.Resumen, proxies: proxiesConfiables, ahora: ahora}
+	m := manejador{apartados: servicios.Apartados, datos: servicios.Datos, pagos: servicios.Pagos, anulaciones: servicios.Anulaciones, escaneos: servicios.Escaneos, consultas: servicios.Consultas, viajes: servicios.Viajes, descargas: servicios.Descargas, resumen: servicios.Resumen, pasajeros: servicios.Pasajeros, mostrador: servicios.Mostrador, proxies: proxiesConfiables, ahora: ahora}
 	admitir := accesohttp.Admitir(autorizacion)
 	for ruta, funcion := range map[string]http.HandlerFunc{
 		"GET /api/salidas/{salida}/asientos":              m.mapa,
@@ -80,21 +86,31 @@ func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servi
 		ruteador.Handle(ruta, admitir(funcion))
 	}
 
-	// Anular una venta es solo del supervisor; el 2FA de su grupo lo exige Cognito, no esta ruta.
+	// Buscar y anular una venta es solo del supervisor; el 2FA de su grupo lo exige Cognito, no estas rutas.
+	ruteador.Handle("GET /api/ventas/{codigo}", accesohttp.Exigir(autorizacion, accesodominio.Supervisor)(http.HandlerFunc(m.buscarVenta)))
 	ruteador.Handle("POST /api/ventas/{venta}/anulacion", accesohttp.Exigir(autorizacion, accesodominio.Supervisor)(http.HandlerFunc(m.anular)))
+
+	// Cobrar en la terminal o por teléfono es solo del agente de ventas. El mapa y los apartados son los
+	// mismos de la web, así todos los canales siguen las mismas reglas.
+	ruteador.Handle("POST /api/compras/{compra}/venta", accesohttp.Exigir(autorizacion, accesodominio.AgenteVentas)(http.HandlerFunc(m.vender)))
+
+	ruteador.Handle("POST /api/compras/{compra}/enlace", accesohttp.Exigir(autorizacion, accesodominio.AgenteVentas)(http.HandlerFunc(m.enlazar)))
 
 	// Embarcar es solo del agente de embarque; escanea a nombre de quien tiene la sesión.
 	ruteador.Handle("POST /api/salidas/{salida}/embarques", accesohttp.Exigir(autorizacion, accesodominio.AgenteEmbarque)(http.HandlerFunc(m.embarcar)))
 
 	// Mis viajes es de cualquier cuenta con sesión; quien compró sin cuenta no lo tiene.
-	ruteador.Handle("GET /api/mis-viajes", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.misViajes)))
+	ruteador.Handle("GET /api/mis-viajes", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(m.medirPanel(m.misViajes)))
 
 	ruteador.Handle("GET /api/mis-viajes/{codigo}", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.unViaje)))
 
 	ruteador.Handle("GET /api/mis-viajes/{codigo}/descarga", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.descargarDeCuenta)))
 
 	// El resumen va aparte del boleto: la ruta literal gana a /{codigo}.
-	ruteador.Handle("GET /api/mis-viajes/resumen", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.miResumen)))
+	ruteador.Handle("GET /api/mis-viajes/resumen", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(m.medirPanel(m.miResumen)))
+
+	// Los pasajeros frecuentes llenan el formulario de una compra nueva.
+	ruteador.Handle("GET /api/mis-pasajeros", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.misPasajeros)))
 }
 
 type asiento struct {
@@ -114,9 +130,12 @@ type apartado struct {
 }
 
 // compra lleva los segundos que le quedan y no la hora en que vence, porque el reloj del celular
-// puede estar mal.
+// puede estar mal. Dice también su viaje, porque quien abre un enlace de pago no lo buscó antes.
 type compra struct {
 	ID                string     `json:"id"`
+	SalidaID          int64      `json:"salidaId"`
+	Origen            int        `json:"origen"`
+	Destino           int        `json:"destino"`
 	SegundosRestantes int        `json:"segundosRestantes"`
 	Asientos          []apartado `json:"asientos"`
 }
@@ -208,7 +227,7 @@ func (m manejador) aCompra(c dominio.Compra) compra {
 	for i, a := range c.Asientos {
 		asientos[i] = apartado{Numero: a.Asiento, NecesitaPreferencial: a.NecesitaPreferencial}
 	}
-	return compra{ID: c.ID, SegundosRestantes: int(c.VenceEn.Sub(m.ahora()).Seconds()), Asientos: asientos}
+	return compra{ID: c.ID, SalidaID: c.SalidaID, Origen: c.Tramo.Origen, Destino: c.Tramo.Destino, SegundosRestantes: int(c.VenceEn.Sub(m.ahora()).Seconds()), Asientos: asientos}
 }
 
 // titularDe es la cuenta de quien tiene sesión o, sin ella, su navegador.
@@ -249,9 +268,14 @@ func rechazos() []rechazo {
 		{dominio.ErrAsientoNoExiste, http.StatusNotFound, "asiento-no-existe", "Ese asiento no está a la venta en este viaje."},
 		{dominio.ErrPagoEnCurso, http.StatusConflict, "pago-en-curso", "Tu pago se está procesando. Espera unos segundos."},
 		{dominio.ErrFaltanDatos, http.StatusConflict, "faltan-datos", "Completa los datos de los pasajeros antes de pagar."},
+		{dominio.ErrMontoDistinto, http.StatusConflict, "monto-distinto", "El total cambió. Revisa el monto antes de cobrar."},
+		{caja.ErrSinCaja, http.StatusConflict, "sin-caja", "Abre tu caja para empezar a vender."},
+		{caja.ErrMontoInvalido, http.StatusBadRequest, "medio-invalido", "Elige efectivo, tarjeta o Yape."},
 		{dominio.ErrPagoDevuelto, http.StatusConflict, "pago-devuelto", "El asiento ya no estaba disponible. Te devolvimos el dinero."},
 		{dominio.ErrDocumentoRepetido, http.StatusConflict, "documento-repetido", "Esta persona ya tiene un asiento en este viaje."},
 		{dominio.ErrFaltaMotivo, http.StatusBadRequest, "falta-motivo", "Escribe el motivo de la anulación."},
+		{dominio.ErrMotivoLargo, http.StatusBadRequest, "motivo-largo", "Resume el motivo en 80 caracteres o menos."},
+		{dominio.ErrSinEfectivo, http.StatusConflict, "sin-efectivo", "Ninguna caja abierta de esa terminal tiene el efectivo por devolver. Pide que abran una con ese monto e inténtalo otra vez."},
 		{dominio.ErrYaEmbarco, http.StatusConflict, "ya-embarco", "El pasajero ya embarcó."},
 		{dominio.ErrVentaAnulada, http.StatusConflict, "venta-anulada", "La venta ya está anulada."},
 		{dominio.ErrVentaNoExiste, http.StatusNotFound, "venta-no-existe", "La venta no existe."},
@@ -264,6 +288,16 @@ func rechazos() []rechazo {
 		{dominio.ErrCompraNoEncontrada, http.StatusNotFound, "compra-no-encontrada", "No encontramos una compra con ese código y documento. Revisa los dos e inténtalo otra vez."},
 		{dominio.ErrConsultaInvalida, http.StatusBadRequest, "consulta-invalida", "Esa lista de viajes no existe."},
 	}
+}
+
+// esRegla dice si el error es una regla del negocio y no una falla.
+func esRegla(err error) bool {
+	var (
+		rechazado dominio.PagoRechazado
+		invalido  dominio.DatoInvalido
+	)
+	return errors.As(err, &rechazado) || errors.As(err, &invalido) ||
+		slices.ContainsFunc(rechazos(), func(regla rechazo) bool { return errors.Is(err, regla.regla) })
 }
 
 func pedidoInvalido(w http.ResponseWriter, r *http.Request) {

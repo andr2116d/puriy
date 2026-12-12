@@ -27,6 +27,7 @@ variables {
   entorno                   = "dev"
   region                    = "sa-east-1"
   user_pool_id              = "sa-east-1_abc123"
+  emisor_personal           = "https://cognito-idp.sa-east-1.amazonaws.com/sa-east-1_def456"
   cola_arn                  = "arn:aws:sqs:sa-east-1:123456789012:puriy-project-dev-publicar-asientos.fifo"
   funcion_publicar_asientos = "arn:aws:lambda:sa-east-1:123456789012:function:puriy-project-dev-publicar-asientos"
 }
@@ -47,6 +48,31 @@ run "se_lee_con_cognito_y_publica_solo_quien_tiene_permiso_de_iam" {
   assert {
     condition     = aws_appsync_channel_namespace.salidas.name == "salidas"
     error_message = "Cada salida debe tener su canal bajo salidas."
+  }
+}
+
+run "el_personal_escucha_el_mismo_mapa_que_los_pasajeros" {
+  command = plan
+
+  assert {
+    condition = contains(flatten([
+      for proveedor in one(aws_appsync_api.this.event_config).auth_provider :
+      [for config in proveedor.openid_connect_config : config.issuer]
+    ]), "https://cognito-idp.sa-east-1.amazonaws.com/sa-east-1_def456")
+    error_message = "La API de eventos debe aceptar los tokens del grupo del personal."
+  }
+
+  assert {
+    condition = alltrue([
+      for modos in [one(aws_appsync_api.this.event_config).connection_auth_mode, one(aws_appsync_api.this.event_config).default_subscribe_auth_mode] :
+      toset([for modo in modos : modo.auth_type]) == toset(["AMAZON_COGNITO_USER_POOLS", "OPENID_CONNECT"])
+    ])
+    error_message = "Conectarse y escuchar debe valer para los pasajeros y para el personal."
+  }
+
+  assert {
+    condition     = [for modo in one(aws_appsync_api.this.event_config).default_publish_auth_mode : modo.auth_type] == ["AWS_IAM"]
+    error_message = "Aunque el personal escuche, publicar sigue siendo solo de la Lambda."
   }
 }
 

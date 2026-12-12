@@ -10,9 +10,9 @@ const viaje = { salidaId: 7, origen: 1, destino: 2 }
 function preparar(cambios: Partial<ApiReserva> = {}) {
   const api: ApiReserva = {
     mapa: vi.fn<ApiReserva['mapa']>(async () => []),
-    apartar: vi.fn<ApiReserva['apartar']>(async () => ({ id: 'c-1', segundosRestantes: 600, asientos: [12] })),
+    apartar: vi.fn<ApiReserva['apartar']>(async () => ({ id: 'c-1', viaje: { salidaId: 7, origen: 1, destino: 2 }, segundosRestantes: 600, asientos: [12] })),
     soltar: vi.fn<ApiReserva['soltar']>(async () => {}),
-    compra: vi.fn<ApiReserva['compra']>(async () => ({ id: 'c-1', segundosRestantes: 300, asientos: [12] })),
+    compra: vi.fn<ApiReserva['compra']>(async () => ({ id: 'c-1', viaje: { salidaId: 7, origen: 1, destino: 2 }, segundosRestantes: 300, asientos: [12] })),
     guardarViajeros: vi.fn<ApiReserva['guardarViajeros']>(async () => {}),
     resumenPago: vi.fn<ApiReserva['resumenPago']>(async () => ({ estado: 'pendiente', totalCentimos: 4500, asientos: [] })),
     pagar: vi.fn<ApiReserva['pagar']>(async () => ({ estado: 'aprobado', codigo: 'K7Q2MP', totalCentimos: 4500, asientos: [] })),
@@ -44,6 +44,18 @@ describe('reserva', () => {
 
     expect(await reserva.compraEnCurso(viaje)).toBeNull()
     expect(api.compra).not.toHaveBeenCalled()
+  })
+
+  it('entrega la compra del viaje y la olvida solo si salió bien', async () => {
+    const { compras, reserva } = preparar()
+    await reserva.apartar(viaje, 12, false)
+
+    await expect(reserva.entregar(viaje, async () => Promise.reject(new ReservaRechazadaError('sin-caja', 'Abre tu caja.')))).rejects.toThrow('Abre tu caja.')
+    expect(compras.size).toBe(1)
+
+    expect(await reserva.entregar(viaje, async (compra) => `vendida ${compra}`)).toBe('vendida c-1')
+    expect(compras.size).toBe(0)
+    await expect(reserva.entregar(viaje, async () => 'otra vez')).rejects.toMatchObject({ codigo: 'compra-vencida' })
   })
 
   it('olvida la compra que ya venció', async () => {

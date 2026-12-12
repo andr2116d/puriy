@@ -12,12 +12,20 @@ import { crearBusqueda } from './busqueda/aplicacion/busqueda'
 import { crearApiBusqueda } from './busqueda/infraestructura/apiBusqueda'
 import { llaveBusqueda } from './busqueda/presentacion/llaveBusqueda'
 import { crearConsultas } from './reserva/aplicacion/consultas'
+import { crearEnlaces } from './reserva/aplicacion/enlace'
+import { crearPasajeros } from './reserva/aplicacion/pasajeros'
 import { crearReserva } from './reserva/aplicacion/reserva'
 import { crearAlmacenCompra } from './reserva/infraestructura/almacenCompra'
+import { crearApiPasajeros } from './reserva/infraestructura/apiPasajeros'
 import { crearApiReserva } from './reserva/infraestructura/apiReserva'
 import { crearAvisosAppSync } from './reserva/infraestructura/avisosAppSync'
 import { llaveConsultas } from './reserva/presentacion/llaveConsultas'
+import { llaveEnlaces } from './reserva/presentacion/llaveEnlaces'
+import { llavePasajeros } from './reserva/presentacion/llavePasajeros'
 import { llaveReserva } from './reserva/presentacion/llaveReserva'
+import { crearAnulaciones } from './anulacion/aplicacion/anulaciones'
+import { crearApiAnulaciones } from './anulacion/infraestructura/apiAnulaciones'
+import { llaveAnulaciones } from './anulacion/presentacion/llaveAnulaciones'
 import { crearEmbarque } from './embarque/aplicacion/embarque'
 import { crearApiEmbarque } from './embarque/infraestructura/apiEmbarque'
 import { llaveEmbarque } from './embarque/presentacion/llaveEmbarque'
@@ -30,6 +38,9 @@ import { crearRuteador } from './router'
 import { crearCuentas } from './cuenta/aplicacion/cuentas'
 import { crearApiCuentas } from './cuenta/infraestructura/apiCuentas'
 import { llaveCuentas } from './cuenta/presentacion/llaveCuentas'
+import { crearVenta } from './venta/aplicacion/venta'
+import { crearApiVenta } from './venta/infraestructura/apiVenta'
+import { llaveVenta } from './venta/presentacion/llaveVenta'
 import { crearResumen } from './viajes/aplicacion/resumen'
 import { crearViajes } from './viajes/aplicacion/viajes'
 import { crearApiResumen } from './viajes/infraestructura/apiResumen'
@@ -66,7 +77,11 @@ const reserva = crearReserva({
   ...(tiempoReal ? { avisos: crearAvisosAppSync(tiempoReal) } : {}),
 })
 
+const venta = crearVenta({ api: crearApiVenta(), sesiones: acceso, reserva })
+const anulaciones = crearAnulaciones({ api: crearApiAnulaciones(), sesiones: acceso })
+const pasajeros = crearPasajeros({ api: crearApiPasajeros(), sesiones: acceso })
 const consultas = crearConsultas({ api: apiReserva })
+const enlaces = crearEnlaces({ api: apiReserva })
 
 createApp(App)
   .provide(llaveAcceso, acceso)
@@ -74,6 +89,10 @@ createApp(App)
   .provide(llaveBusqueda, busqueda)
   .provide(llaveReserva, reserva)
   .provide(llaveConsultas, consultas)
+  .provide(llaveVenta, venta)
+  .provide(llaveAnulaciones, anulaciones)
+  .provide(llaveEnlaces, enlaces)
+  .provide(llavePasajeros, pasajeros)
   .provide(llaveCuentas, cuentas)
   .provide(llaveViajes, viajes)
   .provide(llaveResumen, resumen)

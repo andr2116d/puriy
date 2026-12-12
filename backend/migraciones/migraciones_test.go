@@ -280,6 +280,25 @@ func TestPagosSinResolver(t *testing.T) {
 	}
 }
 
+// El panel lee las ventas de una cuenta; sin el índice, PostgreSQL recorre las de todas.
+func TestVentasPorTitular(t *testing.T) {
+	plan := planSinRecorrer(t, `SELECT id FROM ventas WHERE titular = 'cuenta:ana' ORDER BY creado_en DESC`)
+
+	if !strings.Contains(plan, "ventas_por_titular") {
+		t.Errorf("el plan de las ventas de una cuenta es %q, quiere que use el índice ventas_por_titular", plan)
+	}
+}
+
+// Cada viaje del panel lee sus asientos; sin el índice, PostgreSQL recorre todos los asientos
+// vendidos una vez por viaje.
+func TestAsientosPorVenta(t *testing.T) {
+	plan := planSinRecorrer(t, `SELECT asiento FROM asientos_vendidos WHERE venta_id = '00000000-0000-0000-0000-000000000000'`)
+
+	if !strings.Contains(plan, "asientos_vendidos_por_venta") {
+		t.Errorf("el plan de los asientos de una venta es %q, quiere que use el índice asientos_vendidos_por_venta", plan)
+	}
+}
+
 func ejecutar(t *testing.T, pool *pgxpool.Pool, sql string, argumentos ...any) error {
 	t.Helper()
 	_, err := pool.Exec(t.Context(), sql, argumentos...)
@@ -806,5 +825,23 @@ func TestCorreosDeVenta(t *testing.T) {
 
 	t.Run("si SES falla, la Lambda suelta el correo para reintentarlo", func(t *testing.T) {
 		ejecutarSinError(t, pool, "DELETE FROM correos_de_venta WHERE venta_id = $1", venta)
+	})
+}
+
+func TestCorreosDeAnulacion(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	venta := insertarVenta(t, pool, insertarSalida(t, pool), "CDE456")
+	const anotar = "INSERT INTO correos_de_anulacion (venta_id, enviado_en) VALUES ($1, now())"
+
+	t.Run("solo se avisa de una venta anulada", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, anotar, venta), codigoSinReferencia)
+	})
+
+	ejecutarSinError(t, pool, "INSERT INTO anulaciones (venta_id, motivo, hecho_por) VALUES ($1, 'no viaja', 'supervisor-1')", venta)
+
+	t.Run("una anulación tiene un solo correo y se puede soltar para reintentarlo", func(t *testing.T) {
+		ejecutarSinError(t, pool, anotar, venta)
+		quiereCodigo(t, ejecutar(t, pool, anotar, venta), codigoRepetido)
+		ejecutarSinError(t, pool, "DELETE FROM correos_de_anulacion WHERE venta_id = $1", venta)
 	})
 }
