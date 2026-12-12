@@ -136,8 +136,6 @@ module "api" {
     # CloudFront y el balanceador agregan cada uno una IP al final de X-Forwarded-For; la de la
     # persona es la que queda antes de esas dos.
     PROXIES_CONFIABLES = "2"
-    # Prod no la tiene: ahí nadie puede cargar las rutas de ejemplo.
-    DATOS_DE_EJEMPLO = "true"
   }
 
   cache = {
