@@ -1,8 +1,9 @@
-// CP07 de HU03: un feriado con 1 800 personas buscando viajes a la vez. Pasa si el 95 % de las
+// Un feriado con 1 800 personas buscando viajes a la vez. Pasa si el 95 % de las
 // búsquedas responde en menos de 2 segundos y ninguna falla.
 //
-// Corre en qa, con los tamaños de prod, porque LocalStack no simula el rendimiento de AWS:
-//   k6 run -e PURIY_URL=https://qa.puriy.example pruebas/carga/busqueda.js
+// Corre en qa, que tiene la API en dos tareas como prod y un WAF que deja pasar a k6, porque
+// LocalStack no simula el rendimiento de AWS. Las rutas se crean antes desde administración:
+//   k6 run -e PURIY_URL=https://qa.puriy.andr2116d.online pruebas/carga/busqueda.js
 // Para revisar el escenario contra la API local, con menos gente y menos tiempo:
 //   k6 run -e PURIY_URL=http://localhost:8080 -e PERSONAS=20 -e PICO=30s pruebas/carga/busqueda.js
 import http from 'k6/http'

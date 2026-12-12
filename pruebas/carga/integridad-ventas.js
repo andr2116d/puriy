@@ -1,9 +1,10 @@
-// HU06 y HU08: integridad de ventas. 300 personas intentan comprar a la vez los mismos 40 asientos de
+// Integridad de las ventas: 300 personas intentan comprar a la vez los mismos 40 asientos de
 // un viaje. Pasa si se venden exactamente 40, ninguno se vende dos veces y ningún pago aprobado
 // queda sin su asiento; quien llega tarde recibe «asiento ocupado» y no un error.
 //
-// Corre en qa: la integridad se prueba contra la base real, no contra LocalStack.
-//   k6 run -e PURIY_URL=https://qa.puriy.example pruebas/carga/integridad-ventas.js
+// Corre en qa: la integridad se prueba contra la base real, no contra LocalStack. Las rutas se
+// crean antes desde administración, con un viaje que tenga los asientos libres.
+//   k6 run -e PURIY_URL=https://qa.puriy.andr2116d.online pruebas/carga/integridad-ventas.js
 // Para revisar el escenario contra la API local, con menos gente y menos asientos:
 //   k6 run -e PURIY_URL=http://localhost:8080 -e PERSONAS=10 -e ASIENTOS=4 pruebas/carga/integridad-ventas.js
 import http from 'k6/http'
@@ -18,6 +19,11 @@ const asientos = Number(__ENV.ASIENTOS || 40)
 const intentosDeBusqueda = 20
 // Si hay menos personas que asientos, solo se venden tantos como personas.
 const esperados = Math.min(personas, asientos)
+
+// k6 solo deja crear métricas al cargar el script, no mientras corre cada persona.
+const apartadosLogrados = new Counter('apartados_logrados')
+const rechazosPorAsientoOcupado = new Counter('rechazos_por_asiento_ocupado')
+const pagosAprobados = new Counter('pagos_aprobados')
 
 export const options = {
   scenarios: {
@@ -70,7 +76,8 @@ function asientosLibres(viaje) {
   if (mapa.status !== 200) return []
   return mapa
     .json('asientos')
-    .filter((asiento) => asiento.estado === 'libre')
+    // Un asiento preferencial pide decir que el pasajero lo necesita; se disputan solo los comunes.
+    .filter((asiento) => asiento.estado === 'libre' && !asiento.preferencial)
     .map((asiento) => asiento.numero)
 }
 
@@ -103,7 +110,6 @@ function intentarApartar(viaje, sesion) {
       return { asiento, compra: respuesta.json('id') }
     }
     rechazosPorAsientoOcupado.add(1)
-    const pagosAprobados = new Counter('pagos_aprobados')
   }
   return null
 }
@@ -128,7 +134,7 @@ function comprar({ asiento, compra }, sesion) {
       pasajeros: [
         { asiento, tipoDocumento: 'DNI', numeroDocumento: documento, nombres: 'Prueba', apellidos: `Carga ${__VU}`, fechaNacimiento: '1990-05-17' },
       ],
-      contacto: { correo: `carga${__VU}@example.com`, celular: `9${documento}` },
+      contacto: { correo: `carga${__VU}@example.com`, celular: `9${documento}`, tipoDocumento: 'DNI', numeroDocumento: documento },
     }),
     { headers: cabeceras, tags: { nombre: 'datos' } },
   )

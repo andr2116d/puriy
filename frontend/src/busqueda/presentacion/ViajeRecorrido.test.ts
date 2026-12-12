@@ -23,7 +23,7 @@ function paradas(sube: string, baja: string) {
 }
 
 describe('ViajeRecorrido', () => {
-  it('CP01: en un Trujillo–Chiclayo dentro de Lima–Tumbes, Trujillo dice «Subes aquí» y Chiclayo «Bajas aquí»', () => {
+  it('en un Trujillo–Chiclayo dentro de Lima–Tumbes, Trujillo dice «Subes aquí» y Chiclayo «Bajas aquí»', () => {
     const items = paradas('Trujillo', 'Chiclayo')
 
     expect(items.map((item) => item.find('[data-test="marca"]').exists() ? item.find('[data-test="marca"]').text() : '')).toEqual([

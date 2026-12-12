@@ -146,7 +146,7 @@ describe('VistaViaje', () => {
     expect(app.findAll('[data-comodidad] svg')).toHaveLength(4)
   })
 
-  it('CP01: un servicio sin asientos libres en el tramo sale «Agotado» y no se puede elegir', async () => {
+  it('un servicio sin asientos libres en el tramo sale «Agotado» y no se puede elegir', async () => {
     const { app } = await montar(deIda, busquedaCon())
 
     const agotado = app.get('[data-servicio="Cama 140°"]')
@@ -156,7 +156,7 @@ describe('VistaViaje', () => {
     expect(app.get('[data-servicio="Cama 160°"] button').attributes('disabled')).toBeUndefined()
   })
 
-  it('CP02: si la tarifa subió después de buscar, muestra el precio nuevo antes de los asientos', async () => {
+  it('si la tarifa subió después de buscar, muestra el precio nuevo antes de los asientos', async () => {
     const busqueda = busquedaCon({ servicios: vi.fn<Busqueda['servicios']>(async () => detalle([servicio('Cama 160°', 5000, 11)])) })
     const { app, ruteador } = await montar(`/viajes?${busquedaDeIda}`, busqueda)
 
@@ -238,7 +238,7 @@ describe('VistaViaje', () => {
     expect(app.get('[role="alert"]').text()).toContain('Vuelve a buscar')
   })
 
-  it('CP04: al entrar a un servicio y volver siguen la ruta, la fecha y los filtros', async () => {
+  it('al entrar a un servicio y volver siguen la ruta, la fecha y los filtros', async () => {
     const busqueda = busquedaCon({
       buscar: vi.fn<Busqueda['buscar']>(async () => ({
         ida: {

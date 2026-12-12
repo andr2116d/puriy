@@ -111,7 +111,7 @@ func TestVenta(t *testing.T) {
 	})
 }
 
-// CP01: el mismo evento procesado dos veces, incluso a la vez, deja un solo comprobante.
+// El mismo evento procesado dos veces, incluso a la vez, deja un solo comprobante.
 func TestReservarDosVecesLaMismaVenta(t *testing.T) {
 	pool, repo, ventas := conVentas(t, 1)
 
@@ -140,7 +140,7 @@ func TestReservarDosVecesLaMismaVenta(t *testing.T) {
 	}
 }
 
-// CP02: veinte ventas a la vez usan los números 1 a 20 de la serie, sin repetir ni saltar.
+// Veinte ventas a la vez usan los números 1 a 20 de la serie, sin repetir ni saltar.
 func TestReservarVeinteVentasALaVez(t *testing.T) {
 	_, repo, ventas := conVentas(t, 20)
 
