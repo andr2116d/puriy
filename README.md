@@ -198,6 +198,16 @@ En local, los boletos quedan en el S3 de LocalStack y se bajan con las credencia
 aws --endpoint-url http://localhost:4566 s3 cp s3://puriy-project-local-documentos-000000000000/boletos/<venta>/<asiento>.pdf .
 ```
 
+## Correo de la venta
+
+Quien compra recibe un correo con el boleto de cada pasajero y su boleta o factura adjuntos, el resumen del viaje y la hora de estar en la terminal; el documento de cada pasajero va tapado menos sus últimos 4 dígitos, como en el boleto. Lo manda la Lambda `enviar-correo`, que escucha `BoletoGenerado` y `ComprobanteEmitido` en su propia cola FIFO del tema de ventas:
+
+- **Cuándo sale**: los boletos y el comprobante salen de dos Lambdas distintas, así que el primer aviso que llega encuentra al otro sin terminar y espera, y el segundo manda el correo. Si SUNAT o el proveedor se atrasan, el correo espera al comprobante sin reintentar a ciegas.
+- **Una sola vez**: la venta se anota en `correos_de_venta` antes de mandar, así un aviso repetido no manda dos correos. Si SES falla, la anotación se borra y la cola lo reintenta; tras cinco fallos, el mensaje pasa a la cola de errores, que tiene alarma.
+- **Salida**: va por el configuration set del entorno, que exige TLS hasta el servidor del pasajero y avisa los rebotes y las quejas a su tema de SNS. La Lambda recibe de a un mensaje, para no pasar del límite de envíos por segundo de SES.
+
+En local no sale de la máquina: LocalStack guarda cada correo, con sus adjuntos, en `http://localhost:4566/_aws/ses`. En AWS, mientras la cuenta siga en el sandbox de SES, solo llega a direcciones verificadas.
+
 ## Respaldos
 
 AWS Backup copia la base de prod todos los días y la guarda 35 días, y la de los domingos 185 días. Cada copia va también a us-east-1, para recuperar la base si São Paulo cae. Dev hace lo mismo con copias diarias por 7 días, así cada noche prueba también la copia a us-east-1, y qa no tiene, porque se rehace.
