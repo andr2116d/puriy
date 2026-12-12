@@ -108,3 +108,19 @@ func TestCanalDeVenta(t *testing.T) {
 		}
 	})
 }
+
+func TestEnlacesDePago(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	caja, _ := abrirCaja(t, pool, "luis")
+	const compra = "0192f0c1-2f5b-7c3a-9d52-0f6f0a4d1e11"
+	const enlazar = "INSERT INTO enlaces_de_pago (compra_id, caja_id, monto_centimos, vence_en) VALUES ($1, $2, 4500, now())"
+	ejecutarSinError(t, pool, enlazar, compra, caja)
+
+	t.Run("una compra tiene un solo enlace", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, enlazar, compra, caja), codigoRepetido)
+	})
+
+	t.Run("la API no pasa un enlace a otra caja", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, "UPDATE enlaces_de_pago SET caja_id = $1 WHERE compra_id = $2", caja, compra), codigoSinPrivilegios)
+	})
+}
