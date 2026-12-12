@@ -323,6 +323,7 @@ module "tiempo_real" {
   entorno                   = local.entorno
   region                    = var.region
   user_pool_id              = module.identidad.user_pool_ids["pasajeros"]
+  emisor_personal           = module.identidad.emisores["personal"]
   cola_arn                  = module.asientos.colas["publicar-asientos"].arn
   funcion_publicar_asientos = module.publicar_asientos.lambda_function_arn
 }

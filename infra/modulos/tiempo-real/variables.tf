@@ -27,6 +27,12 @@ variable "user_pool_id" {
   nullable    = false
 }
 
+variable "emisor_personal" {
+  type        = string
+  description = "Emisor del grupo de usuarios del personal. Con su token, quien vende en la terminal escucha los mismos cambios que los pasajeros."
+  nullable    = false
+}
+
 variable "cola_arn" {
   type        = string
   description = "Cola FIFO con los cambios de asientos, que lee la Lambda publicar-asientos."
