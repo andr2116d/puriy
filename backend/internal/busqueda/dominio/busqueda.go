@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	peru "github.com/andr2116d/puriy/backend/internal/peru/dominio"
 )
 
 // DiasHaciaAdelante es hasta dónde se puede buscar desde hoy.
@@ -28,7 +30,7 @@ var (
 // ZonaLima es la hora de todo el Perú, que no cambia en el año. Los días de la búsqueda se cuentan
 // en esta hora, sin importar dónde esté quien busca.
 func ZonaLima() *time.Location {
-	return time.FixedZone("America/Lima", -5*60*60)
+	return peru.Lima()
 }
 
 // Busqueda es un pedido válido de viajes de una ciudad a otra en un día.
