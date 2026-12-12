@@ -81,3 +81,29 @@ resource "aws_iam_role_policy" "horarios" {
   role   = aws_iam_role.horarios.id
   policy = data.aws_iam_policy_document.permisos.json
 }
+# Un solo horario cierra todos los embarques: no se pierde al reprogramar ni al cancelar una salida,
+# y una vuelta que falla no se repite, porque la siguiente llega a los 5 minutos y revisa lo mismo.
+resource "aws_scheduler_schedule" "cerrar" {
+  #checkov:skip=CKV_AWS_297:el horario no guarda datos: solo invoca la Lambda, sin cuerpo
+  name                = "${local.nombre}-cerrar-embarques"
+  group_name          = aws_scheduler_schedule_group.this.name
+  description         = "Cierra cada 5 minutos el embarque de las salidas que ya pasaron por su última parada y guarda su manifiesto."
+  schedule_expression = "rate(5 minutes)"
+
+  flexible_time_window {
+    mode = "OFF"
+  }
+
+  target {
+    arn      = var.funcion_arn
+    role_arn = aws_iam_role.horarios.arn
+
+    dead_letter_config {
+      arn = aws_sqs_queue.errores.arn
+    }
+
+    retry_policy {
+      maximum_retry_attempts = 0
+    }
+  }
+}

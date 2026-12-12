@@ -244,6 +244,7 @@ func rechazos() []rechazo {
 		{dominio.ErrOtraSalida, http.StatusConflict, "otra-salida", "Este boleto es de otra salida."},
 		{dominio.ErrBoletoAnulado, http.StatusConflict, "boleto-anulado", "Este boleto fue anulado."},
 		{dominio.ErrBoletoYaUsado, http.StatusConflict, "boleto-usado", "Este boleto ya se usó."},
+		{dominio.ErrEmbarqueCerrado, http.StatusConflict, "embarque-cerrado", "El embarque de esta salida ya se cerró."},
 		{dominio.ErrCompraNoEncontrada, http.StatusNotFound, "compra-no-encontrada", "No encontramos una compra con ese código y documento. Revisa los dos e inténtalo otra vez."},
 		{dominio.ErrConsultaInvalida, http.StatusBadRequest, "consulta-invalida", "Esa lista de viajes no existe."},
 	}
