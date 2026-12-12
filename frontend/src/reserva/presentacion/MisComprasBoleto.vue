@@ -16,7 +16,7 @@ const asientos = computed(
 <template>
   <article
     data-test="boleto"
-    class="boleto relative overflow-hidden rounded-3xl bg-white shadow-[0_30px_80px_-45px_rgb(11_31_58/0.6)]"
+    class="boleto relative overflow-clip rounded-3xl bg-white shadow-[0_30px_80px_-45px_rgb(11_31_58/0.6)]"
     :aria-label="`Compra ${compra.codigo}`"
   >
     <header class="flex flex-wrap items-center justify-between gap-3 bg-noche px-6 py-5 text-arena sm:px-8">

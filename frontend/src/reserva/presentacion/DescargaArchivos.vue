@@ -86,7 +86,7 @@ function enPreparacion(archivo: ArchivoDescargable): string {
         <button
           type="button"
           :data-test="`descargar-${archivo.clave}`"
-          class="boton group inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-[background-color,color,transform,box-shadow] duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amanecer enabled:hover:-translate-y-0.5 enabled:active:translate-y-0 disabled:cursor-not-allowed"
+          class="group inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition-[background-color,color,transform,box-shadow] duration-300 sm:w-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amanecer enabled:hover:-translate-y-0.5 enabled:active:translate-y-0 disabled:cursor-not-allowed"
           :class="archivo.listo ? 'bg-amanecer text-noche enabled:hover:shadow-[0_12px_30px_-12px_rgb(255_122_26/0.8)]' : 'bg-noche/5 text-noche/40'"
           :disabled="!archivo.listo || descargando !== null"
           :aria-busy="descargando === archivo.clave"
