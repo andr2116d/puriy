@@ -89,14 +89,14 @@ func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servi
 	ruteador.Handle("POST /api/salidas/{salida}/embarques", accesohttp.Exigir(autorizacion, accesodominio.AgenteEmbarque)(http.HandlerFunc(m.embarcar)))
 
 	// Mis viajes es de cualquier cuenta con sesión; quien compró sin cuenta no lo tiene.
-	ruteador.Handle("GET /api/mis-viajes", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.misViajes)))
+	ruteador.Handle("GET /api/mis-viajes", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(m.medirPanel(m.misViajes)))
 
 	ruteador.Handle("GET /api/mis-viajes/{codigo}", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.unViaje)))
 
 	ruteador.Handle("GET /api/mis-viajes/{codigo}/descarga", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.descargarDeCuenta)))
 
 	// El resumen va aparte del boleto: la ruta literal gana a /{codigo}.
-	ruteador.Handle("GET /api/mis-viajes/resumen", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.miResumen)))
+	ruteador.Handle("GET /api/mis-viajes/resumen", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(m.medirPanel(m.miResumen)))
 
 	// Los pasajeros frecuentes llenan el formulario de una compra nueva.
 	ruteador.Handle("GET /api/mis-pasajeros", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.misPasajeros)))
