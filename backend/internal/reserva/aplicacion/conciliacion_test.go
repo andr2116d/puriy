@@ -1,8 +1,11 @@
 package aplicacion_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -307,6 +310,19 @@ func TestConciliarDevuelveLoQueQuedoPendienteAlAnular(t *testing.T) {
 		}
 		if diff := cmp.Diff([]string{"v1", "v2"}, devoluciones.devueltas); diff != "" {
 			t.Errorf("ventas anotadas como devueltas (-quiere +obtenido):\n%s", diff)
+		}
+	})
+
+	t.Run("si la pasarela sigue fallando, anota la venta para que la alarma no se apague", func(t *testing.T) {
+		var registro bytes.Buffer
+		anterior := slog.Default()
+		slog.SetDefault(slog.New(slog.NewJSONHandler(&registro, nil)))
+		t.Cleanup(func() { slog.SetDefault(anterior) })
+
+		_ = conciliar(&devolucionesEnMemoria{pendientes: pendientes}, &consultaFalsa{rechazar: map[string]bool{"chr_1": true}})
+
+		if n := strings.Count(registro.String(), `"msg":"devolución pendiente"`); n != 1 || !strings.Contains(registro.String(), `"ventaID":"v1"`) {
+			t.Errorf("registro = %s, quiere una devolución pendiente, la de v1", registro.String())
 		}
 	})
 

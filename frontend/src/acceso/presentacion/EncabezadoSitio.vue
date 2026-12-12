@@ -57,6 +57,15 @@ function cerrarSesion() {
         >
           Programación
         </RouterLink>
+        <RouterLink
+          v-if="rol === 'supervisor'"
+          data-test="ir-anulaciones"
+          :to="{ name: 'anulaciones' }"
+          class="rounded-md px-3 py-3 text-arena/80 hover:text-arena"
+          active-class="text-ambar"
+        >
+          Anulaciones
+        </RouterLink>
         <button
           type="button"
           data-test="cerrar-sesion"

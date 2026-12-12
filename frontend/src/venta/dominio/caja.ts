@@ -39,6 +39,13 @@ export interface EnlaceDeCaja {
   direccion?: string
 }
 
+// DevolucionDeCaja es el efectivo que salió por una venta anulada de otro turno.
+export interface DevolucionDeCaja {
+  codigo: string
+  montoCentimos: number
+  hechaEn: Date
+}
+
 export interface Caja {
   terminal: Terminal
   inicialCentimos: number
@@ -46,11 +53,13 @@ export interface Caja {
   vendido: Record<Medio, number>
   ventas: VentaDeCaja[]
   enlaces: EnlaceDeCaja[]
+  devoluciones: DevolucionDeCaja[]
 }
 
 export interface CuentaDeCierre {
   medio: MedioDeCaja
   vendidoCentimos: number
+  devueltoCentimos: number
   esperadoCentimos: number
   contadoCentimos: number
   diferenciaCentimos: number

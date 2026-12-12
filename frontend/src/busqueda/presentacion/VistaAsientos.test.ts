@@ -155,7 +155,7 @@ describe('VistaAsientos', () => {
     await con.app.get('[data-test="continuar"]').trigger('click')
 
     // La página siguiente se carga al navegar.
-    await vi.waitFor(() => expect(con.ruteador.currentRoute.value.name).toBe('pasajeros'))
+    await expect.poll(() => con.ruteador.currentRoute.value.name).toBe('pasajeros')
     expect(con.ruteador.currentRoute.value.query.elegido).toBe('Cama 160°')
   })
 

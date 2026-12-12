@@ -13,23 +13,31 @@ import (
 
 	acceso "github.com/andr2116d/puriy/backend/internal/acceso/aplicacion"
 	identidad "github.com/andr2116d/puriy/backend/internal/acceso/dominio"
+	caja "github.com/andr2116d/puriy/backend/internal/caja/dominio"
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
 	"github.com/andr2116d/puriy/backend/internal/reserva/httpapi"
 )
 
 type anulacionesEnMemoria struct {
-	estado   dominio.EstadoDeDevolucion
-	err      error
-	llamadas int
-	venta    string
-	motivo   string
-	hechoPor string
+	porAnular dominio.VentaPorAnular
+	estado    dominio.EstadoDeDevolucion
+	err       error
+	llamadas  int
+	venta     string
+	motivo    string
+	hechoPor  string
 }
 
 func (a *anulacionesEnMemoria) Anular(_ context.Context, venta, motivo, hechoPor string) (dominio.EstadoDeDevolucion, error) {
 	a.llamadas++
 	a.venta, a.motivo, a.hechoPor = venta, motivo, hechoPor
 	return a.estado, a.err
+}
+
+func (a *anulacionesEnMemoria) Buscar(_ context.Context, codigo string) (dominio.VentaPorAnular, error) {
+	a.llamadas++
+	a.venta = codigo
+	return a.porAnular, a.err
 }
 
 // verificadorDeRoles reconoce al token por su nombre: «supervisor», «agente» o «pasajera».
@@ -48,9 +56,13 @@ func (verificadorDeRoles) Verificar(_ context.Context, token string) (identidad.
 }
 
 func pedirAnulacion(anulaciones *anulacionesEnMemoria, token, cuerpo string) *httptest.ResponseRecorder {
+	return pedirVentas(anulaciones, token, http.MethodPost, "/api/ventas/v-1/anulacion", cuerpo)
+}
+
+func pedirVentas(anulaciones *anulacionesEnMemoria, token, metodo, ruta, cuerpo string) *httptest.ResponseRecorder {
 	ruteador := http.NewServeMux()
 	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificadorDeRoles{}), httpapi.Servicios{Anulaciones: anulaciones}, 0, func() time.Time { return ahora })
-	r := httptest.NewRequest(http.MethodPost, "/api/ventas/v-1/anulacion", strings.NewReader(cuerpo))
+	r := httptest.NewRequest(metodo, ruta, strings.NewReader(cuerpo))
 	if token != "" {
 		r.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -82,6 +94,10 @@ func TestAnulacion(t *testing.T) {
 		{nombre: "un agente de ventas no puede anular", token: "agente", cuerpo: motivo, codigo: 403},
 		{nombre: "sin motivo es un pedido inválido", token: "supervisor", cuerpo: `{}`, err: dominio.ErrFaltaMotivo, codigo: 400,
 			quiere: map[string]any{"error": "Escribe el motivo de la anulación.", "codigo": "falta-motivo"}, llamadas: 1},
+		{nombre: "sin efectivo en la terminal dice qué hacer", token: "supervisor", cuerpo: motivo, err: dominio.ErrSinEfectivo, codigo: 409,
+			quiere: map[string]any{"error": "Ninguna caja abierta de esa terminal tiene el efectivo por devolver. Pide que abran una con ese monto e inténtalo otra vez.", "codigo": "sin-efectivo"}, llamadas: 1},
+		{nombre: "un motivo muy largo es un pedido inválido", token: "supervisor", cuerpo: motivo, err: dominio.ErrMotivoLargo, codigo: 400,
+			quiere: map[string]any{"error": "Resume el motivo en 80 caracteres o menos.", "codigo": "motivo-largo"}, llamadas: 1},
 		{nombre: "un cuerpo que no es JSON se rechaza antes de anular", token: "supervisor", cuerpo: `no es json`, codigo: 400,
 			quiere: map[string]any{"error": "El pedido no es válido."}},
 		{nombre: "quien anula no viene en el cuerpo", token: "supervisor", cuerpo: `{"motivo":"x","hechoPor":"otro"}`, codigo: 400,
@@ -122,6 +138,50 @@ func TestAnulacion(t *testing.T) {
 
 		if anulaciones.venta != "v-1" || anulaciones.motivo != "el pasajero no viaja" || anulaciones.hechoPor != "sup-1" {
 			t.Errorf("Anular(%q, %q, %q), quiere v-1, el motivo y sup-1", anulaciones.venta, anulaciones.motivo, anulaciones.hechoPor)
+		}
+	})
+}
+
+func TestBuscarVentaPorAnular(t *testing.T) {
+	porAnular := dominio.VentaPorAnular{
+		ID: "v-1", Codigo: "K7Q2MP", Origen: "Lima", Destino: "Trujillo", SaleEn: ahora, Asientos: []int{7, 8}, TotalCentimos: 90_00,
+		VendidaEn: ahora, Canal: caja.Terminal, Medio: caja.Efectivo, Terminal: "Terminal Lima",
+	}
+	const ruta = "/api/ventas/K7Q2MP"
+
+	t.Run("solo el supervisor la ve", func(t *testing.T) {
+		for token, codigo := range map[string]int{"": 401, "pasajera": 403, "agente": 403, "supervisor": 200} {
+			if respuesta := pedirVentas(&anulacionesEnMemoria{porAnular: porAnular}, token, http.MethodGet, ruta, ""); respuesta.Code != codigo {
+				t.Errorf("GET %s con %q = %d, quiere %d", ruta, token, respuesta.Code, codigo)
+			}
+		}
+	})
+
+	t.Run("muestra la venta y no dice nada de una anulación que no hubo", func(t *testing.T) {
+		cuando := ahora.Format(time.RFC3339)
+		quiere := map[string]any{
+			"id": "v-1", "codigo": "K7Q2MP", "origen": "Lima", "destino": "Trujillo", "saleEn": cuando, "asientos": []any{7.0, 8.0}, "totalCentimos": 9000.0,
+			"vendidaEn": cuando, "canal": "terminal", "medio": "efectivo", "terminal": "Terminal Lima", "embarcada": false,
+		}
+		anulaciones := &anulacionesEnMemoria{porAnular: porAnular}
+		if diff := cmp.Diff(quiere, cuerpoDe(t, pedirVentas(anulaciones, "supervisor", http.MethodGet, ruta, ""))); diff != "" || anulaciones.venta != "K7Q2MP" {
+			t.Errorf("GET %s buscó %q (-quiere +obtenido):\n%s", ruta, anulaciones.venta, diff)
+		}
+	})
+
+	t.Run("una ya anulada lleva su registro", func(t *testing.T) {
+		anulada := porAnular
+		anulada.Anulacion = &dominio.Anulacion{Motivo: "no viaja", HechaEn: ahora, Devolucion: dominio.DevolucionEnCaja}
+		quiere := map[string]any{"motivo": "no viaja", "hechaEn": ahora.Format(time.RFC3339), "devolucion": "en_caja"}
+		cuerpo, _ := cuerpoDe(t, pedirVentas(&anulacionesEnMemoria{porAnular: anulada}, "supervisor", http.MethodGet, ruta, "")).(map[string]any)
+		if diff := cmp.Diff(any(quiere), cuerpo["anulacion"]); diff != "" {
+			t.Errorf("anulacion (-quiere +obtenido):\n%s", diff)
+		}
+	})
+
+	t.Run("una que no existe responde 404", func(t *testing.T) {
+		if respuesta := pedirVentas(&anulacionesEnMemoria{err: dominio.ErrVentaNoExiste}, "supervisor", http.MethodGet, ruta, ""); respuesta.Code != 404 {
+			t.Errorf("GET %s = %d, quiere 404", ruta, respuesta.Code)
 		}
 	})
 }

@@ -11,8 +11,8 @@ const emit = defineEmits<{ cerrar: [contado: Contado]; cancelar: [] }>()
 
 const etiquetas: Record<MedioDeCaja, { etiqueta: string; ayuda: string }> = {
   efectivo: { etiqueta: 'Efectivo contado', ayuda: 'Todo lo que hay en la caja, también el efectivo inicial.' },
-  tarjeta: { etiqueta: 'Total del POS', ayuda: 'El total del cierre de lote del POS.' },
-  yape: { etiqueta: 'Total de Yape', ayuda: 'La suma de los Yape que recibiste en el turno.' },
+  tarjeta: { etiqueta: 'Total del POS', ayuda: 'El total del cierre de lote del POS, sin lo que devolviste.' },
+  yape: { etiqueta: 'Total de Yape', ayuda: 'La suma de los Yape que recibiste en el turno, sin lo que devolviste.' },
 }
 
 const escrito = reactive<Record<MedioDeCaja, string>>({ efectivo: '', tarjeta: '', yape: '' })

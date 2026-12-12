@@ -86,7 +86,8 @@ func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servi
 		ruteador.Handle(ruta, admitir(funcion))
 	}
 
-	// Anular una venta es solo del supervisor; el 2FA de su grupo lo exige Cognito, no esta ruta.
+	// Buscar y anular una venta es solo del supervisor; el 2FA de su grupo lo exige Cognito, no estas rutas.
+	ruteador.Handle("GET /api/ventas/{codigo}", accesohttp.Exigir(autorizacion, accesodominio.Supervisor)(http.HandlerFunc(m.buscarVenta)))
 	ruteador.Handle("POST /api/ventas/{venta}/anulacion", accesohttp.Exigir(autorizacion, accesodominio.Supervisor)(http.HandlerFunc(m.anular)))
 
 	// Cobrar en la terminal o por teléfono es solo del agente de ventas. El mapa y los apartados son los
@@ -273,6 +274,8 @@ func rechazos() []rechazo {
 		{dominio.ErrPagoDevuelto, http.StatusConflict, "pago-devuelto", "El asiento ya no estaba disponible. Te devolvimos el dinero."},
 		{dominio.ErrDocumentoRepetido, http.StatusConflict, "documento-repetido", "Esta persona ya tiene un asiento en este viaje."},
 		{dominio.ErrFaltaMotivo, http.StatusBadRequest, "falta-motivo", "Escribe el motivo de la anulación."},
+		{dominio.ErrMotivoLargo, http.StatusBadRequest, "motivo-largo", "Resume el motivo en 80 caracteres o menos."},
+		{dominio.ErrSinEfectivo, http.StatusConflict, "sin-efectivo", "Ninguna caja abierta de esa terminal tiene el efectivo por devolver. Pide que abran una con ese monto e inténtalo otra vez."},
 		{dominio.ErrYaEmbarco, http.StatusConflict, "ya-embarco", "El pasajero ya embarcó."},
 		{dominio.ErrVentaAnulada, http.StatusConflict, "venta-anulada", "La venta ya está anulada."},
 		{dominio.ErrVentaNoExiste, http.StatusNotFound, "venta-no-existe", "La venta no existe."},

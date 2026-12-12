@@ -163,7 +163,7 @@ describe('VistaViaje', () => {
 
     await app.get('[data-salida="7"] a').trigger('click')
 
-    await vi.waitFor(() => expect(app.find('[data-servicio="Cama 160°"]').exists()).toBe(true))
+    await expect.poll(() => app.find('[data-servicio="Cama 160°"]').exists()).toBe(true)
     expect(ruteador.currentRoute.value.name).toBe('viaje')
     const cama = sinEspacios(app.get('[data-servicio="Cama 160°"]').text())
     expect(cama).toContain('S/ 50.00')
@@ -187,7 +187,7 @@ describe('VistaViaje', () => {
     await app.get('[data-servicio="Cama 160°"] button').trigger('click')
     await flushPromises()
 
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.name).toBe('asientos'))
+    await expect.poll(() => ruteador.currentRoute.value.name).toBe('asientos')
   })
 
   it('al elegir un servicio de un viaje solo de ida va a su mapa de asientos', async () => {
@@ -196,7 +196,7 @@ describe('VistaViaje', () => {
     await app.get('[data-servicio="Cama 160°"] button').trigger('click')
     await flushPromises()
 
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.name).toBe('asientos'))
+    await expect.poll(() => ruteador.currentRoute.value.name).toBe('asientos')
     expect(ruteador.currentRoute.value.params.salida).toBe('7')
     expect(ruteador.currentRoute.value.query).toMatchObject({ sube: '2', baja: '3', elegido: 'Cama 160°', origen: 'Trujillo' })
   })
@@ -206,7 +206,7 @@ describe('VistaViaje', () => {
 
     await app.get('[data-servicio="Cama 160°"] button').trigger('click')
 
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.name).toBe('viajes'))
+    await expect.poll(() => ruteador.currentRoute.value.name).toBe('viajes')
     expect(ruteador.currentRoute.value.query).toEqual({
       origen: 'Trujillo',
       destino: 'Chiclayo',
@@ -252,9 +252,9 @@ describe('VistaViaje', () => {
     expect(app.findAll('[data-salida]')).toHaveLength(1)
 
     await app.get('[data-salida="7"] a').trigger('click')
-    await vi.waitFor(() => expect(app.find('[data-test="volver"]').exists()).toBe(true))
+    await expect.poll(() => app.find('[data-test="volver"]').exists()).toBe(true)
     await app.get('[data-test="volver"]').trigger('click')
-    await vi.waitFor(() => expect(app.find('[data-salida="7"]').exists()).toBe(true))
+    await expect.poll(() => app.find('[data-salida="7"]').exists()).toBe(true)
 
     expect(ruteador.currentRoute.value.name).toBe('viajes')
     expect(ruteador.currentRoute.value.query).toEqual({

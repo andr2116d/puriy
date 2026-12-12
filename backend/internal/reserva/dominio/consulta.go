@@ -24,6 +24,9 @@ var ErrDemasiadosIntentos = errors.New("demasiados intentos fallidos desde esta 
 
 var formatoCodigo = regexp.MustCompile(`^[A-Z0-9]{6}$`)
 
+// CodigoValido dice si el texto tiene la forma de un código de reserva.
+func CodigoValido(codigo string) bool { return formatoCodigo.MatchString(codigo) }
+
 // Consulta es lo que da quien compró sin cuenta para encontrar su compra: el código de reserva y el
 // documento que escribió al comprar.
 type Consulta struct {
@@ -44,7 +47,7 @@ func (c Consulta) Normalizada() Consulta {
 
 // Valida revisa la forma antes de buscar, porque calcular una huella cuesta un pedido a KMS.
 func (c Consulta) Valida() bool {
-	return formatoCodigo.MatchString(c.Codigo) && persona.DocumentoValido(c.TipoDocumento, c.NumeroDocumento)
+	return CodigoValido(c.Codigo) && persona.DocumentoValido(c.TipoDocumento, c.NumeroDocumento)
 }
 
 // CompraHecha es lo que se muestra de una venta en «Mis compras». No lleva datos personales: quien

@@ -83,8 +83,8 @@ func (r *Repositorio) Cerrar(ctx context.Context, agente string, cerrar func(dom
 			return err
 		}
 		for _, cuenta := range cierre.Cuentas {
-			_, err := tx.Exec(ctx, "INSERT INTO arqueos (caja_id, medio, vendido_centimos, contado_centimos) VALUES ($1, $2, $3, $4)",
-				caja.ID, cuenta.Medio, cuenta.VendidoCentimos, cuenta.ContadoCentimos)
+			_, err := tx.Exec(ctx, `INSERT INTO arqueos (caja_id, medio, vendido_centimos, devuelto_centimos, contado_centimos)
+				VALUES ($1, $2, $3, $4, $5)`, caja.ID, cuenta.Medio, cuenta.VendidoCentimos, cuenta.DevueltoCentimos, cuenta.ContadoCentimos)
 			if err != nil {
 				return err
 			}
@@ -120,8 +120,23 @@ func leerAbierta(ctx context.Context, db consultor, agente, bloqueo string) (dom
 	if caja.Ventas, err = pgx.CollectRows(filas, pgx.RowToStructByPos[dominio.Venta]); err != nil {
 		return dominio.Caja{}, err
 	}
-	caja.Enlaces, err = leerEnlaces(ctx, db, caja.ID)
+	if caja.Enlaces, err = leerEnlaces(ctx, db, caja.ID); err != nil {
+		return dominio.Caja{}, err
+	}
+	caja.Devoluciones, err = leerDevoluciones(ctx, db, caja.ID)
 	return caja, err
+}
+
+// leerDevoluciones deja fuera las ventas de la misma caja: al anularse dejan de contar como vendidas,
+// y descontarlas aquí las restaría dos veces.
+func leerDevoluciones(ctx context.Context, db consultor, cajaID string) ([]dominio.Devolucion, error) {
+	filas, err := db.Query(ctx, `SELECT v.codigo, d.monto_centimos::bigint, a.hecho_en
+		FROM devoluciones_en_caja d JOIN anulaciones a ON a.venta_id = d.venta_id JOIN ventas v ON v.id = d.venta_id
+		WHERE d.caja_id = $1 AND v.caja_id IS DISTINCT FROM d.caja_id ORDER BY a.hecho_en DESC, a.id DESC`, cajaID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(filas, pgx.RowToStructByPos[dominio.Devolucion])
 }
 
 // leerEnlaces saca el secreto del titular de la compra, que existe mientras el enlace se puede pagar.

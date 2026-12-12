@@ -121,7 +121,7 @@ describe('VistaCrearCuenta', () => {
     await flushPromises()
 
     expect(cuentas.confirmar).toHaveBeenCalledWith('ana@correo.pe', '000007', 'viajes2026')
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.name).toBe('mis-viajes'))
+    await expect.poll(() => ruteador.currentRoute.value.name).toBe('mis-viajes')
   })
 
   it('marca el documento que ya tiene cuenta junto a su campo', async () => {
@@ -165,12 +165,12 @@ describe('VistaCrearCuenta', () => {
     await flushPromises()
 
     expect(cuentas.confirmar).toHaveBeenCalledWith('ana@correo.pe', '000007', '')
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.name).toBe('iniciar-sesion'))
+    await expect.poll(() => ruteador.currentRoute.value.name).toBe('iniciar-sesion')
   })
 
   it('con una sesión abierta va directo a su panel', async () => {
     const { ruteador } = await montar('/crear-cuenta', true)
 
-    await vi.waitFor(() => expect(ruteador.currentRoute.value.name).toBe('mis-viajes'))
+    await expect.poll(() => ruteador.currentRoute.value.name).toBe('mis-viajes')
   })
 })

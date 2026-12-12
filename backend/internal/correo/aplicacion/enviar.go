@@ -45,13 +45,31 @@ type DatosDeVenta struct {
 	Comprobante ComprobanteDeVenta
 }
 
+// DatosDeAnulacion es lo que necesita el correo que avisa una anulación: el contacto cifrado, el viaje
+// con su devolución y la nota de crédito.
+type DatosDeAnulacion struct {
+	Contacto  []byte
+	Anulacion dominio.Anulacion
+	Nota      ComprobanteDeVenta
+}
+
+// Aviso es cada correo que una venta puede recibir. Cada uno sale una sola vez.
+type Aviso int
+
+const (
+	AvisoDeVenta Aviso = iota + 1
+	AvisoDeAnulacion
+)
+
 type Ventas interface {
 	// Datos falla con ErrVentaNoExiste si no hay una venta con ese id.
 	Datos(ctx context.Context, ventaID string) (DatosDeVenta, error)
-	// Reservar anota que el correo de la venta se va a mandar. Devuelve false si ya estaba anotado.
-	Reservar(ctx context.Context, ventaID string, ahora time.Time) (bool, error)
+	// DatosDeAnulacion falla con ErrVentaNoExiste si no hay una venta anulada con ese id.
+	DatosDeAnulacion(ctx context.Context, ventaID string) (DatosDeAnulacion, error)
+	// Reservar anota que ese correo de la venta se va a mandar. Devuelve false si ya estaba anotado.
+	Reservar(ctx context.Context, aviso Aviso, ventaID string, ahora time.Time) (bool, error)
 	// Soltar borra la anotación, para que un reintento lo vuelva a mandar.
-	Soltar(ctx context.Context, ventaID string) error
+	Soltar(ctx context.Context, aviso Aviso, ventaID string) error
 }
 
 type Descifrador interface {
@@ -107,19 +125,46 @@ func (e *Envio) Enviar(ctx context.Context, ventaID string) error {
 		slog.InfoContext(ctx, "el correo espera el comprobante", "ventaID", ventaID)
 		return nil
 	}
-	para, err := e.correoDelContacto(ctx, datos.Contacto)
+	return e.unaVez(ctx, AvisoDeVenta, ventaID, datos.Contacto, func(para string) error {
+		return e.mandar(ctx, para, viaje, datos.Comprobante)
+	})
+}
+
+// AvisarAnulacion manda el correo de una venta anulada con su nota de crédito. Lo llama
+// ComprobanteEmitido, así el pasajero recibe todo en un solo correo.
+func (e *Envio) AvisarAnulacion(ctx context.Context, ventaID string) error {
+	datos, err := e.ventas.DatosDeAnulacion(ctx, ventaID)
 	if err != nil {
 		return err
 	}
-	reservada, err := e.ventas.Reservar(ctx, ventaID, e.ahora())
+	if !datos.Nota.Emitido {
+		slog.InfoContext(ctx, "el correo de la anulación espera la nota de crédito", "ventaID", ventaID)
+		return nil
+	}
+	return e.unaVez(ctx, AvisoDeAnulacion, ventaID, datos.Contacto, func(para string) error {
+		nota, err := e.adjuntar(ctx, datos.Nota)
+		if err != nil {
+			return err
+		}
+		return e.cartero.Mandar(ctx, dominio.DeLaAnulacion(para, datos.Anulacion, []dominio.Adjunto{nota}))
+	})
+}
+
+// unaVez anota el aviso antes de mandarlo y lo suelta si falla, para que la cola lo reintente.
+func (e *Envio) unaVez(ctx context.Context, aviso Aviso, ventaID string, contacto []byte, mandar func(para string) error) error {
+	para, err := e.correoDelContacto(ctx, contacto)
+	if err != nil {
+		return err
+	}
+	reservada, err := e.ventas.Reservar(ctx, aviso, ventaID, e.ahora())
 	if err != nil || !reservada {
 		return err
 	}
-	err = e.mandar(ctx, para, viaje, datos.Comprobante)
+	err = mandar(para)
 	if err == nil {
 		return nil
 	}
-	if errSoltar := e.ventas.Soltar(ctx, ventaID); errSoltar != nil {
+	if errSoltar := e.ventas.Soltar(ctx, aviso, ventaID); errSoltar != nil {
 		return errors.Join(err, errSoltar)
 	}
 	// Un rechazo de SES no cambia con otro intento: la venta queda sin correo y el panel puede
@@ -161,11 +206,18 @@ func (e *Envio) mandar(ctx context.Context, para string, viaje boleto.Venta, com
 		boletos = append(boletos, b)
 		adjuntos = append(adjuntos, dominio.Adjunto{Nombre: dominio.NombreDelBoleto(b.Asiento), Tipo: tipoPDF, Contenido: contenido})
 	}
-	delComprobante := dominio.Comprobante{Tipo: comprobante.Tipo, Codigo: comprobante.Codigo}
+	adjunto, err := e.adjuntar(ctx, comprobante)
+	if err != nil {
+		return err
+	}
+	return e.cartero.Mandar(ctx, dominio.DeLaVenta(para, boletos, dominio.Comprobante{Tipo: comprobante.Tipo, Codigo: comprobante.Codigo}, append(adjuntos, adjunto)))
+}
+
+func (e *Envio) adjuntar(ctx context.Context, comprobante ComprobanteDeVenta) (dominio.Adjunto, error) {
 	contenido, err := e.archivos.Leer(ctx, comprobante.PDF)
 	if err != nil {
-		return fmt.Errorf("leer el comprobante %s: %w", comprobante.Codigo, err)
+		return dominio.Adjunto{}, fmt.Errorf("leer el comprobante %s: %w", comprobante.Codigo, err)
 	}
-	adjuntos = append(adjuntos, dominio.Adjunto{Nombre: dominio.NombreDelComprobante(delComprobante), Tipo: tipoPDF, Contenido: contenido})
-	return e.cartero.Mandar(ctx, dominio.DeLaVenta(para, boletos, delComprobante, adjuntos))
+	nombre := dominio.NombreDelComprobante(dominio.Comprobante{Tipo: comprobante.Tipo, Codigo: comprobante.Codigo})
+	return dominio.Adjunto{Nombre: nombre, Tipo: tipoPDF, Contenido: contenido}, nil
 }

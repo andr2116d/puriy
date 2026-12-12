@@ -9,6 +9,7 @@ import { hayEnlacesPorPagar } from '../dominio/caja'
 import CajaApertura from './CajaApertura.vue'
 import CajaCierre from './CajaCierre.vue'
 import CajaCuadre from './CajaCuadre.vue'
+import CajaDevoluciones from './CajaDevoluciones.vue'
 import CajaEnlaces from './CajaEnlaces.vue'
 import CajaVendido from './CajaVendido.vue'
 import CajaVentas from './CajaVentas.vue'
@@ -114,7 +115,13 @@ function abrirOtra() {
         :vendido="caja.vendido"
       />
       <div class="mt-10 grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_24rem]">
-        <CajaVentas :ventas="caja.ventas" />
+        <div class="grid gap-10">
+          <CajaVentas :ventas="caja.ventas" />
+          <CajaDevoluciones
+            v-if="caja.devoluciones.length > 0"
+            :devoluciones="caja.devoluciones"
+          />
+        </div>
         <CajaEnlaces :enlaces="caja.enlaces" />
       </div>
     </template>
