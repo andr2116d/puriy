@@ -29,8 +29,12 @@ import (
 	busquedahttp "github.com/andr2116d/puriy/backend/internal/busqueda/httpapi"
 	busquedapostgres "github.com/andr2116d/puriy/backend/internal/busqueda/postgres"
 	"github.com/andr2116d/puriy/backend/internal/busqueda/valkey"
+	cajaaplicacion "github.com/andr2116d/puriy/backend/internal/caja/aplicacion"
+	cajapostgres "github.com/andr2116d/puriy/backend/internal/caja/postgres"
+	correoses "github.com/andr2116d/puriy/backend/internal/correo/ses"
 	cuentaaplicacion "github.com/andr2116d/puriy/backend/internal/cuenta/aplicacion"
 	cuentacognito "github.com/andr2116d/puriy/backend/internal/cuenta/cognito"
+	cuentahttp "github.com/andr2116d/puriy/backend/internal/cuenta/httpapi"
 	cuentapostgres "github.com/andr2116d/puriy/backend/internal/cuenta/postgres"
 	cuentases "github.com/andr2116d/puriy/backend/internal/cuenta/ses"
 	cuentavalkey "github.com/andr2116d/puriy/backend/internal/cuenta/valkey"
@@ -43,6 +47,8 @@ import (
 	reservakms "github.com/andr2116d/puriy/backend/internal/reserva/kms"
 	"github.com/andr2116d/puriy/backend/internal/reserva/pasarela"
 	reservapostgres "github.com/andr2116d/puriy/backend/internal/reserva/postgres"
+	reservas3 "github.com/andr2116d/puriy/backend/internal/reserva/s3"
+	reservavalkey "github.com/andr2116d/puriy/backend/internal/reserva/valkey"
 )
 
 const (
@@ -84,7 +90,7 @@ func run(ctx context.Context, variable func(string) string) error {
 	viajes, valkeyConectado, cerrarCache := viajesDeLaBusqueda(ctx, pool, config.cache)
 	defer cerrarCache()
 	buscador := busquedaaplicacion.NuevoBuscador(viajes, time.Now)
-	reserva, err := serviciosDeReserva(ctx, pool, config)
+	reserva, err := serviciosDeReserva(ctx, pool, config, valkeyConectado)
 	if err != nil {
 		return err
 	}
@@ -99,8 +105,10 @@ func run(ctx context.Context, variable func(string) string) error {
 	puerto := config.puerto
 	verificador := cognito.NuevoVerificador(config.emisores, &http.Client{Timeout: esperaLlavesDeAWS}, time.Now)
 	servidor := &http.Server{
-		Addr:              ":" + puerto,
-		Handler:           nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, busquedahttp.Servicios{Buscador: buscador, Eleccion: eleccion, Ficha: ficha}, reserva, cuentas),
+		Addr: ":" + puerto,
+		Handler: nuevoRuteador(aplicacion.NuevaAutorizacion(verificador), programacion, busquedahttp.Servicios{Buscador: buscador, Eleccion: eleccion, Ficha: ficha}, reserva, cuentas,
+			servicioDeCaja{casos: cajaaplicacion.NuevaCaja(cajapostgres.NuevoRepositorio(pool), time.Now), origenWeb: config.origenWeb}, config.proxiesConfiables,
+			func(ctx context.Context) (basedatos.Revision, error) { return basedatos.Revisar(ctx, pool) }),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -151,7 +159,7 @@ func viajesDeLaBusqueda(ctx context.Context, pool *pgxpool.Pool, config *valkey.
 
 // serviciosDeReserva arma los apartados y el guardado de los datos de los pasajeros, que se cifran
 // con las llaves de KMS antes de llegar a la base.
-func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configuracion) (reservahttp.Servicios, error) {
+func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configuracion, valkeyConectado func() valkeygo.Client) (reservahttp.Servicios, error) {
 	aws, err := awsconfig.LoadDefaultConfig(ctx)
 	if err != nil {
 		return reservahttp.Servicios{}, fmt.Errorf("leer las credenciales de AWS: %w", err)
@@ -159,30 +167,47 @@ func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configur
 	repositorio := reservapostgres.NuevoRepositorio(pool)
 	clienteKMS := awskms.NewFromConfig(aws)
 	llaves := reservakms.NuevasLlaves(clienteKMS, config.llaveDatos, config.llaveHuella)
+	// Valkey cuenta las búsquedas fallidas de cada conexión; sin él, «Mis compras» no busca.
+	consultas := reservaaplicacion.NuevasConsultas(repositorio, llaves, reservavalkey.NuevosIntentos(valkeyConectado))
+	// El resumen del panel se guarda 5 minutos y una compra nueva lo borra.
+	resumenes := reservavalkey.NuevosResumenes(valkeyConectado)
+	// Los enlaces se firman con el rol de la tarea, que solo lee boletos y PDF de comprobantes.
+	firmador := reservas3.NuevoFirmador(awss3.NewFromConfig(aws), config.bucketDocumentos)
 	return reservahttp.Servicios{
 		Apartados: reservaaplicacion.NuevosApartados(repositorio, time.Now),
 		Datos:     reservaaplicacion.NuevosDatos(repositorio, llaves, time.Now),
 		// El cobro no mueve dinero: lo responde la pasarela de prueba.
-		Pagos: reservaaplicacion.NuevosPagos(repositorio, pasarela.Simulador{}, time.Now),
+		Pagos: reservaaplicacion.NuevosPagos(repositorio, pasarela.Simulador{}, resumenes, time.Now),
 		// La anulación devuelve el dinero por la misma pasarela de prueba y mira en la base si el pasajero ya embarcó.
 		Anulaciones: reservaaplicacion.NuevasAnulaciones(repositorio, repositorio, pasarela.Simulador{}, time.Now),
 		// El agente de embarque escanea contra la misma base: cada boleto embarca una sola vez, y
 		// antes la llave de los boletos verifica la firma de su QR.
 		Escaneos:  reservaaplicacion.NuevosEscaneos(repositorio, boletokms.NuevaFirma(clienteKMS, config.llaveFirma), time.Now),
-		Consultas: reservaaplicacion.NuevasConsultas(repositorio, llaves),
+		Consultas: consultas,
 		// «Mis viajes» lee de la misma base solo lo de quien tiene sesión.
 		Viajes: reservaaplicacion.NuevosMisViajes(repositorio, time.Now),
-		// El resumen de los ultimos 12 meses sale de la misma base y de los mismos viajes.
-		Resumen: reservaaplicacion.NuevoMiResumen(repositorio, time.Now),
+		// El resumen sale de los mismos viajes y Valkey lo guarda 5 minutos.
+		Resumen: reservaaplicacion.NuevoMiResumen(repositorio, resumenes, time.Now),
+		// Los pasajeros frecuentes salen de las ventas de la cuenta y se descifran con la misma llave.
+		Pasajeros: reservaaplicacion.NuevosMisPasajeros(repositorio, llaves),
+		Descargas: reservaaplicacion.NuevasDescargas(repositorio, firmador, consultas),
+		// El agente cobra en la terminal o manda un enlace de pago, que sale del mismo remitente que los
+		// demás correos. El secreto del enlace es lo único que abre esa compra.
+		Mostrador: reservaaplicacion.NuevoMostrador(repositorio, llaves,
+			correoses.NuevoCartero(sesv2.NewFromConfig(aws), config.cuentas.remitente, config.cuentas.configuracion),
+			config.origenWeb, secretoDeEnlace, time.Now),
 	}, nil
 }
 
+// secretoDeEnlace tiene unos 260 bits al azar y el largo que la API acepta para quien compra sin cuenta.
+func secretoDeEnlace() string { return rand.Text() + rand.Text() }
+
 // serviciosDeCuentas arma la creación de cuentas: Cognito guarda la contraseña, SES manda el código
 // y Valkey lo guarda 15 minutos. Sin Valkey las cuentas responden que no están disponibles.
-func serviciosDeCuentas(ctx context.Context, pool *pgxpool.Pool, config configuracion, valkeyConectado func() valkeygo.Client) (rutasDeCuentas, error) {
+func serviciosDeCuentas(ctx context.Context, pool *pgxpool.Pool, config configuracion, valkeyConectado func() valkeygo.Client) (cuentahttp.Cuentas, error) {
 	aws, err := awsconfig.LoadDefaultConfig(ctx)
 	if err != nil {
-		return rutasDeCuentas{}, fmt.Errorf("leer las credenciales de AWS: %w", err)
+		return nil, fmt.Errorf("leer las credenciales de AWS: %w", err)
 	}
 	cuentas := config.cuentas
 	puertos := cuentaaplicacion.Puertos{
@@ -192,10 +217,7 @@ func serviciosDeCuentas(ctx context.Context, pool *pgxpool.Pool, config configur
 		Codigos:   cuentavalkey.NuevosCodigos(valkeyConectado),
 		Cartero:   cuentases.NuevoCartero(sesv2.NewFromConfig(aws), cuentas.remitente, cuentas.configuracion),
 	}
-	return rutasDeCuentas{
-		cuentas:           cuentaaplicacion.NuevasCuentas(puertos, rand.Reader, time.Now),
-		proxiesConfiables: cuentas.proxiesConfiables,
-	}, nil
+	return cuentaaplicacion.NuevasCuentas(puertos, rand.Reader, time.Now), nil
 }
 
 // serviciosDeProgramacion arma la administración de rutas, buses y salidas. Las fotos se firman con

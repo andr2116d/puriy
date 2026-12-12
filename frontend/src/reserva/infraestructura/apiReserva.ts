@@ -4,6 +4,7 @@ import type { CompraHecha } from '../dominio/consulta'
 import { ReservaRechazadaError } from '../dominio/errores'
 import type { Asiento, Compra, EstadoAsiento } from '../dominio/mapa'
 import type { EstadoPago, Pago } from '../dominio/pago'
+import { aDocumentos, aEnlace } from './leerDocumentos'
 
 const estados: EstadoAsiento[] = ['libre', 'vendido', 'apartado', 'tuyo']
 const estadosDePago: EstadoPago[] = ['pendiente', 'aprobado', 'en_revision', 'en_curso', 'devuelto']
@@ -55,9 +56,20 @@ function aCompra(cuerpo: unknown): Compra {
   const id = texto(cuerpo, 'id')
   const segundosRestantes = numero(cuerpo, 'segundosRestantes')
   const asientos = campo(cuerpo, 'asientos')
-  if (id === undefined || segundosRestantes === undefined || !Array.isArray(asientos)) throw incompleto()
+  const [salidaId, origen, destino] = ['salidaId', 'origen', 'destino'].map((nombre) => numero(cuerpo, nombre))
+  if (
+    id === undefined ||
+    segundosRestantes === undefined ||
+    salidaId === undefined ||
+    origen === undefined ||
+    destino === undefined ||
+    !Array.isArray(asientos)
+  ) {
+    throw incompleto()
+  }
   return {
     id,
+    viaje: { salidaId, origen, destino },
     segundosRestantes,
     asientos: asientos.map((a) => {
       const n = numero(a, 'numero')
@@ -67,7 +79,7 @@ function aCompra(cuerpo: unknown): Compra {
   }
 }
 
-function aPago(cuerpo: unknown): Pago {
+export function aPago(cuerpo: unknown): Pago {
   const estado = estadosDePago.find((e) => e === texto(cuerpo, 'estado'))
   const totalCentimos = numero(cuerpo, 'totalCentimos')
   const asientos = campo(cuerpo, 'asientos')
@@ -92,7 +104,9 @@ function aCompraHecha(cuerpo: unknown): CompraHecha {
   const totalCentimos = numero(cuerpo, 'totalCentimos')
   const anulada = campo(cuerpo, 'anulada')
   const asientos = campo(cuerpo, 'asientos')
+  const documentos = aDocumentos(campo(cuerpo, 'documentos'))
   if (
+    documentos === undefined ||
     codigo === undefined ||
     origen === undefined ||
     destino === undefined ||
@@ -104,7 +118,7 @@ function aCompraHecha(cuerpo: unknown): CompraHecha {
   ) {
     throw new Error('la API devolvió datos incompletos de la compra')
   }
-  return { codigo, origen, destino, saleEn, asientos, totalCentimos, anulada }
+  return { codigo, origen, destino, saleEn, asientos, totalCentimos, anulada, documentos }
 }
 
 export function crearApiReserva(): ApiReserva & ApiConsultas {
@@ -145,6 +159,10 @@ export function crearApiReserva(): ApiReserva & ApiConsultas {
 
     async buscarCompra(consulta) {
       return aCompraHecha(await pedir('/api/mis-compras', undefined, 'POST', consulta))
+    },
+
+    async descargar(consulta, descarga) {
+      return aEnlace(await pedir('/api/mis-compras/descarga', undefined, 'POST', { ...consulta, ...descarga }))
     },
   }
 }

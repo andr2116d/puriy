@@ -118,3 +118,25 @@ data "aws_iam_policy_document" "generar_manifiesto" {
     }
   }
 }
+
+# Lo que necesita la Lambda enviar-correo: leer los boletos y el comprobante de cada venta para
+# adjuntarlos. No escribe nada.
+data "aws_iam_policy_document" "leer_para_correo" {
+  statement {
+    sid       = "LeerLosBoletosYLosComprobantes"
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.this.arn}/${local.prefijo_boletos}*", "${aws_s3_bucket.this.arn}/${local.prefijo_ventas}*"]
+  }
+
+  statement {
+    sid       = "DescifrarlosSoloPorS3"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.this.arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["s3.${data.aws_region.this.region}.amazonaws.com"]
+    }
+  }
+}

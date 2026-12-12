@@ -26,6 +26,8 @@ El token de LocalStack va en `.env`. `npm run dev` levanta PostgreSQL y Valkey, 
 
 PostgreSQL tiene dos usuarios, igual que en AWS. `puriy` es el dueño de las tablas y con él corren las migraciones. `puriy_api`, con contraseña `puriy_api`, es el que usa la API: puede leer y escribir filas, pero no crear, cambiar ni borrar tablas. En AWS ese mismo usuario entra con un token de IAM en lugar de contraseña.
 
+Para ver si la API está conectada a la base, `GET /api/salud/base` responde `{"base":"conectada","tls":…,"latenciaMs":…}`, o 503 con `"sin conexión"` si la base no responde en 2 segundos. En AWS `tls` es `true`, porque la API entra con un token de IAM y `sslmode=verify-full`; en local es `false`. El balanceador no la usa: mira `/api/salud`, que no toca la base, para no sacar de servicio a todas las tareas si la base tiene un tropiezo.
+
 PostgreSQL crea esos usuarios solo la primera vez, cuando su volumen está vacío. Si el volumen es de antes de que existieran, las migraciones fallan porque falta el rol `rds_iam`; en ese caso se recrea todo con `docker compose down -v` y `npm run dev`. Ese comando borra también los datos de LocalStack y el estado de la infraestructura local, que se vuelven a crear al levantar.
 
 ## Migraciones
@@ -156,6 +158,7 @@ Cada venta confirmada tiene su boleta o su factura, y cada venta anulada su nota
 - **Tipo**: con RUC sale factura en la serie `F001`; sin RUC, boleta en `B001` a nombre del primer pasajero, porque la compra no pide el documento de quien paga. La nota de crédito usa la serie del comprobante que anula. El pasaje va exonerado de IGV.
 - **Números**: la Lambda bloquea la venta y sube el contador de su serie en la misma transacción que deja el comprobante «en emisión», así varias Lambdas a la vez toman números seguidos y un evento repetido encuentra el comprobante que ya tiene.
 - **Archivos**: el PDF, el XML y la constancia de SUNAT quedan en el bucket privado de documentos, bajo `ventas/<venta>/`.
+- **Aviso**: al quedar emitido, la misma transacción guarda `ComprobanteEmitido` con la venta, el tipo y la ruta del PDF, en el grupo FIFO de la venta. Lo espera el correo, que sale cuando ya están los boletos y el comprobante; marcarlo emitido otra vez no repite el aviso.
 - **Reintentos**: lo que falla vuelve a la cola esperando 30 s, 1, 2 y 4 minutos. Al quinto intento pasa a la cola de errores, y su alarma suena con el primer mensaje.
 - **Proveedor**: es simulado y no sale a internet; la credencial igual se lee de Secrets Manager, como la de uno real. Para ver los reintentos en local, levanta la infra con el proveedor caído:
 
@@ -187,6 +190,7 @@ Cada pasajero de una venta confirmada recibe su boleto en PDF con un QR. La Lamb
 
 - **QR**: lleva solo `<venta>:<asiento>` y su firma, nunca el nombre, el documento ni el correo. La firma la hace KMS con una llave de curva elíptica que solo firma y verifica, y la clave privada nunca sale de AWS.
 - **Embarque**: la API verifica la firma con KMS antes de buscar el boleto en la base. Un QR con un carácter cambiado, firmado para otro asiento o sin firma se rechaza con «El código del boleto no es válido.», y un boleto ya escaneado, con «Este boleto ya se usó.».
+- **Pantalla del agente**: en `/embarque`, solo para `agente-embarque`, se escribe el número de la salida y se escanea el QR con un lector de mano, que escribe el código y manda Enter. Tras cada lectura el campo se limpia y el cursor vuelve a él, así se embarca un boleto tras otro sin tocar el teclado; la pantalla dice el asiento que subió o el motivo del rechazo, elegido por el código de error y no por el texto de la API. No hay cámara ni lista de salidas: la salida se escribe a mano.
 - **Reintentos**: el PDF va en una ruta fija, así un reintento lo reescribe en lugar de duplicarlo, y si el evento llega dos veces solo se hacen los boletos que faltan. Tras cinco fallos, el mensaje pasa a la cola de errores, que tiene alarma.
 - **Venta anulada**: si se anula antes de que la Lambda llegue, ya no tiene asientos vendidos y no sale ningún boleto.
 - **Cierre del embarque**: un horario invoca `generar-manifiesto` cada 5 minutos. Cierra cada salida 10 minutos después de que el bus pasa por la última parada donde alguien sube, no al salir de la primera, así nadie de un tramo intermedio queda fuera. Desde ese momento un escaneo responde «El embarque de esta salida ya se cerró.», y el manifiesto con quienes subieron queda en `salidas/<salida>/manifiesto.pdf`. Si el PDF falla, la salida sigue cerrada y el manifiesto se vuelve a intentar en la siguiente vuelta. En local el horario dispara una sola vez, así que se invoca a mano con `awslocal lambda invoke --function-name puriy-project-local-generar-manifiesto`.
@@ -196,6 +200,40 @@ En local, los boletos quedan en el S3 de LocalStack y se bajan con las credencia
 ```sh
 aws --endpoint-url http://localhost:4566 s3 cp s3://puriy-project-local-documentos-000000000000/boletos/<venta>/<asiento>.pdf .
 ```
+
+## Correo de la venta
+
+Quien compra recibe un correo con el boleto de cada pasajero y su boleta o factura adjuntos, el resumen del viaje y la hora de estar en la terminal; el documento de cada pasajero va tapado menos sus últimos 4 dígitos, como en el boleto. Lo manda la Lambda `enviar-correo`, que escucha `BoletoGenerado` y `ComprobanteEmitido` en su propia cola FIFO del tema de ventas:
+
+- **Cuándo sale**: los boletos y el comprobante salen de dos Lambdas distintas, así que el primer aviso que llega encuentra al otro sin terminar y espera, y el segundo manda el correo. Si SUNAT o el proveedor se atrasan, el correo espera al comprobante sin reintentar a ciegas.
+- **Una sola vez**: la venta se anota en `correos_de_venta` antes de mandar, así un aviso repetido no manda dos correos. Si SES falla, la anotación se borra y la cola lo reintenta; tras cinco fallos, el mensaje pasa a la cola de errores, que tiene alarma. Si SES rechaza el destinatario, como una dirección sin verificar en el sandbox, no se reintenta: la venta queda sin correo y el log lo dice sin nombrar la dirección.
+- **Salida**: va por el configuration set del entorno, que exige TLS hasta el servidor del pasajero y avisa los rebotes y las quejas a su tema de SNS. La Lambda recibe de a un mensaje, para no pasar del límite de envíos por segundo de SES.
+
+En local no sale de la máquina: LocalStack guarda cada correo, con sus adjuntos, en `http://localhost:4566/_aws/ses`. En AWS, mientras la cuenta siga en el sandbox de SES, solo llega a direcciones verificadas.
+
+## Venta en la terminal y por teléfono
+
+Quien tiene el rol `agente-ventas` vende con el mismo mapa, los mismos precios y las mismas reglas que la web: busca el viaje, aparta los asientos y escribe los pasajeros como cualquier comprador. Solo cambia el final, porque en lugar de pagar cobra, y cada venta queda con su agente, su terminal y su canal. El canal en vivo del mapa acepta también los tokens del personal, que entran como OpenID Connect porque el modo de Cognito de AppSync ya es el de los pasajeros.
+
+- **Caja**: para vender, el agente abre su caja en `/venta-terminal` con la terminal y el efectivo inicial, y solo puede tener una abierta. Al cerrar escribe lo que contó de cada medio y ve la diferencia con lo vendido; el efectivo esperado incluye el inicial. El cierre queda guardado en `arqueos` y no se puede cambiar.
+- **En la terminal**: `POST /api/compras/{compra}/venta` recibe el medio (`efectivo`, `tarjeta` del POS o `yape`) y el monto, que debe ser igual al total calculado por la API. El vuelto lo calcula la pantalla y no se guarda. La venta se confirma igual que en la web, así el boleto y el comprobante salen solos: llegan por correo y también se bajan ahí mismo para imprimirlos.
+- **Por teléfono**: `POST /api/compras/{compra}/enlace` pasa la compra al cliente, le manda un correo con un enlace y alarga el apartado a 15 minutos. El cliente paga en `/pagar/<compra>#<secreto>` sin cuenta. El secreto va después del `#`, que el navegador nunca manda, por eso no queda en los logs. Si vence, los asientos se liberan solos. Si el correo no sale, el agente puede copiar el enlace.
+- **Un enlace que se paga tarde**: si el cliente paga después de que el agente cerró su caja, la venta se anota en esa caja, pero no cambia el cuadre, porque el dinero lo recibe la pasarela.
+- **Anular**: el agente no puede anular una venta y la API le responde 403.
+- **Alarma**: `ventas-fallidas` suena si la API no puede terminar 3 ventas en 5 minutos, en cualquier canal. Un rechazo del banco o un asiento ocupado no cuentan, porque son respuestas normales.
+
+El enlace del correo se arma con `ORIGEN_WEB`, que en AWS es el dominio del entorno y en `compose.yaml` es `http://localhost:5173`. Para probar en local se crea una cuenta en el grupo `agente-ventas`, como explica «Iniciar sesión en local», y el correo del enlace se lee en `http://localhost:4566/_aws/ses`.
+
+## Mis viajes
+
+Quien tiene cuenta ve en `/mis-viajes` sus próximos viajes y los de los últimos 12 meses, con la API en `GET /api/mis-viajes`, de 10 en 10. La cuenta sale siempre del token, así que nadie lee los viajes de otra, y un código ajeno responde igual que uno que no existe.
+
+- **Cada viaje**: dice la ruta, la hora en que el bus pasa por la ciudad donde sube el pasajero, la terminal, y el número, el piso y el tipo de cada asiento. Si la salida cambió de terminal, muestra la nueva, igual que el boleto. Está pagado, en revisión, embarcado o anulado.
+- **Pago en revisión**: todavía no hay venta, así que el viaje sale de la tabla de pagos, sin código ni descargas. Cuando la conciliación lo confirma pasa a pagado, y si no se cobró desaparece.
+- **Resumen**: `GET /api/mis-viajes/resumen` dice cuántos viajes compró desde hace 12 meses, cuánto gastó, la ruta que más repite y el tipo de asiento que más usa. Un viaje cuenta desde que se paga, aunque el bus no haya salido. Uno anulado no cuenta, porque ni se viajó ni se gastó, y uno en revisión tampoco, porque no se sabe si se cobró. La ruta respeta el sentido: Lima a Trujillo no es lo mismo que Trujillo a Lima. En un empate gana el primer tipo de asiento por orden alfabético y, entre rutas, la primera por origen y después por destino, así el resultado no cambia con el orden de las ventas. Sin viajes, la ruta y el tipo salen en `null`.
+- **Caché del resumen**: Valkey lo guarda 5 minutos por cuenta y una compra nueva lo borra, así se ve enseguida. Con un pago en revisión no se guarda, porque la conciliación puede confirmar esa venta en cualquier momento. Una anulación puede tardar esos 5 minutos en restarse. Si Valkey no responde, el resumen sale de la base, y si el resumen falla la lista se sigue viendo con un aviso.
+- **Pasajeros frecuentes**: `GET /api/mis-pasajeros` entrega hasta 8 personas, primero las que más viajan con la cuenta. Salen de los asientos vendidos, que ya guardan esos datos cifrados, en lugar de copiar datos de terceros en otra tabla. En la pantalla de pasajeros se elige a la persona y sus datos se completan con un toque; en el panel se ven con el documento tapado. Quien compra sin cuenta no los tiene.
+- **Tiempo de respuesta**: la API anota cuánto tarda cada pedido del panel. De ahí salen el gráfico «Panel del pasajero» del tablero `operacion` y la alarma `panel-lento`, que suena si el p95 pasa de 2 segundos.
 
 ## Respaldos
 
@@ -277,7 +315,7 @@ npm run test
 npm run build
 ```
 
-Son los mismos chequeos que corre GitHub en cada PR.
+Son los mismos chequeos que corre GitHub en cada PR. Cuando termina el pipeline, el comentario «Pasos del pipeline» del PR muestra cada paso, qué revisa, cómo terminó su último intento y cuánto tardó, con el enlace a su log; se actualiza solo cada vez que un paso termina.
 
 GitHub además revisa la infraestructura con Checkov, junto con las revisiones propias de Puriy que están en `.github/checkov`, como la que impide que un permiso del pipeline le ponga la etiqueta de su entorno a lo de otro. Para correrlo igual en local:
 

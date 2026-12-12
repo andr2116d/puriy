@@ -8,10 +8,8 @@ import (
 	"time"
 
 	"github.com/andr2116d/puriy/backend/internal/comprobante/dominio"
+	peru "github.com/andr2116d/puriy/backend/internal/peru/dominio"
 )
-
-// lima es la hora del Perú, que no cambia en el año. Fija evita depender de la base de husos.
-var lima = time.FixedZone("PET", -5*60*60)
 
 // codigosTipo son los tipos de comprobante del catálogo 1 de SUNAT.
 var codigosTipo = map[dominio.Tipo]string{dominio.Factura: "01", dominio.Boleta: "03", dominio.NotaCredito: "07"}
@@ -132,7 +130,7 @@ type ubl struct {
 // XML arma el comprobante en UBL 2.1 como lo pide SUNAT. La razón social solo va en la factura: en
 // la boleta el nombre es el del pasajero.
 func XML(c dominio.Comprobante, razonSocial string) ([]byte, error) {
-	fecha := c.Fecha.In(lima)
+	fecha := c.Fecha.In(peru.Lima())
 	documento := ubl{
 		XMLName: xml.Name{Local: "Invoice"}, Espacio: espacioFactura, CAC: espacioCAC, CBC: espacioCBC,
 		Version: "2.1", Adaptacion: "2.0", ID: c.Codigo(),

@@ -160,3 +160,39 @@ resource "aws_cloudwatch_metric_alarm" "devolucion_pendiente" {
     Name = "${local.nombre}-devolucion-pendiente"
   }
 }
+
+# La API anota «venta fallida» cuando no pudo terminar una venta por un error suyo, sea de la web, de
+# la terminal o de un enlace de pago. Una tarjeta rechazada no cuenta: esa venta la decidió el banco.
+resource "aws_cloudwatch_log_metric_filter" "ventas_fallidas" {
+  name           = "${local.nombre}-ventas-fallidas"
+  log_group_name = var.grupo_logs_api_name
+  pattern        = "{ $.msg = \"venta fallida\" }"
+
+  metric_transformation {
+    name      = "VentasFallidas"
+    namespace = "${local.nombre}/ventas"
+    value     = "1"
+  }
+}
+
+# Una sola falla puede ser un corte de un segundo y quien vende lo intenta de nuevo. Tres en 5 minutos
+# ya son una terminal que no puede vender. Sin fallas no hay datos, y eso es lo normal.
+resource "aws_cloudwatch_metric_alarm" "ventas_fallidas" {
+  alarm_name          = "${local.nombre}-ventas-fallidas"
+  alarm_description   = "La API no pudo terminar 3 o más ventas en 5 minutos, en la web, en la terminal o con un enlace de pago."
+  namespace           = aws_cloudwatch_log_metric_filter.ventas_fallidas.metric_transformation[0].namespace
+  metric_name         = aws_cloudwatch_log_metric_filter.ventas_fallidas.metric_transformation[0].name
+  statistic           = "Sum"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = 3
+  period              = 300
+  evaluation_periods  = 1
+  treat_missing_data  = "notBreaching"
+  actions_enabled     = true
+  alarm_actions       = [aws_sns_topic.this.arn]
+  ok_actions          = [aws_sns_topic.this.arn]
+
+  tags = {
+    Name = "${local.nombre}-ventas-fallidas"
+  }
+}

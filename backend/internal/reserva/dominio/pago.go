@@ -34,6 +34,7 @@ var (
 	ErrFaltanDatos    = errors.New("faltan los datos de los pasajeros")
 	ErrAsientoPerdido = errors.New("el asiento ya es de otra persona")
 	ErrPagoDevuelto   = errors.New("el cobro se devolvió")
+	ErrMontoDistinto  = errors.New("el monto cobrado no es el total de la compra")
 )
 
 // PagoRechazado lleva el motivo con palabras que el pasajero entiende.

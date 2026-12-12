@@ -19,9 +19,13 @@ type configuracion struct {
 	base     basedatos.Configuracion
 	// bucketMedios es donde se suben las fotos de los buses con un enlace firmado.
 	bucketMedios string
+	// bucketDocumentos guarda los boletos y los comprobantes, que se bajan con un enlace firmado.
+	bucketDocumentos string
 	// origenFotos es desde donde la web pide las fotos: la distribución de CloudFront de medios en
 	// AWS y el S3 de LocalStack en local. Las fotos nunca pasan por la API.
 	origenFotos string
+	// origenWeb es donde se abre la web, para armar el enlace de pago que llega por correo.
+	origenWeb string
 	// llaveDatos cifra los datos de los pasajeros y llaveHuella calcula la huella de sus documentos.
 	llaveDatos  string
 	llaveHuella string
@@ -33,6 +37,9 @@ type configuracion struct {
 	// la base, como en local mientras ninguna medición lo pida.
 	cache   *valkey.Configuracion
 	cuentas configuracionCuentas
+	// proxiesConfiables son los saltos que agregan una IP al final de X-Forwarded-For: CloudFront
+	// y el balanceador en AWS, ninguno en local. Con ellos se cuentan los intentos de cada conexión.
+	proxiesConfiables int
 }
 
 // configuracionCuentas es lo que necesita la creación de cuentas de los pasajeros.
@@ -43,9 +50,6 @@ type configuracionCuentas struct {
 	remitente string
 	// configuracion es el configuration set de SES que avisa los rebotes; en local no hay.
 	configuracion string
-	// proxiesConfiables son los saltos que agregan una IP al final de X-Forwarded-For: CloudFront
-	// y el balanceador en AWS, ninguno en local.
-	proxiesConfiables int
 }
 
 func leerConfiguracion(variable func(string) string) (configuracion, error) {
@@ -87,8 +91,14 @@ func leerConfiguracion(variable func(string) string) (configuracion, error) {
 	if err != nil {
 		return configuracion{}, err
 	}
+	if c.bucketDocumentos, err = requerida(variable, "BUCKET_DOCUMENTOS"); err != nil {
+		return configuracion{}, err
+	}
 	c.origenFotos, err = leerOrigen(variable, "ORIGEN_FOTOS")
 	if err != nil {
+		return configuracion{}, err
+	}
+	if c.origenWeb, err = leerOrigen(variable, "ORIGEN_WEB"); err != nil {
 		return configuracion{}, err
 	}
 	if c.llaveDatos, err = requerida(variable, "LLAVE_DATOS_PERSONALES"); err != nil {
@@ -114,6 +124,12 @@ func leerConfiguracion(variable func(string) string) (configuracion, error) {
 	if err != nil {
 		return configuracion{}, err
 	}
+	if texto := variable("PROXIES_CONFIABLES"); texto != "" {
+		c.proxiesConfiables, err = strconv.Atoi(texto)
+		if err != nil || c.proxiesConfiables < 0 {
+			return configuracion{}, fmt.Errorf("PROXIES_CONFIABLES debe ser un número de 0 en adelante: %q", texto)
+		}
+	}
 	return c, nil
 }
 
@@ -127,12 +143,6 @@ func leerCuentas(variable func(string) string) (configuracionCuentas, error) {
 		return configuracionCuentas{}, err
 	}
 	cuentas.configuracion = variable("CORREO_CONFIGURACION")
-	if texto := variable("PROXIES_CONFIABLES"); texto != "" {
-		cuentas.proxiesConfiables, err = strconv.Atoi(texto)
-		if err != nil || cuentas.proxiesConfiables < 0 {
-			return configuracionCuentas{}, fmt.Errorf("PROXIES_CONFIABLES debe ser un número de 0 en adelante: %q", texto)
-		}
-	}
 	return cuentas, nil
 }
 

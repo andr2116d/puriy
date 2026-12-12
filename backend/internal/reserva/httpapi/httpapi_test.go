@@ -51,7 +51,7 @@ func (a *apartadosEnMemoria) Compra(context.Context, string, string) (dominio.Co
 }
 
 func compra() dominio.Compra {
-	return dominio.Compra{ID: "c-1", VenceEn: ahora.Add(9 * time.Minute), Asientos: []dominio.Apartado{{Asiento: 12}}}
+	return dominio.Compra{ID: "c-1", SalidaID: 7, Tramo: programacion.Tramo{Origen: 1, Destino: 2}, VenceEn: ahora.Add(9 * time.Minute), Asientos: []dominio.Apartado{{Asiento: 12}}}
 }
 
 type verificador struct{}
@@ -62,7 +62,7 @@ func (verificador) Verificar(context.Context, string) (identidad.Identidad, erro
 
 func llamar(apartados *apartadosEnMemoria, metodo, ruta, cuerpo string, cabeceras map[string]string) *httptest.ResponseRecorder {
 	ruteador := http.NewServeMux()
-	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificador{}), httpapi.Servicios{Apartados: apartados, Datos: datos, Pagos: pagos, Consultas: consultas}, func() time.Time { return ahora })
+	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificador{}), httpapi.Servicios{Apartados: apartados, Datos: datos, Pagos: pagos, Consultas: consultas}, 0, func() time.Time { return ahora })
 	r := httptest.NewRequest(metodo, ruta, strings.NewReader(cuerpo))
 	for nombre, valor := range cabeceras {
 		r.Header.Set(nombre, valor)
@@ -104,7 +104,7 @@ func TestApartar(t *testing.T) {
 
 		respuesta := llamar(apartados, http.MethodPost, "/api/salidas/7/apartados", pedidoValido, invitada)
 
-		quiere := map[string]any{"id": "c-1", "segundosRestantes": float64(540), "asientos": []any{map[string]any{"numero": float64(12), "necesitaPreferencial": false}}}
+		quiere := map[string]any{"id": "c-1", "salidaId": float64(7), "origen": float64(1), "destino": float64(2), "segundosRestantes": float64(540), "asientos": []any{map[string]any{"numero": float64(12), "necesitaPreferencial": false}}}
 		if respuesta.Code != http.StatusCreated {
 			t.Fatalf("POST apartados = %d %s, quiere 201", respuesta.Code, respuesta.Body)
 		}

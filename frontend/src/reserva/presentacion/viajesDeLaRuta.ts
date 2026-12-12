@@ -11,3 +11,5 @@ export function viajesDeLaRuta({ params, query }: RouteLocationNormalizedLoaded)
   const ida = actual.tramo === 'vuelta' ? idaDeConsulta(query) : null
   return ida ? [{ salidaId: ida.salidaId, origen: ida.sube, destino: ida.baja }, este] : [este]
 }
+
+export const nombreDeTramo = (indice: number, cuantos: number): string => (cuantos === 1 ? 'Tu viaje' : indice === 0 ? 'Ida' : 'Vuelta')

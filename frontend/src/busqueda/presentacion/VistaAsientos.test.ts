@@ -7,6 +7,7 @@ import App from '../../App.vue'
 import type { Acceso } from '../../acceso/aplicacion/acceso'
 import { llaveAcceso } from '../../acceso/presentacion/llaveAcceso'
 import type { Reserva } from '../../reserva/aplicacion/reserva'
+import { llavePasajeros } from '../../reserva/presentacion/llavePasajeros'
 import { llaveReserva } from '../../reserva/presentacion/llaveReserva'
 import { crearRuteador } from '../../router'
 import type { Busqueda } from '../aplicacion/busqueda'
@@ -76,7 +77,7 @@ async function montar(ruta: string, busqueda: Busqueda) {
   const app = mount(App, {
     global: {
       plugins: [ruteador, createPinia()],
-      provide: { [llaveAcceso as symbol]: acceso, [llaveBusqueda as symbol]: busqueda, [llaveReserva as symbol]: reserva },
+      provide: { [llaveAcceso as symbol]: acceso, [llaveBusqueda as symbol]: busqueda, [llavePasajeros as symbol]: { frecuentes: async () => [] }, [llaveReserva as symbol]: reserva },
     },
     attachTo: document.body,
   })

@@ -15,13 +15,15 @@ function viaje(codigo: string): Viaje {
     origen: 'Lima',
     destino: 'Cusco',
     saleEn: new Date('2026-12-12T13:00:00Z'),
-    asientos: [1],
+    terminal: 'Terminal Plaza Norte',
+    asientos: [{ numero: 1, piso: 1, tipo: 'Cama 160°' }],
     totalCentimos: 5000,
     estado: 'pagado',
+    documentos: { boletosListos: [], comprobanteListo: false },
   }
 }
 
-async function montar(servicio: Viajes) {
+async function montar(servicio: Pick<Viajes, 'misViajes'>) {
   let uso!: ReturnType<typeof useMisViajes>
   const Arnes = defineComponent({
     setup() {

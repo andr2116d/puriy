@@ -42,3 +42,8 @@ output "permisos_generar_manifiesto_json" {
   description = "Política de la Lambda generar-manifiesto: escribir bajo salidas/ y descifrar los datos de los pasajeros."
   value       = data.aws_iam_policy_document.generar_manifiesto.json
 }
+
+output "permisos_leer_para_correo_json" {
+  description = "Política de la Lambda enviar-correo: leer los boletos y los archivos de cada venta, sin escribir nada."
+  value       = data.aws_iam_policy_document.leer_para_correo.json
+}

@@ -88,10 +88,11 @@ const deIda = `/viajes/7?${busquedaDeIda}&tramo=ida&sube=2&baja=3`
 const reserva: Reserva = {
   mapa: async () => [],
   compraEnCurso: async () => null,
-  apartar: async () => ({ id: 'c-1', segundosRestantes: 600, asientos: [] }),
+  apartar: async () => ({ id: 'c-1', viaje: { salidaId: 7, origen: 1, destino: 2 }, segundosRestantes: 600, asientos: [] }),
   soltar: async () => {},
   guardarViajeros: async () => {},
   resumenPago: async () => ({ estado: 'pendiente', totalCentimos: 0, asientos: [] }),
+  entregar: async (_viaje, operacion) => operacion('c-1'),
   pagar: async () => ({ estado: 'pendiente', totalCentimos: 0, asientos: [] }),
   escuchar: async () => () => {},
 }

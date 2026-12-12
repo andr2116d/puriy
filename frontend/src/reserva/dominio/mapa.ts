@@ -20,6 +20,7 @@ export interface TramoDeSalida {
 
 export interface Compra {
   id: string
+  viaje: TramoDeSalida
   segundosRestantes: number
   asientos: number[]
 }

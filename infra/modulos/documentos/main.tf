@@ -4,9 +4,9 @@ locals {
 
 data "aws_caller_identity" "this" {}
 
-#trivy:ignore:AWS-0089 solo la Lambda de comprobantes escribe y nadie lee todavía; el registro de accesos llega con la historia que los descarga
+#trivy:ignore:AWS-0089 la API deja en su log cada enlace de descarga que firma, con la venta y el archivo, y el enlace vence a los 15 minutos
 resource "aws_s3_bucket" "this" {
-  #checkov:skip=CKV_AWS_18:solo la Lambda de comprobantes escribe y nadie lee todavía; el registro de accesos llega con la historia que los descarga
+  #checkov:skip=CKV_AWS_18:la API deja en su log cada enlace de descarga que firma, con la venta y el archivo, y el enlace vence a los 15 minutos
   #checkov:skip=CKV_AWS_144:la copia en otra región llega con el plan de respaldo
   #checkov:skip=CKV2_AWS_62:nadie reacciona a un archivo nuevo: la Lambda que lo sube ya marca el comprobante como emitido
   # El nombre de un bucket es único en todo AWS; la cuenta evita chocar con el de otra persona.

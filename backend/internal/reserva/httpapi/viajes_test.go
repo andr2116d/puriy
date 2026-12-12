@@ -40,7 +40,7 @@ func (v *viajesEnMemoria) Ver(_ context.Context, usuarioID, codigo string) (domi
 
 func pedirMisViajes(viajes *viajesEnMemoria, token, consulta string) *httptest.ResponseRecorder {
 	ruteador := http.NewServeMux()
-	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificadorDeEmbarque{}), httpapi.Servicios{Viajes: viajes}, func() time.Time { return ahora })
+	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificadorDeEmbarque{}), httpapi.Servicios{Viajes: viajes}, 0, func() time.Time { return ahora })
 	r := httptest.NewRequest(http.MethodGet, "/api/mis-viajes"+consulta, nil)
 	if token != "" {
 		r.Header.Set("Authorization", "Bearer "+token)
@@ -54,13 +54,17 @@ func TestMisViajes(t *testing.T) {
 	salida := time.Date(2027, 1, 12, 20, 0, 0, 0, time.UTC)
 	unViaje := dominio.PaginaDeViajes{
 		Viajes: []dominio.Viaje{{Codigo: "venta-1", Origen: "Lima", Destino: "Trujillo", SaleEn: salida,
-			Asientos: []int{2, 3}, TotalCentimos: 9000, Estado: dominio.ViajePagado}},
+			Terminal: "Terminal Plaza Norte", Asientos: []dominio.AsientoDeViaje{{Numero: 2, Piso: 1, Tipo: "Cama 160°"}, {Numero: 3, Piso: 2, Tipo: "Semicama"}}, TotalCentimos: 9000, Estado: dominio.ViajePagado,
+			Documentos: dominio.Documentos{BoletosListos: []int{2}, ComprobanteListo: true}}},
 		HayMas: true,
 	}
 	quiereUnViaje := map[string]any{
 		"viajes": []any{map[string]any{"codigo": "venta-1", "origen": "Lima", "destino": "Trujillo",
-			"saleEn": "2027-01-12T20:00:00Z", "asientos": []any{float64(2), float64(3)},
-			"totalCentimos": float64(9000), "estado": "pagado"}},
+			"saleEn": "2027-01-12T20:00:00Z", "terminal": "Terminal Plaza Norte", "asientos": []any{
+				map[string]any{"numero": float64(2), "piso": float64(1), "tipo": "Cama 160°"},
+				map[string]any{"numero": float64(3), "piso": float64(2), "tipo": "Semicama"}},
+			"totalCentimos": float64(9000), "estado": "pagado",
+			"documentos": map[string]any{"boletosListos": []any{float64(2)}, "comprobanteListo": true}}},
 		"hayMas": true,
 	}
 	pruebas := []struct {
@@ -132,7 +136,7 @@ func TestMisViajes(t *testing.T) {
 
 func TestUnViajeDeLaCuenta(t *testing.T) {
 	viaje := dominio.Viaje{Codigo: "venta-1", Origen: "Lima", Destino: "Trujillo",
-		SaleEn: time.Date(2027, 1, 12, 20, 0, 0, 0, time.UTC), Asientos: []int{2, 3}, TotalCentimos: 9000, Estado: dominio.ViajeEmbarcado}
+		SaleEn: time.Date(2027, 1, 12, 20, 0, 0, 0, time.UTC), Terminal: "Terminal Plaza Norte", Asientos: []dominio.AsientoDeViaje{{Numero: 2, Piso: 1, Tipo: "Cama 160°"}, {Numero: 3, Piso: 2, Tipo: "Semicama"}}, TotalCentimos: 9000, Estado: dominio.ViajeEmbarcado}
 	pruebas := []struct {
 		nombre   string
 		token    string
@@ -143,7 +147,10 @@ func TestUnViajeDeLaCuenta(t *testing.T) {
 	}{
 		{nombre: "lee el boleto de la cuenta", token: "pasajera", codigo: 200, llamadas: 1,
 			quiere: map[string]any{"codigo": "venta-1", "origen": "Lima", "destino": "Trujillo", "saleEn": "2027-01-12T20:00:00Z",
-				"asientos": []any{float64(2), float64(3)}, "totalCentimos": float64(9000), "estado": "embarcado"}},
+				"terminal": "Terminal Plaza Norte", "asientos": []any{
+					map[string]any{"numero": float64(2), "piso": float64(1), "tipo": "Cama 160°"},
+					map[string]any{"numero": float64(3), "piso": float64(2), "tipo": "Semicama"}}, "totalCentimos": float64(9000), "estado": "embarcado",
+				"documentos": map[string]any{"boletosListos": []any{}, "comprobanteListo": false}}},
 		{nombre: "sin sesión no entra", codigo: 401},
 		{nombre: "un boleto ajeno responde que no existe", token: "pasajera", err: dominio.ErrBoletoNoExiste, codigo: 404, llamadas: 1,
 			quiere: map[string]any{"error": "No encontramos ese boleto.", "codigo": "boleto-no-existe"}},

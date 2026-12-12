@@ -5,7 +5,7 @@ import { createPinia } from 'pinia'
 import { llaveAcceso } from '../../acceso/presentacion/llaveAcceso'
 import type { Reserva } from '../aplicacion/reserva'
 import { ReservaRechazadaError } from '../dominio/errores'
-import type { Asiento } from '../dominio/mapa'
+import type { Asiento, TramoDeSalida } from '../dominio/mapa'
 import type { Oyente } from '../aplicacion/puertos'
 import { llaveReserva } from './llaveReserva'
 import SeleccionAsientos from './SeleccionAsientos.vue'
@@ -36,11 +36,12 @@ function busFalso(inicial: Asiento[]) {
       compraEnCurso: vi.fn<Reserva['compraEnCurso']>(async () => null),
       apartar: vi.fn<Reserva['apartar']>(async (_viaje, numero) => {
         marcar(numero, 'tuyo')
-        return { id: 'c-1', segundosRestantes: 600, asientos: [numero] }
+        return { id: 'c-1', viaje: { salidaId: 7, origen: 1, destino: 2 }, segundosRestantes: 600, asientos: [numero] }
       }),
       guardarViajeros: vi.fn<Reserva['guardarViajeros']>(),
       resumenPago: vi.fn<Reserva['resumenPago']>(),
       pagar: vi.fn<Reserva['pagar']>(),
+      entregar: async <T>(_viaje: TramoDeSalida, operacion: (compra: string) => Promise<T>) => operacion('c-1'),
       soltar: vi.fn<Reserva['soltar']>(async (_viaje, numero) => void marcar(numero, 'libre')),
       escuchar: vi.fn<Reserva['escuchar']>(async (_viaje, oyente) => {
         enVivo.oyente = oyente
@@ -140,7 +141,7 @@ describe('SeleccionAsientos', () => {
 
   it('al vencer los 10 minutos avisa y vuelve a mostrar el mapa', async () => {
     const bus = busFalso([asiento(1, { estado: 'tuyo' })])
-    bus.reserva.compraEnCurso.mockResolvedValue({ id: 'c-1', segundosRestantes: 2, asientos: [1] })
+    bus.reserva.compraEnCurso.mockResolvedValue({ id: 'c-1', viaje: { salidaId: 7, origen: 1, destino: 2 }, segundosRestantes: 2, asientos: [1] })
     const vista = await montar(bus.reserva)
     bus.marcar(1, 'libre')
 

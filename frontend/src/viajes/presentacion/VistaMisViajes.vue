@@ -3,6 +3,9 @@ import EncabezadoSitio from '@/acceso/presentacion/EncabezadoSitio.vue'
 import MensajeError from '@/acceso/presentacion/MensajeError.vue'
 import { usePanel } from '@/acceso/presentacion/usePanel'
 import BasePortada from '@/ui/BasePortada.vue'
+import { usePasajerosFrecuentes } from '@/reserva/presentacion/usePasajerosFrecuentes'
+import MisViajesDescargas from './MisViajesDescargas.vue'
+import MisViajesPasajeros from './MisViajesPasajeros.vue'
 import MisViajesPestanas from './MisViajesPestanas.vue'
 import MisViajesResumen from './MisViajesResumen.vue'
 import MisViajesTarjeta from './MisViajesTarjeta.vue'
@@ -13,6 +16,7 @@ import { useMisViajes } from './useMisViajes'
 const panel = usePanel('mis-viajes')
 const { cuales, viajes, hayMas, cargando, cargandoMas, error, elegir, cargarMas } = useMisViajes()
 const { resumen, error: errorResumen } = useMiResumen()
+const pasajeros = usePasajerosFrecuentes()
 </script>
 
 <template>
@@ -69,9 +73,11 @@ const { resumen, error: errorResumen } = useMiResumen()
       >
         <MisViajesTarjeta
           v-for="viaje in viajes"
-          :key="viaje.codigo"
+          :key="viaje.codigo || `${viaje.saleEn.getTime()}-${viaje.asientos[0]?.numero}`"
           :viaje="viaje"
-        />
+        >
+          <MisViajesDescargas :viaje="viaje" />
+        </MisViajesTarjeta>
         <button
           v-if="hayMas"
           type="button"
@@ -83,6 +89,10 @@ const { resumen, error: errorResumen } = useMiResumen()
           {{ cargandoMas ? 'Cargando…' : 'Cargar más' }}
         </button>
       </div>
+      <MisViajesPasajeros
+        v-if="pasajeros.length > 0"
+        :pasajeros="pasajeros"
+      />
     </template>
   </main>
 </template>

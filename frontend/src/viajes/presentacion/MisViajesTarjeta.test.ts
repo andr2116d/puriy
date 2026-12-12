@@ -11,9 +11,11 @@ const viaje: Viaje = {
   origen: 'Lima',
   destino: 'Cusco',
   saleEn: new Date('2026-12-12T13:00:00Z'),
-  asientos: [4, 5],
+  terminal: 'Terminal Plaza Norte',
+  asientos: [{ numero: 4, piso: 1, tipo: 'Cama 160°' }, { numero: 5, piso: 1, tipo: 'Cama 160°' }],
   totalCentimos: 18050,
   estado: 'pagado',
+  documentos: { boletosListos: [], comprobanteListo: false },
 }
 
 function montar(cambios: Partial<Viaje> = {}) {
@@ -38,13 +40,42 @@ describe('MisViajesTarjeta', () => {
     expect(texto).toContain('08:00')
   })
 
-  it('nombra los asientos en singular o plural', () => {
-    expect(montar({ asientos: [7] }).text()).toContain('Asiento 7')
-    expect(montar().text()).toContain('Asientos 4 y 5')
+  it('un bus que sale a las 03:00 UTC figura a las 22:00 del día anterior', () => {
+    const texto = montar({ saleEn: new Date('2026-12-12T03:00:00Z') }).text()
+
+    expect(texto).toContain('22:00')
+    expect(texto).toContain(formatearSalida(new Date('2026-12-11T12:00:00Z')).dia)
+  })
+
+  it('dice la terminal, y el piso y el tipo de cada asiento', () => {
+    const vista = montar({
+      asientos: [
+        { numero: 4, piso: 1, tipo: 'Cama 160°' },
+        { numero: 35, piso: 2, tipo: 'Semicama' },
+      ],
+    })
+
+    expect(vista.find('[data-test="terminal"]').text()).toContain('Terminal Plaza Norte')
+    expect(vista.findAll('[data-test="asiento"]').map((asiento) => asiento.text())).toEqual([
+      'Asiento 4 · Piso 1 · Cama 160°',
+      'Asiento 35 · Piso 2 · Semicama',
+    ])
+  })
+
+  it('no inventa el piso de un asiento que el bus ya no tiene', () => {
+    expect(montar({ asientos: [{ numero: 4, piso: 0, tipo: '' }] }).find('[data-test="asiento"]').text()).toBe('Asiento 4')
+  })
+
+  it('con el pago en revisión explica qué falta, en lugar del código', () => {
+    const vista = montar({ codigo: '', estado: 'en_revision' })
+
+    expect(vista.find('[data-test="en-revision"]').text()).toContain('Estamos confirmando tu pago')
+    expect(vista.attributes('aria-label')).toBe('Viaje de Lima a Cusco')
   })
 
   it.each([
-    ['pagado', 'Confirmado'],
+    ['pagado', 'Pagado'],
+    ['en_revision', 'Pago en revisión'],
     ['embarcado', 'Embarcado'],
     ['anulado', 'Anulado'],
   ] as const)('dice el estado %s con palabras: %s', (estado, palabra) => {

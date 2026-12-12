@@ -3,6 +3,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -12,7 +13,11 @@ import (
 
 	"github.com/andr2116d/puriy/backend/internal/comprobante/aplicacion"
 	"github.com/andr2116d/puriy/backend/internal/comprobante/dominio"
+	eventos "github.com/andr2116d/puriy/backend/internal/eventos/dominio"
+	eventospostgres "github.com/andr2116d/puriy/backend/internal/eventos/postgres"
 )
+
+const temaVentas = "ventas"
 
 type Repositorio struct {
 	pool *pgxpool.Pool
@@ -92,14 +97,44 @@ func (r *Repositorio) Comprobante(ctx context.Context, ventaID string) (dominio.
 	return leer(ctx, r.pool, ventaID, false)
 }
 
-// MarcarEmitido solo cambia un comprobante en emisión: uno emitido ya no cambia.
+// MarcarEmitido solo cambia un comprobante en emisión: uno emitido ya no cambia. En la misma
+// transacción guarda ComprobanteEmitido, así el aviso sale una sola vez aunque se marque dos veces.
 func (r *Repositorio) MarcarEmitido(ctx context.Context, id string, claves dominio.Claves, ahora time.Time) error {
-	_, err := r.pool.Exec(ctx, `UPDATE comprobantes SET estado = 'emitido', emitido_en = $2, pdf = $3, xml = $4, constancia = $5
-		WHERE id = $1 AND estado = 'en_emision'`, id, ahora, claves.PDF, claves.XML, claves.Constancia)
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var ventaID, tipo string
+		err := tx.QueryRow(ctx, `UPDATE comprobantes SET estado = 'emitido', emitido_en = $2, pdf = $3, xml = $4, constancia = $5
+			WHERE id = $1 AND estado = 'en_emision' RETURNING venta_id::text, tipo`,
+			id, ahora, claves.PDF, claves.XML, claves.Constancia).Scan(&ventaID, &tipo)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return avisarEmitido(ctx, tx, ventaID, tipo, claves.PDF)
+	})
 	if err != nil {
 		return fmt.Errorf("marcar emitido el comprobante %s: %w", id, err)
 	}
 	return nil
+}
+
+// avisarEmitido guarda ComprobanteEmitido en el tema de ventas, con el mismo grupo que la venta, así
+// llega en orden con BoletoGenerado al correo que manda los dos. No lleva datos de personas.
+func avisarEmitido(ctx context.Context, tx pgx.Tx, ventaID, tipo, pdf string) error {
+	datos, err := json.Marshal(struct {
+		VentaID string `json:"ventaId"`
+		Tipo    string `json:"tipo"`
+		PDF     string `json:"pdf"`
+	}{ventaID, tipo, pdf})
+	if err != nil {
+		return err
+	}
+	evento, err := eventos.Nuevo(temaVentas, "ComprobanteEmitido", ventaID, datos)
+	if err != nil {
+		return err
+	}
+	return eventospostgres.Guardar(ctx, tx, evento)
 }
 
 type consultor interface {

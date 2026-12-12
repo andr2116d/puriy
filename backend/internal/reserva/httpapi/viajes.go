@@ -15,14 +15,33 @@ type Viajes interface {
 	Ver(ctx context.Context, usuarioID, codigo string) (dominio.Viaje, error)
 }
 
+type asientoDeViaje struct {
+	Numero int    `json:"numero"`
+	Piso   int    `json:"piso"`
+	Tipo   string `json:"tipo"`
+}
+
 type viajeDeCuenta struct {
 	Codigo        string                `json:"codigo"`
 	Origen        string                `json:"origen"`
 	Destino       string                `json:"destino"`
 	SaleEn        time.Time             `json:"saleEn"`
-	Asientos      []int                 `json:"asientos"`
+	Terminal      string                `json:"terminal"`
+	Asientos      []asientoDeViaje      `json:"asientos"`
 	TotalCentimos int64                 `json:"totalCentimos"`
 	Estado        dominio.EstadoDeViaje `json:"estado"`
+	Documentos    documentos            `json:"documentos"`
+}
+
+func viajeDe(v dominio.Viaje) viajeDeCuenta {
+	asientos := make([]asientoDeViaje, len(v.Asientos))
+	for i, a := range v.Asientos {
+		asientos[i] = asientoDeViaje(a)
+	}
+	return viajeDeCuenta{
+		Codigo: v.Codigo, Origen: v.Origen, Destino: v.Destino, SaleEn: v.SaleEn, Terminal: v.Terminal, Asientos: asientos,
+		TotalCentimos: v.TotalCentimos, Estado: v.Estado, Documentos: documentosDe(v.Documentos),
+	}
 }
 
 // misViajes lista las ventas de quien tiene sesión. La cuenta sale del token verificado: nadie ve
@@ -50,7 +69,7 @@ func (m manejador) misViajes(w http.ResponseWriter, r *http.Request) {
 	}
 	viajes := make([]viajeDeCuenta, len(encontrada.Viajes))
 	for i, v := range encontrada.Viajes {
-		viajes[i] = viajeDeCuenta(v)
+		viajes[i] = viajeDe(v)
 	}
 	responder(w, r, http.StatusOK, map[string]any{"viajes": viajes, "hayMas": encontrada.HayMas})
 }
@@ -67,5 +86,5 @@ func (m manejador) unViaje(w http.ResponseWriter, r *http.Request) {
 		responderError(w, r, err)
 		return
 	}
-	responder(w, r, http.StatusOK, viajeDeCuenta(viaje))
+	responder(w, r, http.StatusOK, viajeDe(viaje))
 }

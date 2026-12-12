@@ -13,7 +13,7 @@ const resumen: ResumenDeViajes = {
   viajes: 3,
   totalCentimos: 13500,
   rutaFrecuente: { origen: 'Lima', destino: 'Trujillo', veces: 2 },
-  asientoMasUsado: 7,
+  tipoMasUsado: 'Cama 160°',
 }
 
 async function montar(servicio: Resumen) {
@@ -78,7 +78,7 @@ describe('useMiResumen', () => {
     expect(uso.cargando.value).toBe(false)
   })
 
-  it('manda a iniciar sesion, sin mostrar un error, cuando la sesion vencio', async () => {
+  it('manda a iniciar sesión, sin mostrar un error, cuando la sesión venció', async () => {
     const { uso, ruteador } = await montar({
       miResumen: async () => {
         throw new SesionVencidaError()

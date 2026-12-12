@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	caja "github.com/andr2116d/puriy/backend/internal/caja/dominio"
 	eventos "github.com/andr2116d/puriy/backend/internal/eventos/dominio"
 	eventospostgres "github.com/andr2116d/puriy/backend/internal/eventos/postgres"
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
@@ -149,52 +151,58 @@ func (r *Repositorio) Iniciar(ctx context.Context, compraID, titular string, aho
 			pago = anterior
 			return nil
 		}
-		compra, err := leerCompra(ctx, tx, compraID, titular, " FOR UPDATE")
-		if err != nil {
+		if pago, err = prepararCobro(ctx, tx, compraID, titular, ahora); err != nil {
 			return err
-		}
-		if !compra.Vigente(ahora) {
-			return dominio.ErrCompraVencida
-		}
-		if _, err := tx.Exec(ctx, "UPDATE compras SET vence_en = $2 WHERE id::text = $1", compraID, compra.VenceAlCobrar(ahora)); err != nil {
-			return err
-		}
-		asientos, total, err := leerAsientos(ctx, tx, compraID)
-		if err != nil {
-			return err
-		}
-		var contacto, huellaCorreo, huellaDocumento []byte
-		err = tx.QueryRow(ctx, "SELECT datos, huella_correo, huella_documento FROM contactos WHERE compra_id::text = $1", compraID).
-			Scan(&contacto, &huellaCorreo, &huellaDocumento)
-		if errors.Is(err, pgx.ErrNoRows) || len(asientos) != len(compra.Asientos) {
-			return dominio.ErrFaltanDatos
-		}
-		if err != nil {
-			return err
-		}
-		for _, a := range asientos {
-			if a.Huella == nil {
-				return dominio.ErrFaltanDatos
-			}
-		}
-		copia, err := json.Marshal(detalle{Asientos: asientos, Contacto: contacto, HuellaCorreo: huellaCorreo, HuellaDocumento: huellaDocumento})
-		if err != nil {
-			return err
-		}
-		pago = dominio.Pago{
-			CompraID: compraID, Titular: titular, SalidaID: compra.SalidaID, Tramo: compra.Tramo,
-			Asientos: asientos, Contacto: contacto, HuellaCorreo: huellaCorreo, HuellaDocumento: huellaDocumento,
-			MontoCentimos: total, Estado: dominio.EnCurso,
 		}
 		nuevo = true
-		return tx.QueryRow(ctx, `INSERT INTO pagos (compra_id, titular, salida_id, origen, destino, monto_centimos, estado, detalle, creado_en)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-			compraID, titular, pago.SalidaID, pago.Tramo.Origen, pago.Tramo.Destino, total, pago.Estado, copia, ahora).Scan(&pago.ID)
+		return anotarCobro(ctx, tx, &pago, caja.EnLinea, ahora)
 	})
 	if err != nil {
 		return dominio.Pago{}, false, fmt.Errorf("iniciar el pago: %w", err)
 	}
 	return pago, nuevo, nil
+}
+
+// prepararCobro toma la compra y arma lo que se cobra, con la copia de sus asientos y de los datos de
+// quien viaja y de quien compra.
+func prepararCobro(ctx context.Context, tx pgx.Tx, compraID, titular string, ahora time.Time) (dominio.Pago, error) {
+	compra, err := leerCompra(ctx, tx, compraID, titular, " FOR UPDATE")
+	if err != nil {
+		return dominio.Pago{}, err
+	}
+	if !compra.Vigente(ahora) {
+		return dominio.Pago{}, dominio.ErrCompraVencida
+	}
+	if _, err := tx.Exec(ctx, "UPDATE compras SET vence_en = $2 WHERE id::text = $1", compraID, compra.VenceAlCobrar(ahora)); err != nil {
+		return dominio.Pago{}, err
+	}
+	pago := dominio.Pago{CompraID: compraID, Titular: titular, SalidaID: compra.SalidaID, Tramo: compra.Tramo, Estado: dominio.EnCurso}
+	if pago.Asientos, pago.MontoCentimos, err = leerAsientos(ctx, tx, compraID); err != nil {
+		return dominio.Pago{}, err
+	}
+	err = tx.QueryRow(ctx, "SELECT datos, huella_correo, huella_documento FROM contactos WHERE compra_id::text = $1", compraID).
+		Scan(&pago.Contacto, &pago.HuellaCorreo, &pago.HuellaDocumento)
+	if errors.Is(err, pgx.ErrNoRows) || len(pago.Asientos) != len(compra.Asientos) {
+		return dominio.Pago{}, dominio.ErrFaltanDatos
+	}
+	if err != nil {
+		return dominio.Pago{}, err
+	}
+	if slices.ContainsFunc(pago.Asientos, func(a dominio.AsientoCobrado) bool { return a.Huella == nil }) {
+		return dominio.Pago{}, dominio.ErrFaltanDatos
+	}
+	return pago, nil
+}
+
+// anotarCobro guarda el pago en marcha y le pone su identificador.
+func anotarCobro(ctx context.Context, tx pgx.Tx, pago *dominio.Pago, medio caja.Medio, ahora time.Time) error {
+	copia, err := json.Marshal(detalle{Asientos: pago.Asientos, Contacto: pago.Contacto, HuellaCorreo: pago.HuellaCorreo, HuellaDocumento: pago.HuellaDocumento})
+	if err != nil {
+		return err
+	}
+	return tx.QueryRow(ctx, `INSERT INTO pagos (compra_id, titular, salida_id, origen, destino, monto_centimos, estado, detalle, medio, creado_en)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+		pago.CompraID, pago.Titular, pago.SalidaID, pago.Tramo.Origen, pago.Tramo.Destino, pago.MontoCentimos, pago.Estado, copia, medio, ahora).Scan(&pago.ID)
 }
 
 func (r *Repositorio) Rechazar(ctx context.Context, pago dominio.Pago, motivo string) error {
@@ -219,28 +227,39 @@ func (r *Repositorio) Revisar(ctx context.Context, pago dominio.Pago, cargoID st
 }
 
 func (r *Repositorio) Confirmar(ctx context.Context, pago dominio.Pago, cargoID string, ahora time.Time) (dominio.Pago, error) {
+	codigo, err := r.conCodigo(ctx, func(tx pgx.Tx, codigo string) error {
+		de, err := procedenciaDe(ctx, tx, pago.CompraID)
+		if err != nil {
+			return err
+		}
+		return vender(ctx, tx, pago, de, cargoID, codigo, ahora)
+	})
+	if err != nil {
+		return dominio.Pago{}, fmt.Errorf("confirmar la venta: %w", err)
+	}
+	pago.Estado, pago.Codigo = dominio.Aprobado, codigo
+	return pago, nil
+}
+
+// conCodigo hace la venta en una transacción con un código de reserva nuevo, y la repite con otro si
+// ese código ya existe.
+func (r *Repositorio) conCodigo(ctx context.Context, venta func(tx pgx.Tx, codigo string) error) (string, error) {
 	var err error
 	for range intentosDeCodigo {
 		codigo := dominio.NuevoCodigo()
-		err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-			return vender(ctx, tx, pago, cargoID, codigo, ahora)
-		})
+		err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error { return venta(tx, codigo) })
 		var errPG *pgconn.PgError
 		if errors.As(err, &errPG) && errPG.Code == codigoRepetido && errPG.ConstraintName == "ventas_codigo_key" {
 			continue
 		}
-		if err != nil {
-			break
-		}
-		pago.Estado, pago.Codigo = dominio.Aprobado, codigo
-		return pago, nil
+		return codigo, err
 	}
-	return dominio.Pago{}, fmt.Errorf("confirmar la venta: %w", err)
+	return "", err
 }
 
 // vender hace toda la venta en una transacción: nunca queda un pago sin asientos ni asientos sin pago.
 // Solo avanza un pago que sigue sin resolver, así un aviso repetido no vende dos veces.
-func vender(ctx context.Context, tx pgx.Tx, pago dominio.Pago, cargoID, codigo string, ahora time.Time) error {
+func vender(ctx context.Context, tx pgx.Tx, pago dominio.Pago, de procedencia, cargoID, codigo string, ahora time.Time) error {
 	if err := bloquearSinResolver(ctx, tx, pago.ID); err != nil {
 		return err
 	}
@@ -263,9 +282,9 @@ func vender(ctx context.Context, tx pgx.Tx, pago dominio.Pago, cargoID, codigo s
 	}
 	var ventaID string
 	err := tx.QueryRow(ctx, `INSERT INTO ventas (codigo, pago_id, salida_id, origen, destino, titular, total_centimos, contacto,
-		huella_correo, huella_documento, creado_en) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+		huella_correo, huella_documento, creado_en, canal, caja_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
 		codigo, pago.ID, pago.SalidaID, pago.Tramo.Origen, pago.Tramo.Destino, pago.Titular, pago.MontoCentimos, pago.Contacto,
-		pago.HuellaCorreo, pago.HuellaDocumento, ahora).Scan(&ventaID)
+		pago.HuellaCorreo, pago.HuellaDocumento, ahora, de.canal, de.cajaID).Scan(&ventaID)
 	if err != nil {
 		return err
 	}
