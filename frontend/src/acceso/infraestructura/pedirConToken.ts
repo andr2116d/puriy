@@ -7,9 +7,18 @@ export interface Respuesta {
 
 // Solo traduce lo que significa lo mismo para toda la API; cada cliente decide qué hacer con el
 // resto de los estados.
-export async function pedirConToken(ruta: string, tokenAcceso: string, metodo = 'GET'): Promise<Respuesta> {
+export async function pedirConToken(
+  ruta: string,
+  tokenAcceso: string,
+  metodo = 'GET',
+  contenido?: unknown,
+): Promise<Respuesta> {
   const opciones: RequestInit = { headers: { Authorization: `Bearer ${tokenAcceso}` } }
   if (metodo !== 'GET') opciones.method = metodo
+  if (contenido !== undefined) {
+    opciones.headers = { Authorization: `Bearer ${tokenAcceso}`, 'Content-Type': 'application/json' }
+    opciones.body = JSON.stringify(contenido)
+  }
   const respuesta = await fetch(ruta, opciones)
   if (respuesta.status === 401) throw new SesionVencidaError()
   if (respuesta.status === 403) throw new SinPermisoError()
