@@ -124,3 +124,31 @@ func TestEnlacesDePago(t *testing.T) {
 		quiereCodigo(t, ejecutar(t, pool, "UPDATE enlaces_de_pago SET caja_id = $1 WHERE compra_id = $2", caja, compra), codigoSinPrivilegios)
 	})
 }
+
+func TestDevolucionesEnCaja(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	caja, _ := abrirCaja(t, pool, "luis")
+	salida := insertarSalida(t, pool)
+	venta := insertarVenta(t, pool, salida, "ABC234")
+	const devolver = "INSERT INTO devoluciones_en_caja (venta_id, caja_id, monto_centimos) VALUES ($1, $2, $3)"
+
+	t.Run("solo se devuelve una venta anulada", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, devolver, venta, caja, 4500), codigoSinReferencia)
+	})
+
+	ejecutarSinError(t, pool, "INSERT INTO anulaciones (venta_id, motivo, hecho_por) VALUES ($1, 'no viaja', 'supervisor-1')", venta)
+
+	t.Run("no se devuelve cero", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, devolver, venta, caja, 0), codigoRestriccion)
+	})
+
+	t.Run("una venta se devuelve una sola vez", func(t *testing.T) {
+		ejecutarSinError(t, pool, devolver, venta, caja, 4500)
+		quiereCodigo(t, ejecutar(t, pool, devolver, venta, caja, 4500), codigoRepetido)
+	})
+
+	t.Run("la API no cambia lo que ya se devolvió", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, "UPDATE devoluciones_en_caja SET monto_centimos = 1 WHERE venta_id = $1", venta), codigoSinPrivilegios)
+		quiereCodigo(t, ejecutar(t, pool, "DELETE FROM devoluciones_en_caja WHERE venta_id = $1", venta), codigoSinPrivilegios)
+	})
+}
