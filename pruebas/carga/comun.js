@@ -30,8 +30,11 @@ export function leerCiudades(url) {
   revisarDestino(url)
   const respuesta = http.get(`${url}/api/ciudades`, { tags: { nombre: 'ciudades' } })
   const ciudades = respuesta.status === 200 ? respuesta.json() : null
-  if (!Array.isArray(ciudades) || ciudades.length < 2) {
+  if (!Array.isArray(ciudades)) {
     fail(`La API no devolvió las ciudades: ${respuesta.status} ${respuesta.body}`)
+  }
+  if (ciudades.length < 2) {
+    fail('El entorno no tiene rutas: se crean antes desde administración, con un viaje que tenga asientos libres.')
   }
   return ciudades
 }
