@@ -2,7 +2,6 @@ package aplicacion
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
@@ -27,7 +26,7 @@ func NuevoMiResumen(lector LectorDeResumen, ahora func() time.Time) *MiResumen {
 func (m *MiResumen) Ver(ctx context.Context, usuarioID string) (dominio.ResumenDeViajes, error) {
 	viajes, err := m.lector.ViajesDelAnio(ctx, dominio.TitularDeCuenta(usuarioID), m.ahora())
 	if err != nil {
-		return dominio.ResumenDeViajes{}, fmt.Errorf("leer los viajes del ultimo anio de la cuenta: %w", err)
+		return dominio.ResumenDeViajes{}, err
 	}
 	return dominio.ResumirViajes(viajes), nil
 }
