@@ -129,9 +129,12 @@ type apartado struct {
 }
 
 // compra lleva los segundos que le quedan y no la hora en que vence, porque el reloj del celular
-// puede estar mal.
+// puede estar mal. Dice también su viaje, porque quien abre un enlace de pago no lo buscó antes.
 type compra struct {
 	ID                string     `json:"id"`
+	SalidaID          int64      `json:"salidaId"`
+	Origen            int        `json:"origen"`
+	Destino           int        `json:"destino"`
 	SegundosRestantes int        `json:"segundosRestantes"`
 	Asientos          []apartado `json:"asientos"`
 }
@@ -223,7 +226,7 @@ func (m manejador) aCompra(c dominio.Compra) compra {
 	for i, a := range c.Asientos {
 		asientos[i] = apartado{Numero: a.Asiento, NecesitaPreferencial: a.NecesitaPreferencial}
 	}
-	return compra{ID: c.ID, SegundosRestantes: int(c.VenceEn.Sub(m.ahora()).Seconds()), Asientos: asientos}
+	return compra{ID: c.ID, SalidaID: c.SalidaID, Origen: c.Tramo.Origen, Destino: c.Tramo.Destino, SegundosRestantes: int(c.VenceEn.Sub(m.ahora()).Seconds()), Asientos: asientos}
 }
 
 // titularDe es la cuenta de quien tiene sesión o, sin ella, su navegador.
