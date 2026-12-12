@@ -23,6 +23,9 @@ import { llaveConsultas } from './reserva/presentacion/llaveConsultas'
 import { llaveEnlaces } from './reserva/presentacion/llaveEnlaces'
 import { llavePasajeros } from './reserva/presentacion/llavePasajeros'
 import { llaveReserva } from './reserva/presentacion/llaveReserva'
+import { crearAnulaciones } from './anulacion/aplicacion/anulaciones'
+import { crearApiAnulaciones } from './anulacion/infraestructura/apiAnulaciones'
+import { llaveAnulaciones } from './anulacion/presentacion/llaveAnulaciones'
 import { crearEmbarque } from './embarque/aplicacion/embarque'
 import { crearApiEmbarque } from './embarque/infraestructura/apiEmbarque'
 import { llaveEmbarque } from './embarque/presentacion/llaveEmbarque'
@@ -75,6 +78,7 @@ const reserva = crearReserva({
 })
 
 const venta = crearVenta({ api: crearApiVenta(), sesiones: acceso, reserva })
+const anulaciones = crearAnulaciones({ api: crearApiAnulaciones(), sesiones: acceso })
 const pasajeros = crearPasajeros({ api: crearApiPasajeros(), sesiones: acceso })
 const consultas = crearConsultas({ api: apiReserva })
 const enlaces = crearEnlaces({ api: apiReserva })
@@ -86,6 +90,7 @@ createApp(App)
   .provide(llaveReserva, reserva)
   .provide(llaveConsultas, consultas)
   .provide(llaveVenta, venta)
+  .provide(llaveAnulaciones, anulaciones)
   .provide(llaveEnlaces, enlaces)
   .provide(llavePasajeros, pasajeros)
   .provide(llaveCuentas, cuentas)

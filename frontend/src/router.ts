@@ -114,6 +114,12 @@ export function crearRuteador({ acceso, historial = createWebHistory(import.meta
         meta: { roles: ['supervisor', 'administracion'] },
       },
       {
+        path: '/anulaciones',
+        name: 'anulaciones',
+        component: () => import('./anulacion/presentacion/VistaAnulaciones.vue'),
+        meta: { roles: ['supervisor'] },
+      },
+      {
         path: '/programacion',
         name: 'programacion',
         component: () => import('./programacion/presentacion/VistaProgramacion.vue'),

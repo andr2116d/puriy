@@ -51,6 +51,11 @@ describe('VistaPanelPersonal', () => {
     expect(app.find('h1').text()).toBe('Resumen')
   })
 
+  it('lleva al supervisor a anular ventas, y a administración no', async () => {
+    expect((await montarEn('/resumen', 'supervisor')).app.get('[data-test="abrir-anulaciones"]').attributes('href')).toBe('/anulaciones')
+    expect((await montarEn('/resumen', 'administracion')).app.find('[data-test="abrir-anulaciones"]').exists()).toBe(false)
+  })
+
   it('explica que el panel no es suyo cuando la API responde 403', async () => {
     const { app } = await montarEn('/resumen', 'supervisor', async () => {
       throw new SinPermisoError()
