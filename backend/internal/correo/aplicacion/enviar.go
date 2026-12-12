@@ -20,6 +20,9 @@ var (
 	ErrVentaNoExiste = errors.New("la venta no existe")
 	// ErrSinCorreo avisa que el contacto de la venta no tiene a quién mandar.
 	ErrSinCorreo = errors.New("el contacto de la venta no tiene correo")
+	// ErrCorreoRechazado avisa que SES no aceptó el destinatario, por ejemplo una dirección sin
+	// verificar mientras la cuenta está en el sandbox: reintentar no cambia nada.
+	ErrCorreoRechazado = errors.New("SES rechazó el correo")
 )
 
 // Viajes lee el viaje de la venta y sus asientos vendidos; lo cumple el repositorio de boletos.
@@ -60,6 +63,7 @@ type Archivos interface {
 }
 
 type Cartero interface {
+	// Mandar falla con ErrCorreoRechazado si SES no acepta el destinatario.
 	Mandar(ctx context.Context, correo dominio.Correo) error
 }
 
@@ -111,10 +115,20 @@ func (e *Envio) Enviar(ctx context.Context, ventaID string) error {
 	if err != nil || !reservada {
 		return err
 	}
-	if err := e.mandar(ctx, para, viaje, datos.Comprobante); err != nil {
-		return errors.Join(err, e.ventas.Soltar(ctx, ventaID))
+	err = e.mandar(ctx, para, viaje, datos.Comprobante)
+	if err == nil {
+		return nil
 	}
-	return nil
+	if errSoltar := e.ventas.Soltar(ctx, ventaID); errSoltar != nil {
+		return errors.Join(err, errSoltar)
+	}
+	// Un rechazo de SES no cambia con otro intento: la venta queda sin correo y el panel puede
+	// volver a pedirlo cuando el correo se corrija.
+	if errors.Is(err, ErrCorreoRechazado) {
+		slog.WarnContext(ctx, "SES rechazó el correo de la venta", "ventaID", ventaID, "error", err)
+		return nil
+	}
+	return err
 }
 
 func (e *Envio) correoDelContacto(ctx context.Context, cifrado []byte) (string, error) {

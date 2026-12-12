@@ -14,6 +14,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/sesv2"
+	"github.com/aws/aws-sdk-go-v2/service/sesv2/types"
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/andr2116d/puriy/backend/internal/correo/aplicacion"
@@ -132,6 +133,17 @@ func TestMandar(t *testing.T) {
 		correo.Para = "ana@correo.pe\r\nBcc: otro@correo.pe"
 		if err := ses.NuevoCartero(&clienteDePrueba{}, "no-reply@dev.puriy.pe", "").Mandar(t.Context(), correo); err == nil {
 			t.Error("Mandar() = nil, quiere un error por el destinatario inválido")
+		}
+	})
+
+	t.Run("si SES rechaza el destinatario, avisa que reintentar no sirve", func(t *testing.T) {
+		rechazo := &types.MessageRejected{Message: aws.String("Email address is not verified: ana@correo.pe")}
+		err := ses.NuevoCartero(&clienteDePrueba{err: rechazo}, "no-reply@dev.puriy.pe", "").Mandar(t.Context(), correoDePrueba())
+		if !errors.Is(err, aplicacion.ErrCorreoRechazado) {
+			t.Errorf("Mandar() = %v, quiere ErrCorreoRechazado", err)
+		}
+		if strings.Contains(err.Error(), "ana@correo.pe") {
+			t.Errorf("Mandar() = %v, no debe nombrar la dirección: el error termina en los logs", err)
 		}
 	})
 

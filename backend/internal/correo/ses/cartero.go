@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"mime"
 	"mime/multipart"
@@ -16,6 +17,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sesv2"
 	"github.com/aws/aws-sdk-go-v2/service/sesv2/types"
 
+	"github.com/andr2116d/puriy/backend/internal/correo/aplicacion"
 	"github.com/andr2116d/puriy/backend/internal/correo/dominio"
 )
 
@@ -59,7 +61,14 @@ func (c *Cartero) Mandar(ctx context.Context, correo dominio.Correo) error {
 	if c.configuracion != "" {
 		pedido.ConfigurationSetName = aws.String(c.configuracion)
 	}
-	if _, err := c.cliente.SendEmail(ctx, pedido); err != nil {
+	_, err = c.cliente.SendEmail(ctx, pedido)
+	// El texto de SES nombra la dirección rechazada, así que no se copia: los logs no llevan datos de
+	// personas.
+	var rechazo *types.MessageRejected
+	if errors.As(err, &rechazo) {
+		return fmt.Errorf("mandar el correo de la venta: %w", aplicacion.ErrCorreoRechazado)
+	}
+	if err != nil {
 		return fmt.Errorf("mandar el correo de la venta: %w", err)
 	}
 	return nil

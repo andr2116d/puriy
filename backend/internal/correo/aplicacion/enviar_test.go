@@ -3,6 +3,7 @@ package aplicacion_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -202,6 +203,18 @@ func TestEnviar(t *testing.T) {
 		e.cartero.err = nil
 		if err := e.envio.Enviar(t.Context(), "v1"); err != nil || len(e.cartero.mandados) != 1 {
 			t.Errorf("reintento = %v con %d correos, quiere uno", err, len(e.cartero.mandados))
+		}
+	})
+
+	t.Run("si SES rechaza el destinatario, suelta la venta sin pedir otro intento", func(t *testing.T) {
+		e := armar(ventaConBoletos(true), datosEmitidos(), archivosDeLaVenta())
+		e.cartero.err = fmt.Errorf("%w: Email address is not verified.", aplicacion.ErrCorreoRechazado)
+
+		if err := e.envio.Enviar(t.Context(), "v1"); err != nil {
+			t.Errorf("Enviar() = %v, quiere nil: reintentar no cambia el rechazo", err)
+		}
+		if diff := cmp.Diff([]string{"v1"}, e.ventas.soltadas); diff != "" {
+			t.Errorf("ventas soltadas (-quiere +obtenido):\n%s", diff)
 		}
 	})
 
