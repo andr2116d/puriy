@@ -13,7 +13,7 @@ const resumen: ResumenDeViajes = {
   viajes: 3,
   totalCentimos: 13500,
   rutaFrecuente: { origen: 'Lima', destino: 'Trujillo', veces: 2 },
-  asientoMasUsado: 7,
+  tipoMasUsado: 'Cama 160°',
 }
 
 async function montar(servicio: Resumen) {

@@ -165,13 +165,15 @@ func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configur
 	llaves := reservakms.NuevasLlaves(clienteKMS, config.llaveDatos, config.llaveHuella)
 	// Valkey cuenta las búsquedas fallidas de cada conexión; sin él, «Mis compras» no busca.
 	consultas := reservaaplicacion.NuevasConsultas(repositorio, llaves, reservavalkey.NuevosIntentos(valkeyConectado))
+	// El resumen del panel se guarda 5 minutos y una compra nueva lo borra.
+	resumenes := reservavalkey.NuevosResumenes(valkeyConectado)
 	// Los enlaces se firman con el rol de la tarea, que solo lee boletos y PDF de comprobantes.
 	firmador := reservas3.NuevoFirmador(awss3.NewFromConfig(aws), config.bucketDocumentos)
 	return reservahttp.Servicios{
 		Apartados: reservaaplicacion.NuevosApartados(repositorio, time.Now),
 		Datos:     reservaaplicacion.NuevosDatos(repositorio, llaves, time.Now),
 		// El cobro no mueve dinero: lo responde la pasarela de prueba.
-		Pagos: reservaaplicacion.NuevosPagos(repositorio, pasarela.Simulador{}, time.Now),
+		Pagos: reservaaplicacion.NuevosPagos(repositorio, pasarela.Simulador{}, resumenes, time.Now),
 		// La anulación devuelve el dinero por la misma pasarela de prueba y mira en la base si el pasajero ya embarcó.
 		Anulaciones: reservaaplicacion.NuevasAnulaciones(repositorio, repositorio, pasarela.Simulador{}, time.Now),
 		// El agente de embarque escanea contra la misma base: cada boleto embarca una sola vez, y
@@ -180,8 +182,10 @@ func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configur
 		Consultas: consultas,
 		// «Mis viajes» lee de la misma base solo lo de quien tiene sesión.
 		Viajes: reservaaplicacion.NuevosMisViajes(repositorio, time.Now),
-		// El resumen de los últimos 12 meses sale de la misma base y de los mismos viajes.
-		Resumen:   reservaaplicacion.NuevoMiResumen(repositorio, time.Now),
+		// El resumen sale de los mismos viajes y Valkey lo guarda 5 minutos.
+		Resumen: reservaaplicacion.NuevoMiResumen(repositorio, resumenes, time.Now),
+		// Los pasajeros frecuentes salen de las ventas de la cuenta y se descifran con la misma llave.
+		Pasajeros: reservaaplicacion.NuevosMisPasajeros(repositorio, llaves),
 		Descargas: reservaaplicacion.NuevasDescargas(repositorio, firmador, consultas),
 	}, nil
 }

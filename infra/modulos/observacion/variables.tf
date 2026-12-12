@@ -46,7 +46,7 @@ variable "ecs_service_trabajador_name" {
 
 variable "grupo_logs_api_name" {
   type        = string
-  description = "Grupo de logs de CloudWatch de la API, donde se cuentan los pagos que quedan en revisión."
+  description = "Grupo de logs de CloudWatch de la API, donde se cuentan los pagos que quedan en revisión y cuánto tarda el panel del pasajero."
   nullable    = false
 }
 

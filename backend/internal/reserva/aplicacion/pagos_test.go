@@ -75,7 +75,7 @@ func TestPagar(t *testing.T) {
 	pagar := func(t *testing.T, cobros *cobrosEnMemoria, pasarela *pasarelaFalsa) (dominio.Pago, error) {
 		t.Helper()
 		cobros.pago.ID, cobros.pago.MontoCentimos = "pago-1", 9000
-		return aplicacion.NuevosPagos(cobros, pasarela, func() time.Time { return ahora }).Pagar(t.Context(), "c-1", "sub-1", "tkn")
+		return aplicacion.NuevosPagos(cobros, pasarela, resumenesEnMemoria{}, func() time.Time { return ahora }).Pagar(t.Context(), "c-1", "sub-1", "tkn")
 	}
 
 	t.Run("con el cobro aprobado confirma la venta y espera a la pasarela 10 segundos", func(t *testing.T) {
@@ -150,4 +150,33 @@ func TestPagar(t *testing.T) {
 			t.Errorf("Pagar() = %v con %d devoluciones", err, pasarela.devoluciones)
 		}
 	})
+}
+
+func TestPagarOlvidaElResumen(t *testing.T) {
+	const titular = "cuenta:ana"
+	pruebas := []struct {
+		nombre string
+		cobros cobrosEnMemoria
+		cobro  error
+		olvida bool
+	}{
+		{nombre: "con la venta confirmada", olvida: true},
+		{nombre: "con el pago en revisión, porque la venta puede confirmarse después", cobro: errors.New("sin respuesta"), olvida: true},
+		{nombre: "con el pago rechazado lo guardado sigue valiendo", cobro: dominio.PagoRechazado{Motivo: "sin fondos"}},
+	}
+	for _, p := range pruebas {
+		t.Run(p.nombre, func(t *testing.T) {
+			resumenes := resumenesEnMemoria{titular: {Viajes: 1}, "cuenta:beto": {Viajes: 2}}
+			p.cobros.pago = dominio.Pago{ID: "p-1", Titular: titular, MontoCentimos: 4500, Estado: dominio.EnCurso}
+
+			_, _ = aplicacion.NuevosPagos(&p.cobros, &pasarelaFalsa{cobro: p.cobro}, resumenes, time.Now).Pagar(t.Context(), "c-1", titular, "tkn")
+
+			if _, hay := resumenes[titular]; hay == p.olvida {
+				t.Errorf("el resumen sigue guardado = %v, quiere %v", hay, !p.olvida)
+			}
+			if _, hay := resumenes["cuenta:beto"]; !hay {
+				t.Error("se borró el resumen de otra cuenta")
+			}
+		})
+	}
 }

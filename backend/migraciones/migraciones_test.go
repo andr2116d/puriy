@@ -280,6 +280,25 @@ func TestPagosSinResolver(t *testing.T) {
 	}
 }
 
+// El panel lee las ventas de una cuenta; sin el índice, PostgreSQL recorre las de todas.
+func TestVentasPorTitular(t *testing.T) {
+	plan := planSinRecorrer(t, `SELECT id FROM ventas WHERE titular = 'cuenta:ana' ORDER BY creado_en DESC`)
+
+	if !strings.Contains(plan, "ventas_por_titular") {
+		t.Errorf("el plan de las ventas de una cuenta es %q, quiere que use el índice ventas_por_titular", plan)
+	}
+}
+
+// Cada viaje del panel lee sus asientos; sin el índice, PostgreSQL recorre todos los asientos
+// vendidos una vez por viaje.
+func TestAsientosPorVenta(t *testing.T) {
+	plan := planSinRecorrer(t, `SELECT asiento FROM asientos_vendidos WHERE venta_id = '00000000-0000-0000-0000-000000000000'`)
+
+	if !strings.Contains(plan, "asientos_vendidos_por_venta") {
+		t.Errorf("el plan de los asientos de una venta es %q, quiere que use el índice asientos_vendidos_por_venta", plan)
+	}
+}
+
 func ejecutar(t *testing.T, pool *pgxpool.Pool, sql string, argumentos ...any) error {
 	t.Helper()
 	_, err := pool.Exec(t.Context(), sql, argumentos...)

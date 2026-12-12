@@ -30,7 +30,7 @@ const veces = computed(() => {
     </p>
     <dl
       v-else
-      class="grid gap-4 sm:grid-cols-4"
+      class="grid grid-cols-2 gap-x-4 gap-y-5 lg:grid-cols-4"
     >
       <div>
         <dt class="text-sm text-noche/60">
@@ -66,15 +66,15 @@ const veces = computed(() => {
           <span class="block text-sm font-normal text-noche/60">{{ veces }}</span>
         </dd>
       </div>
-      <div v-if="resumen.asientoMasUsado !== null">
+      <div v-if="resumen.tipoMasUsado !== null">
         <dt class="text-sm text-noche/60">
-          Asiento favorito
+          Asiento preferido
         </dt>
         <dd
           data-test="resumen-asiento"
-          class="text-2xl font-semibold tabular-nums"
+          class="text-lg font-medium"
         >
-          {{ resumen.asientoMasUsado }}
+          {{ resumen.tipoMasUsado }}
         </dd>
       </div>
     </dl>

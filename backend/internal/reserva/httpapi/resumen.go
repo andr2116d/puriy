@@ -18,13 +18,13 @@ type rutaDelResumen struct {
 	Veces   int    `json:"veces"`
 }
 
-// resumenDeCuenta deja la ruta y el asiento en null cuando no hay viajes, para que quien lo lee no
-// muestre un asiento 0.
+// resumenDeCuenta deja la ruta y el tipo de asiento en null cuando no hay viajes, para que quien lo
+// lee no muestre textos vacíos.
 type resumenDeCuenta struct {
-	Viajes          int             `json:"viajes"`
-	TotalCentimos   int64           `json:"totalCentimos"`
-	RutaFrecuente   *rutaDelResumen `json:"rutaFrecuente"`
-	AsientoMasUsado *int            `json:"asientoMasUsado"`
+	Viajes        int             `json:"viajes"`
+	TotalCentimos int64           `json:"totalCentimos"`
+	RutaFrecuente *rutaDelResumen `json:"rutaFrecuente"`
+	TipoMasUsado  *string         `json:"tipoMasUsado"`
 }
 
 // miResumen resume los últimos 12 meses de quien tiene sesión. La cuenta sale del token verificado.
@@ -44,9 +44,8 @@ func (m manejador) miResumen(w http.ResponseWriter, r *http.Request) {
 		ruta := resumen.RutaFrecuente
 		cuerpo.RutaFrecuente = &rutaDelResumen{Origen: ruta.Origen, Destino: ruta.Destino, Veces: ruta.Veces}
 	}
-	if resumen.AsientoMasUsado > 0 {
-		asiento := resumen.AsientoMasUsado
-		cuerpo.AsientoMasUsado = &asiento
+	if resumen.TipoMasUsado != "" {
+		cuerpo.TipoMasUsado = &resumen.TipoMasUsado
 	}
 	responder(w, r, http.StatusOK, cuerpo)
 }

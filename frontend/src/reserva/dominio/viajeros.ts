@@ -35,6 +35,15 @@ export const personaVacia = (): Persona => ({
   fechaNacimiento: '',
 })
 
+export const nombreCompleto = ({ nombres, apellidos }: Persona): string => `${nombres} ${apellidos}`.trim()
+
+// Deja ver lo justo para reconocer a la persona sin mostrar su documento entero en la pantalla.
+export const documentoTapado = ({ tipoDocumento, numeroDocumento }: Persona): string =>
+  `${tipoDocumento} •••• ${numeroDocumento.slice(-4)}`
+
+export const mismoDocumento = (una: Persona, otra: Persona): boolean =>
+  una.tipoDocumento === otra.tipoDocumento && una.numeroDocumento.trim().toUpperCase() === otra.numeroDocumento.trim().toUpperCase()
+
 export function esMenor(fechaNacimiento: string, hoy: string): boolean {
   if (!fechaNacimiento) return false
   const cumple18 = `${Number(fechaNacimiento.slice(0, 4)) + 18}${fechaNacimiento.slice(4)}`
