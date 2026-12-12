@@ -12,11 +12,14 @@ import { crearBusqueda } from './busqueda/aplicacion/busqueda'
 import { crearApiBusqueda } from './busqueda/infraestructura/apiBusqueda'
 import { llaveBusqueda } from './busqueda/presentacion/llaveBusqueda'
 import { crearConsultas } from './reserva/aplicacion/consultas'
+import { crearPasajeros } from './reserva/aplicacion/pasajeros'
 import { crearReserva } from './reserva/aplicacion/reserva'
 import { crearAlmacenCompra } from './reserva/infraestructura/almacenCompra'
+import { crearApiPasajeros } from './reserva/infraestructura/apiPasajeros'
 import { crearApiReserva } from './reserva/infraestructura/apiReserva'
 import { crearAvisosAppSync } from './reserva/infraestructura/avisosAppSync'
 import { llaveConsultas } from './reserva/presentacion/llaveConsultas'
+import { llavePasajeros } from './reserva/presentacion/llavePasajeros'
 import { llaveReserva } from './reserva/presentacion/llaveReserva'
 import { crearEmbarque } from './embarque/aplicacion/embarque'
 import { crearApiEmbarque } from './embarque/infraestructura/apiEmbarque'
@@ -66,6 +69,7 @@ const reserva = crearReserva({
   ...(tiempoReal ? { avisos: crearAvisosAppSync(tiempoReal) } : {}),
 })
 
+const pasajeros = crearPasajeros({ api: crearApiPasajeros(), sesiones: acceso })
 const consultas = crearConsultas({ api: apiReserva })
 
 createApp(App)
@@ -74,6 +78,7 @@ createApp(App)
   .provide(llaveBusqueda, busqueda)
   .provide(llaveReserva, reserva)
   .provide(llaveConsultas, consultas)
+  .provide(llavePasajeros, pasajeros)
   .provide(llaveCuentas, cuentas)
   .provide(llaveViajes, viajes)
   .provide(llaveResumen, resumen)

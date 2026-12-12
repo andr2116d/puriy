@@ -2,16 +2,18 @@
 import { computed } from 'vue'
 
 import BaseCampo from '../../ui/BaseCampo.vue'
-import { esMenor, type Persona } from '../dominio/viajeros'
+import { documentoTapado, esMenor, mismoDocumento, nombreCompleto, type Persona } from '../dominio/viajeros'
 import CampoDocumento from './CampoDocumento.vue'
 
-const { numero, asiento, campo, errores, hoy } = defineProps<{
+const { numero, asiento, campo, errores, hoy, frecuentes = [] } = defineProps<{
   numero: number
   asiento: number
   // El comienzo del nombre de cada campo, como pasajeros.0
   campo: string
   errores: Record<string, string>
   hoy: string
+  // Las personas con las que suele viajar quien compra y que todavía no tienen asiento en este tramo.
+  frecuentes?: Persona[]
 }>()
 const persona = defineModel<Persona>({ required: true })
 
@@ -34,6 +36,40 @@ const error = (nombre: keyof Persona) => errores[`${campo}.${nombre}`] ?? ''
       <p class="rounded-full bg-amanecer/15 px-3 py-1 text-xs font-semibold text-quemado">
         Asiento {{ asiento }}
       </p>
+    </div>
+    <div
+      v-if="frecuentes.length > 0"
+      class="grid gap-2"
+    >
+      <p
+        :id="`frecuentes-${campo}-${asiento}`"
+        class="text-xs font-medium tracking-wide text-noche/80"
+      >
+        Completar con un pasajero frecuente
+      </p>
+      <div
+        role="group"
+        :aria-labelledby="`frecuentes-${campo}-${asiento}`"
+        class="-mx-5 flex gap-2 overflow-x-auto px-5 py-1 sm:mx-0 sm:flex-wrap sm:px-0"
+      >
+        <button
+          v-for="frecuente in frecuentes"
+          :key="`${frecuente.tipoDocumento}-${frecuente.numeroDocumento}`"
+          type="button"
+          data-test="pasajero-frecuente"
+          :aria-pressed="mismoDocumento(frecuente, persona)"
+          class="grid min-h-11 shrink-0 rounded-xl border px-4 py-2 text-left transition active:scale-[0.98]"
+          :class="
+            mismoDocumento(frecuente, persona)
+              ? 'border-amanecer bg-amanecer/15'
+              : 'border-noche/15 bg-white hover:border-noche/40'
+          "
+          @click="persona = { ...frecuente }"
+        >
+          <span class="text-sm font-semibold text-noche">{{ nombreCompleto(frecuente) }}</span>
+          <span class="text-xs text-noche/65 tabular-nums">{{ documentoTapado(frecuente) }}</span>
+        </button>
+      </div>
     </div>
     <div class="grid gap-4 sm:grid-cols-2">
       <CampoDocumento
