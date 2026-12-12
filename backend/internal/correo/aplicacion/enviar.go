@@ -16,8 +16,11 @@ import (
 
 const tipoPDF = "application/pdf"
 
-// ErrSinCorreo avisa que el contacto de la venta no tiene a quién mandar.
-var ErrSinCorreo = errors.New("el contacto de la venta no tiene correo")
+var (
+	ErrVentaNoExiste = errors.New("la venta no existe")
+	// ErrSinCorreo avisa que el contacto de la venta no tiene a quién mandar.
+	ErrSinCorreo = errors.New("el contacto de la venta no tiene correo")
+)
 
 // Viajes lee el viaje de la venta y sus asientos vendidos; lo cumple el repositorio de boletos.
 type Viajes interface {
@@ -40,6 +43,7 @@ type DatosDeVenta struct {
 }
 
 type Ventas interface {
+	// Datos falla con ErrVentaNoExiste si no hay una venta con ese id.
 	Datos(ctx context.Context, ventaID string) (DatosDeVenta, error)
 	// Reservar anota que el correo de la venta se va a mandar. Devuelve false si ya estaba anotado.
 	Reservar(ctx context.Context, ventaID string, ahora time.Time) (bool, error)
