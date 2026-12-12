@@ -827,3 +827,21 @@ func TestCorreosDeVenta(t *testing.T) {
 		ejecutarSinError(t, pool, "DELETE FROM correos_de_venta WHERE venta_id = $1", venta)
 	})
 }
+
+func TestCorreosDeAnulacion(t *testing.T) {
+	pool := basedatosprueba.Migrada(t).API
+	venta := insertarVenta(t, pool, insertarSalida(t, pool), "CDE456")
+	const anotar = "INSERT INTO correos_de_anulacion (venta_id, enviado_en) VALUES ($1, now())"
+
+	t.Run("solo se avisa de una venta anulada", func(t *testing.T) {
+		quiereCodigo(t, ejecutar(t, pool, anotar, venta), codigoSinReferencia)
+	})
+
+	ejecutarSinError(t, pool, "INSERT INTO anulaciones (venta_id, motivo, hecho_por) VALUES ($1, 'no viaja', 'supervisor-1')", venta)
+
+	t.Run("una anulación tiene un solo correo y se puede soltar para reintentarlo", func(t *testing.T) {
+		ejecutarSinError(t, pool, anotar, venta)
+		quiereCodigo(t, ejecutar(t, pool, anotar, venta), codigoRepetido)
+		ejecutarSinError(t, pool, "DELETE FROM correos_de_anulacion WHERE venta_id = $1", venta)
+	})
+}
