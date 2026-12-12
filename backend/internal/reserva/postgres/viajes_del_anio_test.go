@@ -1,11 +1,15 @@
 package postgres_test
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/andr2116d/puriy/backend/internal/reserva/aplicacion"
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
+	"github.com/andr2116d/puriy/backend/internal/reserva/pasarela"
 )
 
 func TestViajesDelAnio(t *testing.T) {
@@ -57,4 +61,40 @@ func TestViajesDelAnio(t *testing.T) {
 			t.Errorf("viajes = %d, quiere 0", len(viajes))
 		}
 	})
+}
+
+// resumenesSinVencer guarda como la caché, pero nada vence: lo que cambia es porque se olvidó.
+type resumenesSinVencer map[string]dominio.ResumenDeViajes
+
+func (r resumenesSinVencer) Leer(_ context.Context, titular string) (dominio.ResumenDeViajes, bool) {
+	resumen, hay := r[titular]
+	return resumen, hay
+}
+
+func (r resumenesSinVencer) Guardar(_ context.Context, titular string, resumen dominio.ResumenDeViajes) {
+	r[titular] = resumen
+}
+
+func (r resumenesSinVencer) Olvidar(_ context.Context, titular string) { delete(r, titular) }
+
+// Quien abre su panel justo después de comprar ve la compra en el resumen, sin esperar a que venza
+// lo guardado.
+func TestElResumenCuentaLaCompraRecienHecha(t *testing.T) {
+	_, repositorio, salida := conSalida(t)
+	reloj := func() time.Time { return ahora }
+	resumenes := resumenesSinVencer{}
+	panel := aplicacion.NuevoMiResumen(repositorio, resumenes, reloj)
+	pagos := aplicacion.NuevosPagos(repositorio, pasarela.Simulador{}, resumenes, reloj)
+	cuenta := dominio.TitularDeCuenta("cuenta-ana")
+
+	for compras := range 3 {
+		resumen, err := panel.Ver(t.Context(), "cuenta-ana")
+		if err != nil || resumen.Viajes != compras || resumen.TotalCentimos != int64(compras)*4500 {
+			t.Fatalf("con %d compras, Ver() = %+v, %v", compras, resumen, err)
+		}
+		compra := conPasajero(t, repositorio, salida, cuenta, compras+1, "dni-"+string(rune('a'+compras)), ahora)
+		if pago, err := pagos.Pagar(t.Context(), compra.ID, cuenta, "tkn_prueba_aprobada"); err != nil || pago.Estado != dominio.Aprobado {
+			t.Fatalf("Pagar() = %+v, %v; quiere aprobado", pago, err)
+		}
+	}
 }

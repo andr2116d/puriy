@@ -40,14 +40,20 @@ type Cobros interface {
 	Devolver(ctx context.Context, pago dominio.Pago, cargoID string) error
 }
 
+// ResumenGuardado es el resumen del panel que una compra nueva deja viejo.
+type ResumenGuardado interface {
+	Olvidar(ctx context.Context, titular string)
+}
+
 type Pagos struct {
 	cobros   Cobros
 	pasarela Pasarela
+	resumen  ResumenGuardado
 	ahora    func() time.Time
 }
 
-func NuevosPagos(cobros Cobros, pasarela Pasarela, ahora func() time.Time) *Pagos {
-	return &Pagos{cobros: cobros, pasarela: pasarela, ahora: ahora}
+func NuevosPagos(cobros Cobros, pasarela Pasarela, resumen ResumenGuardado, ahora func() time.Time) *Pagos {
+	return &Pagos{cobros: cobros, pasarela: pasarela, resumen: resumen, ahora: ahora}
 }
 
 func (p *Pagos) Resumen(ctx context.Context, compraID, titular string) (dominio.Pago, error) {
@@ -89,6 +95,7 @@ func (p *Pagos) Pagar(ctx context.Context, compraID, titular, token string) (dom
 	if err != nil {
 		return p.enRevision(ctx, pago, cargo, err)
 	}
+	p.resumen.Olvidar(ctx, pago.Titular)
 	return vendido, nil
 }
 
@@ -107,6 +114,7 @@ func (p *Pagos) enRevision(ctx context.Context, pago dominio.Pago, cargo string,
 	if err := p.cobros.Revisar(ctx, pago, cargo, p.ahora()); err != nil {
 		return dominio.Pago{}, fmt.Errorf("dejar el pago en revisión: %w", err)
 	}
+	p.resumen.Olvidar(ctx, pago.Titular)
 	pago.Estado = dominio.EnRevision
 	return pago, nil
 }
