@@ -62,6 +62,17 @@ func TestCerrar(t *testing.T) {
 			},
 		},
 		{
+			nombre: "lo devuelto de otro turno sale del efectivo y no es un faltante",
+			caja: dominio.Caja{InicialCentimos: 100_00, Ventas: ventas[:1], Devoluciones: []dominio.Devolucion{
+				{Codigo: "ZZZZZZ", MontoCentimos: 45_00}, {Codigo: "YYYYYY", MontoCentimos: 5_00},
+			}},
+			contado: map[dominio.Medio]int64{dominio.Efectivo: 250_00},
+			cuentas: []dominio.Cuenta{
+				{Medio: dominio.Efectivo, VendidoCentimos: 200_00, DevueltoCentimos: 50_00, EsperadoCentimos: 250_00, ContadoCentimos: 250_00},
+				{Medio: dominio.Tarjeta}, {Medio: dominio.Yape},
+			},
+		},
+		{
 			nombre: "sin contar nada falta todo",
 			caja:   turno(),
 			cuentas: []dominio.Cuenta{

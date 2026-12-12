@@ -73,6 +73,12 @@ type enlace struct {
 	Direccion         string                 `json:"direccion,omitempty"`
 }
 
+type devolucion struct {
+	Codigo        string    `json:"codigo"`
+	MontoCentimos int64     `json:"montoCentimos"`
+	HechaEn       time.Time `json:"hechaEn"`
+}
+
 type caja struct {
 	Terminal        lugar                   `json:"terminal"`
 	InicialCentimos int64                   `json:"inicialCentimos"`
@@ -80,11 +86,13 @@ type caja struct {
 	Vendido         map[dominio.Medio]int64 `json:"vendido"`
 	Ventas          []venta                 `json:"ventas"`
 	Enlaces         []enlace                `json:"enlaces"`
+	Devoluciones    []devolucion            `json:"devoluciones"`
 }
 
 type cuenta struct {
 	Medio              dominio.Medio `json:"medio"`
 	VendidoCentimos    int64         `json:"vendidoCentimos"`
+	DevueltoCentimos   int64         `json:"devueltoCentimos"`
 	EsperadoCentimos   int64         `json:"esperadoCentimos"`
 	ContadoCentimos    int64         `json:"contadoCentimos"`
 	DiferenciaCentimos int64         `json:"diferenciaCentimos"`
@@ -95,12 +103,16 @@ func (m manejador) aCaja(c dominio.Caja) caja {
 	respuesta := caja{
 		Terminal: lugar(c.Lugar), InicialCentimos: c.InicialCentimos, AbiertaEn: c.AbiertaEn,
 		Vendido: map[dominio.Medio]int64{}, Ventas: make([]venta, len(c.Ventas)), Enlaces: make([]enlace, len(c.Enlaces)),
+		Devoluciones: make([]devolucion, len(c.Devoluciones)),
 	}
 	for _, medio := range append(dominio.MediosDeCaja(), dominio.EnLinea) {
 		respuesta.Vendido[medio] = c.Vendido(medio)
 	}
 	for i, v := range c.Ventas {
 		respuesta.Ventas[i] = venta(v)
+	}
+	for i, d := range c.Devoluciones {
+		respuesta.Devoluciones[i] = devolucion(d)
 	}
 	for i, e := range c.Enlaces {
 		respuesta.Enlaces[i] = enlace{Estado: e.Estado(ahora), MontoCentimos: e.MontoCentimos, Codigo: e.Codigo}
@@ -172,7 +184,7 @@ func (m manejador) cerrar(w http.ResponseWriter, r *http.Request, agente string)
 	}
 	cuentas := make([]cuenta, len(cierre.Cuentas))
 	for i, c := range cierre.Cuentas {
-		cuentas[i] = cuenta{c.Medio, c.VendidoCentimos, c.EsperadoCentimos, c.ContadoCentimos, c.Diferencia()}
+		cuentas[i] = cuenta{c.Medio, c.VendidoCentimos, c.DevueltoCentimos, c.EsperadoCentimos, c.ContadoCentimos, c.Diferencia()}
 	}
 	responder(w, r, http.StatusOK, map[string]any{
 		"cerradaEn": cierre.CerradaEn, "cuentas": cuentas, "diferenciaCentimos": cierre.Diferencia(), "caja": m.aCaja(cierre.Caja),

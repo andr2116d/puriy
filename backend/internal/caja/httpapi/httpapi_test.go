@@ -129,6 +129,18 @@ func TestVerLaCaja(t *testing.T) {
 	}
 }
 
+func TestLaCajaMuestraLoQueDevolvio(t *testing.T) {
+	conDevolucion := turno()
+	conDevolucion.Devoluciones = []dominio.Devolucion{{Codigo: "ZZZZZZ", MontoCentimos: 45_00, HechaEn: ahora}}
+
+	respuesta := llamar(&cajaEnMemoria{caja: conDevolucion}, "agente", http.MethodGet, "/api/caja", "")
+
+	quiere := `"devoluciones":[{"codigo":"ZZZZZZ","montoCentimos":4500,"hechaEn":"` + ahora.Format(time.RFC3339) + `"}]`
+	if respuesta.Code != 200 || !strings.Contains(respuesta.Body.String(), quiere) {
+		t.Errorf("GET /api/caja = %d %s, quiere %s", respuesta.Code, respuesta.Body, quiere)
+	}
+}
+
 func TestAbrirLaCaja(t *testing.T) {
 	t.Run("responde 201 y acepta empezar en cero", func(t *testing.T) {
 		caja := &cajaEnMemoria{caja: turno()}
@@ -171,7 +183,7 @@ func TestCerrarLaCaja(t *testing.T) {
 		if err := json.Unmarshal(respuesta.Body.Bytes(), &cuerpo); err != nil || respuesta.Code != 200 {
 			t.Fatalf("POST cierre = %d %s", respuesta.Code, respuesta.Body)
 		}
-		quiere := map[string]any{"medio": "efectivo", "vendidoCentimos": 30000.0, "esperadoCentimos": 40000.0, "contadoCentimos": 40000.0, "diferenciaCentimos": 0.0}
+		quiere := map[string]any{"medio": "efectivo", "vendidoCentimos": 30000.0, "devueltoCentimos": 0.0, "esperadoCentimos": 40000.0, "contadoCentimos": 40000.0, "diferenciaCentimos": 0.0}
 		if diff := cmp.Diff(quiere, cuerpo.Cuentas[0]); diff != "" || cuerpo.DiferenciaCentimos != 0 {
 			t.Errorf("cierre (-quiere +obtenido):\n%s diferencia %d", diff, cuerpo.DiferenciaCentimos)
 		}
