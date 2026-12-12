@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useId } from 'vue'
+import { useId, useTemplateRef } from 'vue'
 
 defineOptions({ inheritAttrs: false })
 
@@ -13,6 +13,10 @@ const { etiqueta, ayuda = '', error = '' } = defineProps<{
 const id = useId()
 const idAyuda = `${id}-ayuda`
 const idError = `${id}-error`
+const entrada = useTemplateRef<HTMLInputElement>('entrada')
+
+// Quien usa un lector de QR necesita el cursor de vuelta en el campo después de cada lectura.
+defineExpose({ enfocar: () => entrada.value?.focus() })
 </script>
 
 <template>
@@ -24,6 +28,7 @@ const idError = `${id}-error`
     <div class="relative">
       <input
         :id="id"
+        ref="entrada"
         v-model="modelo"
         v-bind="$attrs"
         :aria-describedby="error ? idError : ayuda ? idAyuda : undefined"
