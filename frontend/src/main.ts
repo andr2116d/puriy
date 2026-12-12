@@ -18,6 +18,9 @@ import { crearApiReserva } from './reserva/infraestructura/apiReserva'
 import { crearAvisosAppSync } from './reserva/infraestructura/avisosAppSync'
 import { llaveConsultas } from './reserva/presentacion/llaveConsultas'
 import { llaveReserva } from './reserva/presentacion/llaveReserva'
+import { crearEmbarque } from './embarque/aplicacion/embarque'
+import { crearApiEmbarque } from './embarque/infraestructura/apiEmbarque'
+import { llaveEmbarque } from './embarque/presentacion/llaveEmbarque'
 import { crearProgramacion } from './programacion/aplicacion/programacion'
 import { crearApiProgramacion } from './programacion/infraestructura/apiProgramacion'
 import { llaveProgramacion } from './programacion/presentacion/llaveProgramacion'
@@ -52,6 +55,7 @@ const acceso = crearAcceso({
 const cuentas = crearCuentas({ api: crearApiCuentas(), sesiones: acceso })
 const viajes = crearViajes({ api: crearApiViajes(), sesiones: acceso })
 const resumen = crearResumen({ api: crearApiResumen(), sesiones: acceso })
+const embarque = crearEmbarque({ api: crearApiEmbarque(), sesiones: acceso })
 const programacion = crearProgramacion({ api: crearApiProgramacion(), sesiones: acceso })
 const busqueda = crearBusqueda({ api: crearApiBusqueda(), ahora: () => new Date() })
 const apiReserva = crearApiReserva()
@@ -73,6 +77,7 @@ createApp(App)
   .provide(llaveCuentas, cuentas)
   .provide(llaveViajes, viajes)
   .provide(llaveResumen, resumen)
+  .provide(llaveEmbarque, embarque)
   .use(createPinia())
   .use(crearRuteador({ acceso }))
   .mount('#app')
