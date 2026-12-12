@@ -99,7 +99,7 @@ func TestManejar(t *testing.T) {
 	})
 }
 
-// CP04 en la Lambda: cada reintento espera el doble que el anterior.
+// En la Lambda, cada reintento espera el doble que el anterior.
 func TestEspera(t *testing.T) {
 	quiere := []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute}
 	for i, espera := range quiere {

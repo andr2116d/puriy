@@ -10,7 +10,7 @@ import (
 
 var ana = dominio.Pasajero{TipoDocumento: "DNI", NumeroDocumento: "45678912", Nombres: "Ana María", Apellidos: "Quispe Rojas"}
 
-// CP03: con RUC sale factura y sin RUC sale boleta.
+// Con RUC sale factura y sin RUC sale boleta.
 func TestElegir(t *testing.T) {
 	casos := []struct {
 		nombre  string

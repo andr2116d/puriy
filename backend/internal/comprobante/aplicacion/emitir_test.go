@@ -62,7 +62,7 @@ func TestEmitir(t *testing.T) {
 		}
 	})
 
-	// CP01 en la aplicación: el mismo evento dos veces deja un solo comprobante.
+	// En la aplicación, el mismo evento dos veces deja un solo comprobante.
 	t.Run("el mismo evento dos veces no emite dos comprobantes", func(t *testing.T) {
 		repo, proveedor, almacen := preparar(t, "")
 		emisor := aplicacion.NuevoEmisor(repo, descifradorFalso{}, proveedor, almacen, func() time.Time { return ahora })
