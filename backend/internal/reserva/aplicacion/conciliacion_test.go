@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
+
 	"github.com/andr2116d/puriy/backend/internal/reserva/aplicacion"
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
 )
@@ -69,10 +71,27 @@ func (p *pagosSinResolverEnMemoria) Cancelar(_ context.Context, pago dominio.Pag
 	return nil
 }
 
+type devolucionesEnMemoria struct {
+	pendientes []dominio.CobroPorDevolver
+	alLeer     error
+	devueltas  []string
+}
+
+func (d *devolucionesEnMemoria) DevolucionesPendientes(context.Context) ([]dominio.CobroPorDevolver, error) {
+	return d.pendientes, d.alLeer
+}
+
+func (d *devolucionesEnMemoria) Devuelta(_ context.Context, ventaID string) error {
+	d.devueltas = append(d.devueltas, ventaID)
+	return nil
+}
+
+// consultaFalsa falla la devolución de los cargos en rechazar, o todas con devolucion.
 type consultaFalsa struct {
 	cargos       map[string]dominio.Cargo
 	err          error
 	devolucion   error
+	rechazar     map[string]bool
 	consultas    int
 	devoluciones []string
 }
@@ -85,6 +104,9 @@ func (c *consultaFalsa) Consultar(_ context.Context, llave string) (dominio.Carg
 
 func (c *consultaFalsa) Devolver(_ context.Context, cargo string) error {
 	c.devoluciones = append(c.devoluciones, cargo)
+	if c.rechazar[cargo] {
+		return errors.New("la pasarela no responde")
+	}
 	return c.devolucion
 }
 
@@ -99,7 +121,7 @@ func aprobado(id string) dominio.Cargo {
 func TestResolverUnPago(t *testing.T) {
 	resolver := func(t *testing.T, pagos *pagosSinResolverEnMemoria, pasarela *consultaFalsa, pagoID string) error {
 		t.Helper()
-		return aplicacion.NuevaConciliacion(pagos, pasarela, func() time.Time { return ahora }).Resolver(t.Context(), pagoID)
+		return aplicacion.NuevaConciliacion(pagos, &devolucionesEnMemoria{}, pasarela, func() time.Time { return ahora }).Resolver(t.Context(), pagoID)
 	}
 
 	t.Run("aprobado en la pasarela se vende con su cargo", func(t *testing.T) {
@@ -232,7 +254,7 @@ func TestConciliar(t *testing.T) {
 		"p3": {ID: "chr_p3", Estado: dominio.CargoRechazado, Motivo: "Tarjeta vencida"},
 	}}
 
-	atrasados, err := aplicacion.NuevaConciliacion(pagos, pasarela, func() time.Time { return ahora }).Conciliar(t.Context())
+	atrasados, err := aplicacion.NuevaConciliacion(pagos, &devolucionesEnMemoria{}, pasarela, func() time.Time { return ahora }).Conciliar(t.Context())
 
 	if err != nil {
 		t.Fatalf("Conciliar() = %v", err)
@@ -256,7 +278,7 @@ func TestConciliarSigueConLosDemasSiUnoFalla(t *testing.T) {
 		"p2": {ID: "chr_p2", Estado: dominio.CargoRechazado, Motivo: "Fondos insuficientes"},
 	}}
 
-	_, err := aplicacion.NuevaConciliacion(pagos, pasarela, func() time.Time { return ahora }).Conciliar(t.Context())
+	_, err := aplicacion.NuevaConciliacion(pagos, &devolucionesEnMemoria{}, pasarela, func() time.Time { return ahora }).Conciliar(t.Context())
 
 	if err == nil {
 		t.Error("Conciliar() = nil, quiere el error del pago que falló")
@@ -264,4 +286,65 @@ func TestConciliarSigueConLosDemasSiUnoFalla(t *testing.T) {
 	if pagos.cancelados["p2"].estado != dominio.Rechazado {
 		t.Errorf("cancelados = %v, quiere p2 rechazado aunque p1 falló", pagos.cancelados)
 	}
+}
+
+func TestConciliarDevuelveLoQueQuedoPendienteAlAnular(t *testing.T) {
+	conciliar := func(devoluciones *devolucionesEnMemoria, pasarela *consultaFalsa) error {
+		_, err := aplicacion.NuevaConciliacion(nuevosPagosSinResolver(), devoluciones, pasarela, func() time.Time { return ahora }).Conciliar(t.Context())
+		return err
+	}
+	pendientes := []dominio.CobroPorDevolver{{VentaID: "v1", CargoID: "chr_1"}, {VentaID: "v2", CargoID: "chr_2"}}
+
+	t.Run("pide cada devolución y la anota", func(t *testing.T) {
+		devoluciones := &devolucionesEnMemoria{pendientes: pendientes}
+		pasarela := &consultaFalsa{}
+
+		if err := conciliar(devoluciones, pasarela); err != nil {
+			t.Fatalf("Conciliar() = %v", err)
+		}
+		if diff := cmp.Diff([]string{"chr_1", "chr_2"}, pasarela.devoluciones); diff != "" {
+			t.Errorf("devoluciones pedidas (-quiere +obtenido):\n%s", diff)
+		}
+		if diff := cmp.Diff([]string{"v1", "v2"}, devoluciones.devueltas); diff != "" {
+			t.Errorf("ventas anotadas como devueltas (-quiere +obtenido):\n%s", diff)
+		}
+	})
+
+	t.Run("si la pasarela falla con una, sigue con las demás y avisa el error", func(t *testing.T) {
+		devoluciones := &devolucionesEnMemoria{pendientes: pendientes}
+		pasarela := &consultaFalsa{rechazar: map[string]bool{"chr_1": true}}
+
+		if err := conciliar(devoluciones, pasarela); err == nil {
+			t.Error("Conciliar() = nil, quiere el error de la devolución que falló")
+		}
+		if diff := cmp.Diff([]string{"v2"}, devoluciones.devueltas); diff != "" {
+			t.Errorf("ventas anotadas como devueltas (-quiere +obtenido):\n%s", diff)
+		}
+	})
+
+	t.Run("sin devoluciones pendientes no llama a la pasarela", func(t *testing.T) {
+		pasarela := &consultaFalsa{}
+
+		if err := conciliar(&devolucionesEnMemoria{}, pasarela); err != nil {
+			t.Fatalf("Conciliar() = %v", err)
+		}
+		if len(pasarela.devoluciones) != 0 {
+			t.Errorf("devoluciones pedidas = %v, quiere ninguna", pasarela.devoluciones)
+		}
+	})
+
+	t.Run("si no puede leerlas, igual resuelve los pagos y avisa el error", func(t *testing.T) {
+		pagos := nuevosPagosSinResolver(enRevision("p1"))
+		pasarela := &consultaFalsa{cargos: map[string]dominio.Cargo{"p1": aprobado("p1")}}
+		devoluciones := &devolucionesEnMemoria{alLeer: errors.New("la base no responde")}
+
+		_, err := aplicacion.NuevaConciliacion(pagos, devoluciones, pasarela, func() time.Time { return ahora }).Conciliar(t.Context())
+
+		if err == nil {
+			t.Error("Conciliar() = nil, quiere el error de leer las devoluciones")
+		}
+		if pagos.vendidos["p1"] != "chr_p1" {
+			t.Errorf("vendidos = %v, quiere p1 vendido", pagos.vendidos)
+		}
+	})
 }

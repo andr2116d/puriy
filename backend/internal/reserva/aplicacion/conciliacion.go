@@ -31,6 +31,8 @@ type ConsultaDeCobros interface {
 	// Consultar busca el cobro hecho con la llave del pago. existe es falso si la pasarela no tiene
 	// ninguno.
 	Consultar(ctx context.Context, llave string) (cargo dominio.Cargo, existe bool, err error)
+	// Devolver no falla si el cargo ya estaba devuelto, así un reintento no cobra ni devuelve dos
+	// veces.
 	Devolver(ctx context.Context, cargoID string) error
 }
 
@@ -44,13 +46,14 @@ type Devoluciones interface {
 }
 
 type Conciliacion struct {
-	pagos    PagosSinResolver
-	pasarela ConsultaDeCobros
-	ahora    func() time.Time
+	pagos        PagosSinResolver
+	devoluciones Devoluciones
+	pasarela     ConsultaDeCobros
+	ahora        func() time.Time
 }
 
-func NuevaConciliacion(pagos PagosSinResolver, pasarela ConsultaDeCobros, ahora func() time.Time) *Conciliacion {
-	return &Conciliacion{pagos: pagos, pasarela: pasarela, ahora: ahora}
+func NuevaConciliacion(pagos PagosSinResolver, devoluciones Devoluciones, pasarela ConsultaDeCobros, ahora func() time.Time) *Conciliacion {
+	return &Conciliacion{pagos: pagos, devoluciones: devoluciones, pasarela: pasarela, ahora: ahora}
 }
 
 // Resolver atiende el aviso de un pago. El aviso solo dice qué pago mirar: lo que se hace sale de
@@ -71,8 +74,9 @@ func (c *Conciliacion) Resolver(ctx context.Context, pagoID string) error {
 	return c.resolver(ctx, pago)
 }
 
-// Conciliar resuelve los pagos que siguen sin resolver después de la espera, y devuelve cuántos
-// siguen así pasado el plazo, para alertar al supervisor. Un pago que falla no detiene a los demás.
+// Conciliar resuelve los pagos que siguen sin resolver después de la espera y vuelve a pedir las
+// devoluciones que fallaron al anular. Devuelve cuántos pagos siguen sin resolver pasado el plazo,
+// para alertar al supervisor. Un pago o una devolución que falla no detiene a los demás.
 func (c *Conciliacion) Conciliar(ctx context.Context) (atrasados int, err error) {
 	ahora := c.ahora()
 	pagos, err := c.pagos.SinResolver(ctx, ahora.Add(-dominio.EsperaParaConciliar))
@@ -89,7 +93,36 @@ func (c *Conciliacion) Conciliar(ctx context.Context) (atrasados int, err error)
 	if err != nil {
 		fallos = append(fallos, fmt.Errorf("contar los pagos atrasados: %w", err))
 	}
+	fallos = append(fallos, c.devolverPendientes(ctx))
 	return len(sinResolver), errors.Join(fallos...)
+}
+
+// devolverPendientes pide otra vez cada devolución que la pasarela no confirmó al anular. Si la
+// pasarela ya la había hecho, pedirla de nuevo no devuelve dos veces: el cargo ya está devuelto.
+func (c *Conciliacion) devolverPendientes(ctx context.Context) error {
+	pendientes, err := c.devoluciones.DevolucionesPendientes(ctx)
+	if err != nil {
+		return fmt.Errorf("leer las devoluciones pendientes: %w", err)
+	}
+	var fallos []error
+	for _, cobro := range pendientes {
+		if err := c.devolver(ctx, cobro); err != nil {
+			fallos = append(fallos, err)
+		}
+	}
+	return errors.Join(fallos...)
+}
+
+func (c *Conciliacion) devolver(ctx context.Context, cobro dominio.CobroPorDevolver) error {
+	conPlazo, cancelar := context.WithTimeout(ctx, dominio.PlazoDeCobro)
+	defer cancelar()
+	if err := c.pasarela.Devolver(conPlazo, cobro.CargoID); err != nil {
+		return fmt.Errorf("devolver el cobro de la venta anulada %s: %w", cobro.VentaID, err)
+	}
+	if err := c.devoluciones.Devuelta(ctx, cobro.VentaID); err != nil {
+		return fmt.Errorf("anotar la devolución de la venta %s: %w", cobro.VentaID, err)
+	}
+	return nil
 }
 
 func (c *Conciliacion) resolver(ctx context.Context, pago dominio.Pago) error {

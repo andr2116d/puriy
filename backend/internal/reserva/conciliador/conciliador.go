@@ -42,5 +42,6 @@ func Armar(ctx context.Context, variable func(string) string) (*aplicacion.Conci
 	if err != nil {
 		return nil, err
 	}
-	return aplicacion.NuevaConciliacion(postgres.NuevoRepositorio(pool), config.simulador, time.Now), nil
+	repositorio := postgres.NuevoRepositorio(pool)
+	return aplicacion.NuevaConciliacion(repositorio, repositorio, config.simulador, time.Now), nil
 }
