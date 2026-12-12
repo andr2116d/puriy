@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory } from 'vue-router'
 
@@ -28,6 +28,7 @@ async function montar(embarcar: Embarque['embarcar'] = async () => undefined) {
   const ruteador = crearRuteador({ acceso, historial: createMemoryHistory() })
   await ruteador.push('/embarque')
   const app = mount(App, {
+    attachTo: document.body,
     global: { plugins: [ruteador], provide: { [llaveAcceso as symbol]: acceso, [llaveEmbarque as symbol]: servicio } },
   })
   await flushPromises()
@@ -44,6 +45,8 @@ async function escribirYEnviar(app: Awaited<ReturnType<typeof montar>>['app'], s
 beforeEach(() => {
   setActivePinia(createPinia())
 })
+
+enableAutoUnmount(afterEach)
 
 describe('VistaEmbarque', () => {
   it('muestra el panel del agente con los campos para embarcar', async () => {
@@ -81,5 +84,30 @@ describe('VistaEmbarque', () => {
 
     expect(servicio.embarcar).not.toHaveBeenCalled()
     expect(app.find('[role="alert"]').exists()).toBe(true)
+  })
+})
+describe('VistaEmbarque con el lector de QR', () => {
+  it('explica que el código se escanea y no acepta más de lo que cabe en un QR', async () => {
+    const { app } = await montar()
+
+    expect(app.text()).toContain('Escanea el QR del boleto con el lector')
+    expect(app.text()).not.toContain('7:14')
+    expect(app.find('[data-test="codigo"]').attributes('maxlength')).toBe('256')
+  })
+
+  it.each([
+    ['embarca', async () => undefined],
+    [
+      'rechaza',
+      async () => {
+        throw new EmbarqueRechazadoError('boleto-usado')
+      },
+    ],
+  ])('cuando %s, deja el cursor en el código para el siguiente escaneo', async (_caso, embarcar) => {
+    const { app } = await montar(embarcar)
+
+    await escribirYEnviar(app, '12', escaneado)
+
+    expect(document.activeElement).toBe(app.find('[data-test="codigo"]').element)
   })
 })
