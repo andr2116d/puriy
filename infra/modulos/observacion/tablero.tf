@@ -8,7 +8,7 @@ locals {
     [for alarma in values(aws_cloudwatch_metric_alarm.servicios) : alarma.arn],
     [for alarma in values(aws_cloudwatch_metric_alarm.funciones) : alarma.arn],
     [for alarma in values(aws_cloudwatch_metric_alarm.colas_errores) : alarma.arn],
-    [aws_cloudwatch_metric_alarm.pagos_en_revision.arn, aws_cloudwatch_metric_alarm.ventas_fallidas.arn, aws_cloudwatch_metric_alarm.comprobantes_atrasados.arn, aws_cloudwatch_metric_alarm.panel_lento.arn],
+    [aws_cloudwatch_metric_alarm.pagos_en_revision.arn, aws_cloudwatch_metric_alarm.ventas_fallidas.arn, aws_cloudwatch_metric_alarm.devolucion_pendiente.arn, aws_cloudwatch_metric_alarm.comprobantes_atrasados.arn, aws_cloudwatch_metric_alarm.panel_lento.arn],
     aws_cloudwatch_metric_alarm.pagos_atrasados[*].arn,
     aws_cloudwatch_metric_alarm.avisos_con_errores[*].arn,
   )
