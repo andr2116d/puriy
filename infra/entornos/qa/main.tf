@@ -135,6 +135,8 @@ module "api" {
     COGNITO_CLIENTE_PERSONAL  = module.identidad.cliente_ids["personal"]
     BUCKET_MEDIOS             = module.medios.bucket_id
     ORIGEN_FOTOS              = module.medios.origen_fotos
+    # Con la dirección de la web se arma el enlace de pago que llega por correo a quien compra por teléfono.
+    ORIGEN_WEB = "https://${local.dominio}"
     # La API firma con su rol los enlaces para bajar los boletos y los comprobantes de este bucket.
     BUCKET_DOCUMENTOS       = module.documentos.bucket_id
     LLAVE_DATOS_PERSONALES  = module.datos_personales.llave_cifrado_alias
