@@ -294,7 +294,7 @@ npm run test
 npm run build
 ```
 
-Son los mismos chequeos que corre GitHub en cada PR.
+Son los mismos chequeos que corre GitHub en cada PR. Cuando termina el pipeline, el comentario «Pasos del pipeline» del PR muestra cada paso, qué revisa, cómo terminó su último intento y cuánto tardó, con el enlace a su log; se actualiza solo cada vez que un paso termina.
 
 GitHub además revisa la infraestructura con Checkov, junto con las revisiones propias de Puriy que están en `.github/checkov`, como la que impide que un permiso del pipeline le ponga la etiqueta de su entorno a lo de otro. Para correrlo igual en local:
 
