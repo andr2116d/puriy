@@ -156,6 +156,7 @@ Cada venta confirmada tiene su boleta o su factura, y cada venta anulada su nota
 - **Tipo**: con RUC sale factura en la serie `F001`; sin RUC, boleta en `B001` a nombre del primer pasajero, porque la compra no pide el documento de quien paga. La nota de crédito usa la serie del comprobante que anula. El pasaje va exonerado de IGV.
 - **Números**: la Lambda bloquea la venta y sube el contador de su serie en la misma transacción que deja el comprobante «en emisión», así varias Lambdas a la vez toman números seguidos y un evento repetido encuentra el comprobante que ya tiene.
 - **Archivos**: el PDF, el XML y la constancia de SUNAT quedan en el bucket privado de documentos, bajo `ventas/<venta>/`.
+- **Aviso**: al quedar emitido, la misma transacción guarda `ComprobanteEmitido` con la venta, el tipo y la ruta del PDF, en el grupo FIFO de la venta. Lo espera el correo, que sale cuando ya están los boletos y el comprobante; marcarlo emitido otra vez no repite el aviso.
 - **Reintentos**: lo que falla vuelve a la cola esperando 30 s, 1, 2 y 4 minutos. Al quinto intento pasa a la cola de errores, y su alarma suena con el primer mensaje.
 - **Proveedor**: es simulado y no sale a internet; la credencial igual se lee de Secrets Manager, como la de uno real. Para ver los reintentos en local, levanta la infra con el proveedor caído:
 
