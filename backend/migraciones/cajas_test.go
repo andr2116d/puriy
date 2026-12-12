@@ -62,6 +62,11 @@ func TestArqueos(t *testing.T) {
 		quiereCodigo(t, ejecutar(t, pool, contar, caja, "cheque"), codigoRestriccion)
 	})
 
+	t.Run("lo devuelto no puede ser menos que nada", func(t *testing.T) {
+		const devolver = "INSERT INTO arqueos (caja_id, medio, vendido_centimos, devuelto_centimos, contado_centimos) VALUES ($1, 'yape', 0, $2, 0)"
+		quiereCodigo(t, ejecutar(t, pool, devolver, caja, -1), codigoRestriccion)
+	})
+
 	t.Run("la API no corrige un arqueo", func(t *testing.T) {
 		quiereCodigo(t, ejecutar(t, pool, "UPDATE arqueos SET contado_centimos = 0 WHERE caja_id = $1", caja), codigoSinPrivilegios)
 		quiereCodigo(t, ejecutar(t, pool, "DELETE FROM arqueos WHERE caja_id = $1", caja), codigoSinPrivilegios)
