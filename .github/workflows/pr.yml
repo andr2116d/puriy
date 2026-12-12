@@ -56,6 +56,8 @@ jobs:
     with:
       desde: ${{ github.event.pull_request.base.sha }}
       hasta: ${{ github.event.pull_request.head.sha }}
+      # Un fork puede llamar dev a su rama: solo cuenta como promoción la que sale de este repo.
+      promocion: ${{ github.event.pull_request.head.repo.full_name == github.repository && ((github.head_ref == 'dev' && github.base_ref == 'qa') || (github.head_ref == 'qa' && github.base_ref == 'main')) }}
 
   secretos:
     name: Secretos
