@@ -39,7 +39,7 @@ variables {
   funcion_arn = "arn:aws:lambda:sa-east-1:123456789012:function:puriy-project-dev-generar-manifiesto"
 }
 
-run "los_horarios_de_cada_salida_viven_en_un_grupo_del_entorno" {
+run "el_horario_vive_en_un_grupo_del_entorno" {
   command = plan
 
   assert {
@@ -48,12 +48,36 @@ run "los_horarios_de_cada_salida_viven_en_un_grupo_del_entorno" {
   }
 }
 
-run "el_grupo_de_horarios_sale_del_modulo" {
+run "un_solo_horario_cierra_los_embarques_cada_5_minutos" {
   command = plan
 
   assert {
-    condition     = output.grupo_horarios_name == "puriy-project-dev-embarque"
-    error_message = "El módulo debe entregar el nombre del grupo, porque la API lo necesita para crear el horario de cada salida."
+    condition     = aws_scheduler_schedule.cerrar.group_name == "puriy-project-dev-embarque" && aws_scheduler_schedule.cerrar.name == "puriy-project-dev-cerrar-embarques"
+    error_message = "El horario debe vivir en el grupo del entorno, porque el rol solo se asume para los horarios de ese grupo."
+  }
+
+  assert {
+    condition     = aws_scheduler_schedule.cerrar.schedule_expression == "rate(5 minutes)" && aws_scheduler_schedule.cerrar.flexible_time_window[0].mode == "OFF"
+    error_message = "El horario debe invocar la función cada 5 minutos exactos: un embarque se cierra entre 10 y 15 minutos después de la última parada."
+  }
+
+  assert {
+    condition     = aws_scheduler_schedule.cerrar.target[0].arn == var.funcion_arn && aws_scheduler_schedule.cerrar.target[0].retry_policy[0].maximum_retry_attempts == 0
+    error_message = "El horario debe invocar la función generar-manifiesto sin reintentos: la siguiente vuelta llega a los 5 minutos y revisa lo mismo."
+  }
+}
+
+run "lo_que_el_horario_no_logra_invocar_queda_en_la_cola_de_errores" {
+  command = apply
+
+  assert {
+    condition     = aws_scheduler_schedule.cerrar.target[0].dead_letter_config[0].arn == aws_sqs_queue.errores.arn && aws_scheduler_schedule.cerrar.target[0].role_arn == aws_iam_role.horarios.arn
+    error_message = "El horario debe invocar con el rol del módulo y dejar en la cola de errores lo que no logra entregar."
+  }
+
+  assert {
+    condition     = output.horario_name == "puriy-project-dev-cerrar-embarques"
+    error_message = "El módulo debe entregar el nombre del horario."
   }
 }
 
@@ -76,7 +100,7 @@ run "la_cola_de_errores_sale_del_modulo" {
 
   assert {
     condition     = output.cola_errores_arn == "arn:aws:sqs:sa-east-1:123456789012:puriy-project-dev-embarque-errores"
-    error_message = "El módulo debe entregar la cola, porque la API se la pasa a cada horario como destino de los fallos."
+    error_message = "El módulo debe entregar la cola, para vigilar los avisos de cierre que no se entregaron."
   }
 }
 
@@ -101,11 +125,6 @@ run "el_rol_de_los_horarios_invoca_la_funcion_y_registra_los_fallos" {
   assert {
     condition     = alltrue([for s in data.aws_iam_policy_document.permisos.statement : !contains(tolist(s.resources), "*")])
     error_message = "Ningún permiso del rol debe aplicar a todos los recursos."
-  }
-
-  assert {
-    condition     = output.rol_horarios_arn == "arn:aws:iam::123456789012:role/puriy-project-dev-embarque-horarios"
-    error_message = "El módulo debe entregar el rol, porque la API se lo pasa a cada horario que crea."
   }
 }
 
