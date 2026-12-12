@@ -62,7 +62,7 @@ func (verificador) Verificar(context.Context, string) (identidad.Identidad, erro
 
 func llamar(apartados *apartadosEnMemoria, metodo, ruta, cuerpo string, cabeceras map[string]string) *httptest.ResponseRecorder {
 	ruteador := http.NewServeMux()
-	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificador{}), httpapi.Servicios{Apartados: apartados, Datos: datos, Pagos: pagos, Consultas: consultas}, func() time.Time { return ahora })
+	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificador{}), httpapi.Servicios{Apartados: apartados, Datos: datos, Pagos: pagos, Consultas: consultas}, 0, func() time.Time { return ahora })
 	r := httptest.NewRequest(metodo, ruta, strings.NewReader(cuerpo))
 	for nombre, valor := range cabeceras {
 		r.Header.Set(nombre, valor)

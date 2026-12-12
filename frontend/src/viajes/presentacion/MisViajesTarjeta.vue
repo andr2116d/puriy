@@ -49,5 +49,11 @@ const asientos = computed(
         {{ formatearSoles(viaje.totalCentimos) }}
       </p>
     </div>
+    <div
+      v-if="$slots.default"
+      class="border-t border-noche/10 pt-5 sm:col-span-2"
+    >
+      <slot />
+    </div>
   </article>
 </template>

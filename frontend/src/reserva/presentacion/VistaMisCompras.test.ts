@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -17,11 +17,20 @@ const hecha: CompraHecha = {
   asientos: [12, 13],
   totalCentimos: 9000,
   anulada: false,
+  documentos: { boletosListos: [], comprobanteListo: false },
 }
 
 function consultasFalsas(respuesta: () => Promise<CompraHecha> = async () => hecha) {
-  return { buscarCompra: vi.fn<Consultas['buscarCompra']>(respuesta) }
+  return {
+    buscarCompra: vi.fn<Consultas['buscarCompra']>(respuesta),
+    descargar: vi.fn<Consultas['descargar']>(async () => 'https://documentos.s3/boleto?firma'),
+  }
 }
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 async function montar(consultas: ReturnType<typeof consultasFalsas>) {
   const vacia = { template: '<div />' }
@@ -140,5 +149,47 @@ describe('VistaMisCompras', () => {
     responder({ ...hecha, codigo: 'ZZZZZZ' })
     await flushPromises()
     expect(vista.get('[data-test="boleto"]').text()).toContain('ZZZZZZ')
+  })
+
+  it('baja el boleto listo con el código y el documento de la compra que se ve', async () => {
+    const abrir = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+    const consultas = consultasFalsas(async () => ({ ...hecha, documentos: { boletosListos: [12], comprobanteListo: true } }))
+    const vista = await montar(consultas)
+    await buscar(vista)
+    await vista.get('[name="codigo"]').setValue('OTRO99')
+
+    await vista.get('[data-test="descargar-boleto-12"]').trigger('click')
+    await flushPromises()
+
+    expect(consultas.descargar).toHaveBeenCalledWith(
+      { codigo: 'k7q2mp', tipoDocumento: 'DNI', numeroDocumento: '45678912' },
+      { archivo: 'boleto', asiento: 12 },
+    )
+    expect(abrir).toHaveBeenCalledWith('https://documentos.s3/boleto?firma')
+  })
+
+  it('una compra anulada solo ofrece el comprobante', async () => {
+    const vista = await montar(consultasFalsas(async () => ({ ...hecha, anulada: true })))
+
+    await buscar(vista)
+
+    expect(vista.find('[data-test="descargar-boleto-12"]').exists()).toBe(false)
+    expect(vista.find('[data-test="descargar-comprobante"]').exists()).toBe(true)
+  })
+
+  it('mientras el boleto se prepara vuelve a revisar la compra y activa el botón cuando está listo', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const consultas = consultasFalsas()
+    const vista = await montar(consultas)
+    await buscar(vista)
+    expect(vista.get('[data-test="descargar-boleto-12"]').attributes('disabled')).toBeDefined()
+    consultas.buscarCompra.mockResolvedValue({ ...hecha, documentos: { boletosListos: [12, 13], comprobanteListo: true } })
+
+    await vi.advanceTimersByTimeAsync(5000)
+    await flushPromises()
+
+    expect(consultas.buscarCompra).toHaveBeenCalledTimes(2)
+    expect(consultas.buscarCompra).toHaveBeenLastCalledWith({ codigo: 'k7q2mp', tipoDocumento: 'DNI', numeroDocumento: '45678912' })
+    expect(vista.get('[data-test="descargar-boleto-12"]').attributes('disabled')).toBeUndefined()
   })
 })

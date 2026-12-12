@@ -47,7 +47,7 @@ func (verificadorDeRoles) Verificar(_ context.Context, token string) (identidad.
 
 func pedirAnulacion(anulaciones *anulacionesEnMemoria, token, cuerpo string) *httptest.ResponseRecorder {
 	ruteador := http.NewServeMux()
-	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificadorDeRoles{}), httpapi.Servicios{Anulaciones: anulaciones}, func() time.Time { return ahora })
+	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificadorDeRoles{}), httpapi.Servicios{Anulaciones: anulaciones}, 0, func() time.Time { return ahora })
 	r := httptest.NewRequest(http.MethodPost, "/api/ventas/v-1/anulacion", strings.NewReader(cuerpo))
 	if token != "" {
 		r.Header.Set("Authorization", "Bearer "+token)

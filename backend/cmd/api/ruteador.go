@@ -12,20 +12,16 @@ import (
 	reservahttp "github.com/andr2116d/puriy/backend/internal/reserva/httpapi"
 )
 
-// rutasDeCuentas son la creación de cuentas y cuántos saltos de confianza tiene X-Forwarded-For.
-type rutasDeCuentas struct {
-	cuentas           cuentahttp.Cuentas
-	proxiesConfiables int
-}
-
-func nuevoRuteador(autorizacion *aplicacion.Autorizacion, programacion programacionhttp.Servicios, busqueda busquedahttp.Servicios, reserva reservahttp.Servicios, cuentas rutasDeCuentas) http.Handler {
+// nuevoRuteador recibe cuántos saltos de confianza tiene X-Forwarded-For, con los que las rutas
+// abiertas cuentan los intentos de cada conexión.
+func nuevoRuteador(autorizacion *aplicacion.Autorizacion, programacion programacionhttp.Servicios, busqueda busquedahttp.Servicios, reserva reservahttp.Servicios, cuentas cuentahttp.Cuentas, proxiesConfiables int) http.Handler {
 	ruteador := http.NewServeMux()
 	ruteador.HandleFunc("GET /api/salud", salud)
 	httpapi.Registrar(ruteador, autorizacion)
 	programacionhttp.Registrar(ruteador, autorizacion, programacion)
 	busquedahttp.Registrar(ruteador, busqueda)
-	reservahttp.Registrar(ruteador, autorizacion, reserva, time.Now)
-	cuentahttp.Registrar(ruteador, cuentas.cuentas, cuentas.proxiesConfiables)
+	reservahttp.Registrar(ruteador, autorizacion, reserva, proxiesConfiables, time.Now)
+	cuentahttp.Registrar(ruteador, cuentas, proxiesConfiables)
 	return ruteador
 }
 

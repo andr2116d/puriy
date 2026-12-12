@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/andr2116d/puriy/backend/internal/reserva/dominio"
@@ -74,6 +75,20 @@ func TestMisViajes(t *testing.T) {
 		}
 	})
 
+	t.Run("dice qué boletos y si el comprobante ya se pueden bajar", func(t *testing.T) {
+		if viaje := leer(t, dominio.ViajesProximos, ahora, 10, 0)[codigoPagada]; !cmp.Equal(viaje.Documentos, dominio.Documentos{BoletosListos: []int{}}) {
+			t.Errorf("antes de generarlos, documentos = %+v, quiere nada listo", viaje.Documentos)
+		}
+		conBoleto(t, pool, pagada, 1)
+		conComprobanteEmitido(t, pool, pagada)
+
+		viaje := leer(t, dominio.ViajesProximos, ahora, 10, 0)[codigoPagada]
+
+		if quiere := (dominio.Documentos{BoletosListos: []int{1}, ComprobanteListo: true}); !cmp.Equal(viaje.Documentos, quiere) {
+			t.Errorf("documentos = %+v, quiere %+v", viaje.Documentos, quiere)
+		}
+	})
+
 	t.Run("dice si el viaje está pagado, anulado o embarcado", func(t *testing.T) {
 		viajes := leer(t, dominio.ViajesProximos, ahora, 10, 0)
 		quiere := map[string]dominio.EstadoDeViaje{
@@ -139,6 +154,9 @@ func TestMiViaje(t *testing.T) {
 		}
 		if viaje.Origen == "" || viaje.Destino == "" || viaje.SaleEn.IsZero() {
 			t.Errorf("MiViaje() = %+v, quiere origen, destino y hora", viaje)
+		}
+		if !cmp.Equal(viaje.Documentos, dominio.Documentos{BoletosListos: []int{}}) {
+			t.Errorf("MiViaje() documentos = %+v, quiere nada listo", viaje.Documentos)
 		}
 	})
 

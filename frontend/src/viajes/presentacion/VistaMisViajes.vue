@@ -3,6 +3,7 @@ import EncabezadoSitio from '@/acceso/presentacion/EncabezadoSitio.vue'
 import MensajeError from '@/acceso/presentacion/MensajeError.vue'
 import { usePanel } from '@/acceso/presentacion/usePanel'
 import BasePortada from '@/ui/BasePortada.vue'
+import MisViajesDescargas from './MisViajesDescargas.vue'
 import MisViajesPestanas from './MisViajesPestanas.vue'
 import MisViajesResumen from './MisViajesResumen.vue'
 import MisViajesTarjeta from './MisViajesTarjeta.vue'
@@ -71,7 +72,9 @@ const { resumen, error: errorResumen } = useMiResumen()
           v-for="viaje in viajes"
           :key="viaje.codigo"
           :viaje="viaje"
-        />
+        >
+          <MisViajesDescargas :viaje="viaje" />
+        </MisViajesTarjeta>
         <button
           v-if="hayMas"
           type="button"

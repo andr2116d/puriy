@@ -26,6 +26,7 @@ func completas() map[string]string {
 		"BASE_DATOS_USUARIO":        "puriy_api",
 		"BASE_DATOS_TLS":            "true",
 		"BUCKET_MEDIOS":             "puriy-project-dev-medios",
+		"BUCKET_DOCUMENTOS":         "puriy-project-dev-documentos-123456789012",
 		"ORIGEN_FOTOS":              "https://d123.cloudfront.net",
 		"LLAVE_DATOS_PERSONALES":    "alias/puriy-project-dev-datos-personales",
 		"LLAVE_HUELLA_DOCUMENTOS":   "alias/puriy-project-dev-datos-personales-huella",
@@ -63,11 +64,12 @@ func TestLeerConfiguracion(t *testing.T) {
 			Usuario: "puriy_api",
 			TLS:     true,
 		},
-		bucketMedios: "puriy-project-dev-medios",
-		origenFotos:  "https://d123.cloudfront.net",
-		llaveDatos:   "alias/puriy-project-dev-datos-personales",
-		llaveHuella:  "alias/puriy-project-dev-datos-personales-huella",
-		llaveFirma:   "alias/puriy-project-dev-documentos-firma",
+		bucketMedios:     "puriy-project-dev-medios",
+		bucketDocumentos: "puriy-project-dev-documentos-123456789012",
+		origenFotos:      "https://d123.cloudfront.net",
+		llaveDatos:       "alias/puriy-project-dev-datos-personales",
+		llaveHuella:      "alias/puriy-project-dev-datos-personales-huella",
+		llaveFirma:       "alias/puriy-project-dev-documentos-firma",
 		cuentas: configuracionCuentas{
 			grupoPasajeros:   "sa-east-1_Pasajeros",
 			clientePasajeros: "cliente-pasajeros",
@@ -142,8 +144,8 @@ func TestLeerConfiguracionProxiesConfiables(t *testing.T) {
 
 			obtenida, err := leerConfiguracion(variables(valores))
 
-			if err != nil || obtenida.cuentas.proxiesConfiables != p.quiere {
-				t.Errorf("leerConfiguracion() proxies = %d, %v; quiere %d", obtenida.cuentas.proxiesConfiables, err, p.quiere)
+			if err != nil || obtenida.proxiesConfiables != p.quiere {
+				t.Errorf("leerConfiguracion() proxies = %d, %v; quiere %d", obtenida.proxiesConfiables, err, p.quiere)
 			}
 		})
 	}

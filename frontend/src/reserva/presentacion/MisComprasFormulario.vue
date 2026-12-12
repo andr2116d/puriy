@@ -35,7 +35,7 @@ const emit = defineEmits<{ buscar: [] }>()
       spellcheck="false"
       class="font-semibold tracking-[0.3em] uppercase placeholder:tracking-[0.3em]"
     />
-    <div class="grid gap-4 sm:grid-cols-[minmax(0,11rem)_1fr]">
+    <div class="grid gap-4 sm:max-lg:grid-cols-[auto_minmax(0,1fr)]">
       <CampoDocumento
         v-model:tipo="consulta.tipoDocumento"
         v-model:numero="consulta.numeroDocumento"

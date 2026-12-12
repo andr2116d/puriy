@@ -12,6 +12,16 @@ import (
 // probando.
 var ErrCompraNoEncontrada = errors.New("no hay una compra con ese código y documento")
 
+// Una conexión que falla MaximoIntentosFallidos veces en VentanaDeIntentos espera BloqueoPorIntentos
+// para volver a buscar, así nadie prueba códigos y documentos al azar hasta dar con una compra.
+const (
+	MaximoIntentosFallidos = 10
+	VentanaDeIntentos      = time.Hour
+	BloqueoPorIntentos     = 15 * time.Minute
+)
+
+var ErrDemasiadosIntentos = errors.New("demasiados intentos fallidos desde esta conexión")
+
 var formatoCodigo = regexp.MustCompile(`^[A-Z0-9]{6}$`)
 
 // Consulta es lo que da quien compró sin cuenta para encontrar su compra: el código de reserva y el
@@ -47,4 +57,5 @@ type CompraHecha struct {
 	Asientos      []int
 	TotalCentimos int64
 	Anulada       bool
+	Documentos    Documentos
 }

@@ -18,10 +18,11 @@ function viaje(codigo: string): Viaje {
     asientos: [1],
     totalCentimos: 5000,
     estado: 'pagado',
+    documentos: { boletosListos: [], comprobanteListo: false },
   }
 }
 
-async function montar(servicio: Viajes) {
+async function montar(servicio: Pick<Viajes, 'misViajes'>) {
   let uso!: ReturnType<typeof useMisViajes>
   const Arnes = defineComponent({
     setup() {

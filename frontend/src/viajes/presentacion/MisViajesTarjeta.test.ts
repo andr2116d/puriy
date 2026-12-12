@@ -14,6 +14,7 @@ const viaje: Viaje = {
   asientos: [4, 5],
   totalCentimos: 18050,
   estado: 'pagado',
+  documentos: { boletosListos: [], comprobanteListo: false },
 }
 
 function montar(cambios: Partial<Viaje> = {}) {

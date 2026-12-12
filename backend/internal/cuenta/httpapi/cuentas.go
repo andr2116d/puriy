@@ -7,10 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"net"
 	"net/http"
-	"strings"
 
+	accesohttp "github.com/andr2116d/puriy/backend/internal/acceso/httpapi"
 	"github.com/andr2116d/puriy/backend/internal/cuenta/dominio"
 )
 
@@ -94,19 +93,7 @@ func (m manejador) reenviar(w http.ResponseWriter, r *http.Request) {
 // conexion es la IP de quien pide. Las IP que agregan los saltos de confianza van al final de
 // X-Forwarded-For; lo que esté a la izquierda pudo escribirlo cualquiera.
 func (m manejador) conexion(r *http.Request) string {
-	if m.proxies > 0 {
-		saltos := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
-		if len(saltos) >= m.proxies {
-			if ip := strings.TrimSpace(saltos[len(saltos)-m.proxies]); ip != "" {
-				return ip
-			}
-		}
-	}
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return ip
+	return accesohttp.Conexion(r, m.proxies)
 }
 
 func leer(w http.ResponseWriter, r *http.Request, destino any) bool {
