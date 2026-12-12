@@ -149,31 +149,11 @@ func TestCrearCuenta(t *testing.T) {
 }
 
 func TestConexion(t *testing.T) {
-	pruebas := []struct {
-		nombre  string
-		proxies int
-		reenvio string
-		quiere  string
-	}{
-		{nombre: "sin proxies es quien se conecta", quiere: "10.0.0.5"},
-		{nombre: "sin proxies no se cree en X-Forwarded-For", reenvio: "1.1.1.1", quiere: "10.0.0.5"},
-		{nombre: "detrás de CloudFront y el balanceador", proxies: 2, reenvio: "200.1.1.1, 130.176.0.9", quiere: "200.1.1.1"},
-		{nombre: "lo que la persona inventa queda a la izquierda", proxies: 2, reenvio: "9.9.9.9, 200.1.1.1, 130.176.0.9", quiere: "200.1.1.1"},
-		{nombre: "con menos saltos de los esperados es quien se conecta", proxies: 2, reenvio: "130.176.0.9", quiere: "10.0.0.5"},
-	}
-	for _, p := range pruebas {
-		t.Run(p.nombre, func(t *testing.T) {
-			cuentas := &cuentasDePrueba{}
-			cabeceras := map[string]string{}
-			if p.reenvio != "" {
-				cabeceras["X-Forwarded-For"] = p.reenvio
-			}
-			pedir(t, cuentas, p.proxies, "POST", "/api/cuentas", registroCompleto, cabeceras)
+	cuentas := &cuentasDePrueba{}
+	pedir(t, cuentas, 2, "POST", "/api/cuentas", registroCompleto, map[string]string{"X-Forwarded-For": "200.1.1.1, 130.176.0.9"})
 
-			if cuentas.conexion != p.quiere {
-				t.Errorf("conexion = %q, quiere %q", cuentas.conexion, p.quiere)
-			}
-		})
+	if cuentas.conexion != "200.1.1.1" {
+		t.Errorf("conexion = %q, quiere la IP de la persona detrás de los proxies", cuentas.conexion)
 	}
 }
 

@@ -13,6 +13,29 @@ data "aws_iam_policy_document" "llave" {
       identifiers = ["arn:aws:iam::${data.aws_caller_identity.this.account_id}:root"]
     }
   }
+
+  # La API firma los enlaces de descarga con su rol, así que quien baja un archivo descifra con ese
+  # permiso, y solo a través de S3.
+  dynamic "statement" {
+    for_each = var.rol_api_arn == null ? [] : [var.rol_api_arn]
+
+    content {
+      sid       = "LaApiDescifraLoQueSeDescarga"
+      actions   = ["kms:Decrypt"]
+      resources = ["*"]
+
+      principals {
+        type        = "AWS"
+        identifiers = [statement.value]
+      }
+
+      condition {
+        test     = "StringEquals"
+        variable = "kms:ViaService"
+        values   = ["s3.${data.aws_region.this.region}.amazonaws.com"]
+      }
+    }
+  }
 }
 
 resource "aws_kms_key" "this" {
@@ -65,6 +88,23 @@ data "aws_iam_policy_document" "bucket" {
       test     = "NumericLessThan"
       variable = "s3:TlsVersion"
       values   = ["1.2"]
+    }
+  }
+
+  # Los enlaces de descarga sirven solo para el PDF del boleto y el del comprobante: el XML firmado y
+  # la constancia de SUNAT no salen del bucket.
+  dynamic "statement" {
+    for_each = var.rol_api_arn == null ? [] : [var.rol_api_arn]
+
+    content {
+      sid       = "LaApiFirmaLasDescargas"
+      actions   = ["s3:GetObject"]
+      resources = ["${aws_s3_bucket.this.arn}/${local.prefijo_boletos}*", "${aws_s3_bucket.this.arn}/${local.prefijo_ventas}*.pdf"]
+
+      principals {
+        type        = "AWS"
+        identifiers = [statement.value]
+      }
     }
   }
 }

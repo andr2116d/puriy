@@ -13,7 +13,9 @@ services:
       - datos-postgres:/var/lib/postgresql
       - ./infra/entornos/local/postgres/inicio.sql:/docker-entrypoint-initdb.d/inicio.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U puriy -d puriy"]
+      # Con el volumen vacío, PostgreSQL crea los usuarios atendiendo solo por su socket y después se
+      # reinicia. Se pregunta por la red para que las migraciones no arranquen antes de ese reinicio.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U puriy -d puriy"]
       interval: 2s
       timeout: 5s
       retries: 30
@@ -133,6 +135,8 @@ services:
       BASE_DATOS_CONTRASENA: puriy_api
       BASE_DATOS_TLS: "false"
       BUCKET_MEDIOS: puriy-project-local-medios-000000000000
+      # Los boletos y los comprobantes se bajan con un enlace firmado contra el S3 de LocalStack.
+      BUCKET_DOCUMENTOS: puriy-project-local-documentos-000000000000
       # En local las fotos se sirven desde el S3 de LocalStack, que no pide firma para leerlas.
       ORIGEN_FOTOS: http://puriy-project-local-medios-000000000000.s3.localhost.localstack.cloud:4566
       DATOS_DE_EJEMPLO: "true"

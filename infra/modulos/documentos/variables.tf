@@ -23,7 +23,7 @@ variable "proteccion_borrado_habilitada" {
 
 variable "rol_api_arn" {
   type        = string
-  description = "Rol de la tarea de la API, que verifica la firma del QR de cada boleto al embarcar. En local, donde la API no corre en AWS, null."
+  description = "Rol de la tarea de la API, que verifica la firma del QR de cada boleto al embarcar y firma los enlaces para bajar los boletos y los comprobantes. En local, donde la API no corre en AWS, null."
   default     = null
 
   validation {

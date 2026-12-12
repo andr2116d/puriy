@@ -23,6 +23,14 @@ type viajeDeCuenta struct {
 	Asientos      []int                 `json:"asientos"`
 	TotalCentimos int64                 `json:"totalCentimos"`
 	Estado        dominio.EstadoDeViaje `json:"estado"`
+	Documentos    documentos            `json:"documentos"`
+}
+
+func viajeDe(v dominio.Viaje) viajeDeCuenta {
+	return viajeDeCuenta{
+		Codigo: v.Codigo, Origen: v.Origen, Destino: v.Destino, SaleEn: v.SaleEn, Asientos: v.Asientos,
+		TotalCentimos: v.TotalCentimos, Estado: v.Estado, Documentos: documentosDe(v.Documentos),
+	}
 }
 
 // misViajes lista las ventas de quien tiene sesión. La cuenta sale del token verificado: nadie ve
@@ -50,7 +58,7 @@ func (m manejador) misViajes(w http.ResponseWriter, r *http.Request) {
 	}
 	viajes := make([]viajeDeCuenta, len(encontrada.Viajes))
 	for i, v := range encontrada.Viajes {
-		viajes[i] = viajeDeCuenta(v)
+		viajes[i] = viajeDe(v)
 	}
 	responder(w, r, http.StatusOK, map[string]any{"viajes": viajes, "hayMas": encontrada.HayMas})
 }
@@ -67,5 +75,5 @@ func (m manejador) unViaje(w http.ResponseWriter, r *http.Request) {
 		responderError(w, r, err)
 		return
 	}
-	responder(w, r, http.StatusOK, viajeDeCuenta(viaje))
+	responder(w, r, http.StatusOK, viajeDe(viaje))
 }

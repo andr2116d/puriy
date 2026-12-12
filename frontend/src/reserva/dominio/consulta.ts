@@ -1,5 +1,7 @@
 import { revisarDocumento, type TipoDocumento } from '@/persona/dominio/persona'
 
+import type { Documentos } from './documentos'
+
 // Consulta es lo que pide «Mis compras» sin cuenta: el código de reserva y el documento de quien
 // compró. Los dos juntos protegen la compra, porque el código solo se adivina con muchos intentos.
 export interface Consulta {
@@ -16,6 +18,7 @@ export interface CompraHecha {
   asientos: number[]
   totalCentimos: number
   anulada: boolean
+  documentos: Documentos
 }
 
 export const consultaVacia = (): Consulta => ({ codigo: '', tipoDocumento: 'DNI', numeroDocumento: '' })

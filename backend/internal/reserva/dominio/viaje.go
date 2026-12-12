@@ -32,6 +32,7 @@ type Viaje struct {
 	Asientos      []int
 	TotalCentimos int64
 	Estado        EstadoDeViaje
+	Documentos    Documentos
 }
 
 // ErrConsultaInvalida es una página o unos viajes que no existen: se rechazan sin ir a la base.

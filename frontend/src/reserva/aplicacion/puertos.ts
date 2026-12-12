@@ -1,4 +1,5 @@
 import type { CompraHecha, Consulta } from '../dominio/consulta'
+import type { Descarga } from '../dominio/documentos'
 import type { Asiento, Compra, TramoDeSalida } from '../dominio/mapa'
 import type { Pago } from '../dominio/pago'
 import type { Persona, Viajeros } from '../dominio/viajeros'
@@ -52,4 +53,5 @@ export interface SesionesDeCompra {
 
 export interface ApiConsultas {
   buscarCompra(consulta: Consulta): Promise<CompraHecha>
+  descargar(consulta: Consulta, descarga: Descarga): Promise<string>
 }

@@ -112,6 +112,7 @@ describe('apiReserva pagos', () => {
       asientos: [12, 13],
       totalCentimos: 9000,
       anulada: false,
+      documentos: { boletosListos: [12], comprobanteListo: false },
     })
     const consulta = { codigo: 'K7Q2MP', tipoDocumento: 'DNI' as const, numeroDocumento: '45678912' }
 
@@ -125,6 +126,7 @@ describe('apiReserva pagos', () => {
       asientos: [12, 13],
       totalCentimos: 9000,
       anulada: false,
+      documentos: { boletosListos: [12], comprobanteListo: false },
     })
     expect(pedir.mock.calls[0]?.[0]).toBe('/api/mis-compras')
     expect(pedir.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', body: JSON.stringify(consulta) })
@@ -137,6 +139,52 @@ describe('apiReserva pagos', () => {
     await expect(crearApiReserva().buscarCompra({ codigo: 'K7Q2MP', tipoDocumento: 'DNI', numeroDocumento: '40000001' })).rejects.toMatchObject({
       codigo: 'compra-no-encontrada',
     })
+  })
+
+  it('pide el enlace de un archivo con los datos en el cuerpo y sin la sesión del navegador', async () => {
+    const pedir = responder(200, { enlace: 'https://documentos.s3/boleto?firma' })
+    const consulta = { codigo: 'K7Q2MP', tipoDocumento: 'DNI' as const, numeroDocumento: '45678912' }
+
+    const enlace = await crearApiReserva().descargar(consulta, { archivo: 'boleto', asiento: 12 })
+
+    expect(enlace).toBe('https://documentos.s3/boleto?firma')
+    expect(pedir.mock.calls[0]?.[0]).toBe('/api/mis-compras/descarga')
+    expect(pedir.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', body: JSON.stringify({ ...consulta, archivo: 'boleto', asiento: 12 }) })
+    expect(pedir.mock.calls[0]?.[1]?.headers).not.toHaveProperty('X-Sesion-Compra')
+  })
+
+  it('avisa el archivo que todavía se prepara', async () => {
+    responder(409, { codigo: 'archivo-en-preparacion', error: 'Todavía se está preparando.' })
+
+    await expect(
+      crearApiReserva().descargar({ codigo: 'K7Q2MP', tipoDocumento: 'DNI', numeroDocumento: '45678912' }, { archivo: 'comprobante' }),
+    ).rejects.toMatchObject({ codigo: 'archivo-en-preparacion' })
+  })
+
+  it.each([
+    ['no trae el enlace', {}],
+    ['trae un enlace que no es una dirección web', { enlace: 'javascript:alert(1)' }],
+  ])('rechaza una descarga que %s', async (_caso, cuerpo) => {
+    responder(200, cuerpo)
+
+    await expect(
+      crearApiReserva().descargar({ codigo: 'K7Q2MP', tipoDocumento: 'DNI', numeroDocumento: '45678912' }, { archivo: 'comprobante' }),
+    ).rejects.toThrow('enlace de descarga')
+  })
+
+  it('rechaza una compra sin saber qué archivos están listos', async () => {
+    responder(200, {
+      codigo: 'K7Q2MP',
+      origen: 'Lima',
+      destino: 'Trujillo',
+      saleEn: '2027-01-10T20:00:00-05:00',
+      asientos: [12],
+      totalCentimos: 4500,
+      anulada: false,
+      documentos: { boletosListos: ['12'], comprobanteListo: false },
+    })
+
+    await expect(crearApiReserva().buscarCompra({ codigo: 'K7Q2MP', tipoDocumento: 'DNI', numeroDocumento: '45678912' })).rejects.toThrow('datos incompletos de la compra')
   })
 
   it('rechaza una compra con datos incompletos', async () => {

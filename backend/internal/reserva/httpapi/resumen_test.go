@@ -30,7 +30,7 @@ func (r *resumenEnMemoria) Ver(_ context.Context, usuarioID string) (dominio.Res
 
 func pedirResumen(resumen *resumenEnMemoria, token string) *httptest.ResponseRecorder {
 	ruteador := http.NewServeMux()
-	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificadorDeEmbarque{}), httpapi.Servicios{Resumen: resumen}, func() time.Time { return ahora })
+	httpapi.Registrar(ruteador, acceso.NuevaAutorizacion(verificadorDeEmbarque{}), httpapi.Servicios{Resumen: resumen}, 0, func() time.Time { return ahora })
 	r := httptest.NewRequest(http.MethodGet, "/api/mis-viajes/resumen", nil)
 	if token != "" {
 		r.Header.Set("Authorization", "Bearer "+token)
