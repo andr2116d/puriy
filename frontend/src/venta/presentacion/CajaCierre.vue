@@ -50,7 +50,7 @@ function enviar() {
     >
       Tienes enlaces que todavía se pueden pagar. Siguen valiendo después del cierre y no cambian tu cuadre.
     </p>
-    <div class="grid gap-5 md:grid-cols-3">
+    <div class="grid items-start gap-5 md:grid-cols-3">
       <BaseCampo
         v-for="medio in mediosDeCaja"
         :key="medio"

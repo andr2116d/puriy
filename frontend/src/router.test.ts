@@ -54,6 +54,17 @@ describe('crearRuteador', () => {
     expect((await navegar('/iniciar-sesion', rol)).name).toBe(panel)
   })
 
+  it('lleva al cobro a quien vende en la terminal, con el viaje que eligió', async () => {
+    const ruta = await navegar('/viajes/7/pago?tramo=ida&sube=1&baja=2', 'agente-ventas')
+
+    expect(ruta.fullPath).toBe('/viajes/7/cobro?tramo=ida&sube=1&baja=2')
+  })
+
+  it('no deja cobrar a un pasajero ni a quien no tiene sesión', async () => {
+    expect((await navegar('/viajes/7/cobro', 'pasajero')).name).toBe('mis-viajes')
+    expect((await navegar('/viajes/7/cobro', null)).name).toBe('iniciar-sesion')
+  })
+
   it('lleva a su panel a quien ya tiene sesión y entra a crear una cuenta', async () => {
     expect((await navegar('/crear-cuenta', 'pasajero')).name).toBe('mis-viajes')
   })

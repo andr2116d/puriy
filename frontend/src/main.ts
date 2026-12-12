@@ -35,6 +35,9 @@ import { crearRuteador } from './router'
 import { crearCuentas } from './cuenta/aplicacion/cuentas'
 import { crearApiCuentas } from './cuenta/infraestructura/apiCuentas'
 import { llaveCuentas } from './cuenta/presentacion/llaveCuentas'
+import { crearVenta } from './venta/aplicacion/venta'
+import { crearApiVenta } from './venta/infraestructura/apiVenta'
+import { llaveVenta } from './venta/presentacion/llaveVenta'
 import { crearResumen } from './viajes/aplicacion/resumen'
 import { crearViajes } from './viajes/aplicacion/viajes'
 import { crearApiResumen } from './viajes/infraestructura/apiResumen'
@@ -71,6 +74,7 @@ const reserva = crearReserva({
   ...(tiempoReal ? { avisos: crearAvisosAppSync(tiempoReal) } : {}),
 })
 
+const venta = crearVenta({ api: crearApiVenta(), sesiones: acceso, reserva })
 const pasajeros = crearPasajeros({ api: crearApiPasajeros(), sesiones: acceso })
 const consultas = crearConsultas({ api: apiReserva })
 const enlaces = crearEnlaces({ api: apiReserva })
@@ -81,6 +85,7 @@ createApp(App)
   .provide(llaveBusqueda, busqueda)
   .provide(llaveReserva, reserva)
   .provide(llaveConsultas, consultas)
+  .provide(llaveVenta, venta)
   .provide(llaveEnlaces, enlaces)
   .provide(llavePasajeros, pasajeros)
   .provide(llaveCuentas, cuentas)
