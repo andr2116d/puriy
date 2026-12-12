@@ -1,8 +1,9 @@
 // Feriado de 30 minutos: la gente llega de a poco, se mantiene en el pico y se va. Mide lo que
 // vive una persona real, que primero busca viajes y luego entra a uno.
 //
-// Corre en qa, con los tamaños de prod, porque LocalStack no simula el rendimiento de AWS.
-//   k6 run -e PURIY_URL=https://qa.puriy.example pruebas/carga/carga-de-feriado.js
+// Corre en qa, que tiene la API en dos tareas como prod y un WAF que deja pasar a k6, porque
+// LocalStack no simula el rendimiento de AWS. Las rutas se crean antes desde administración:
+//   k6 run -e PURIY_URL=https://qa.puriy.andr2116d.online pruebas/carga/carga-de-feriado.js
 // Para revisarlo contra la API local, con menos gente y menos tiempo:
 //   k6 run -e PURIY_URL=http://localhost:8080 -e PERSONAS=20 -e SUBIDA=10s -e PICO=30s -e BAJADA=10s pruebas/carga/carga-de-feriado.js
 import http from 'k6/http'

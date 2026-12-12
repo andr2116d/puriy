@@ -1,9 +1,10 @@
-// HU06 y HU08: integridad de ventas. 300 personas intentan comprar a la vez los mismos 40 asientos de
+// Integridad de las ventas: 300 personas intentan comprar a la vez los mismos 40 asientos de
 // un viaje. Pasa si se venden exactamente 40, ninguno se vende dos veces y ningún pago aprobado
 // queda sin su asiento; quien llega tarde recibe «asiento ocupado» y no un error.
 //
-// Corre en qa: la integridad se prueba contra la base real, no contra LocalStack.
-//   k6 run -e PURIY_URL=https://qa.puriy.example pruebas/carga/integridad-ventas.js
+// Corre en qa: la integridad se prueba contra la base real, no contra LocalStack. Las rutas se
+// crean antes desde administración, con un viaje que tenga los asientos libres.
+//   k6 run -e PURIY_URL=https://qa.puriy.andr2116d.online pruebas/carga/integridad-ventas.js
 // Para revisar el escenario contra la API local, con menos gente y menos asientos:
 //   k6 run -e PURIY_URL=http://localhost:8080 -e PERSONAS=10 -e ASIENTOS=4 pruebas/carga/integridad-ventas.js
 import http from 'k6/http'
