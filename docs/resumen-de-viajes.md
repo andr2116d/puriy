@@ -14,3 +14,12 @@ Endpoint que alimenta la tarjeta de resumen de la pantalla Mis viajes.
   "asientoMasUsado": 14
 }
 ```
+
+## Reglas
+
+- Cuenta solo los viajes que ya salieron en los últimos 12 meses; los próximos no cuentan.
+- Los viajes anulados no cuentan: ni viajes, ni gasto, ni ruta, ni asiento.
+- La ruta respeta el sentido: Lima a Trujillo no es lo mismo que Trujillo a Lima.
+- Empates: gana el asiento menor y, en rutas, el orden alfabético por origen y luego destino.
+- Sin viajes, `rutaFrecuente` y `asientoMasUsado` salen `null` y la tarjeta muestra "Cuando viajes, aquí verás tu resumen."
+- Si el resumen falla, Mis viajes sigue mostrando la lista de viajes con un aviso.
