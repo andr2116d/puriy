@@ -15,7 +15,7 @@ afterEach(() => {
 })
 
 describe('apiEmbarque.embarcar', () => {
-  it('manda el codigo a la salida con el token', async () => {
+  it('manda el código a la salida con el token', async () => {
     const fetchSimulado = responderCon(201, { estado: 'embarcado' })
 
     await crearApiEmbarque().embarcar('token-1', 12, '7:14')
@@ -27,16 +27,32 @@ describe('apiEmbarque.embarcar', () => {
     })
   })
 
-  it('rechaza con el mensaje de la API cuando el boleto no puede embarcar', async () => {
-    responderCon(409, { error: 'Este boleto ya se us\u00f3.', codigo: 'boleto-usado' })
+  it.each([
+    ['codigo-invalido', 400],
+    ['boleto-no-existe', 404],
+    ['otra-salida', 409],
+    ['boleto-anulado', 409],
+    ['boleto-usado', 409],
+    ['embarque-cerrado', 409],
+  ])('rechaza con el motivo %s que manda la API', async (motivo, estado) => {
+    responderCon(estado, { error: 'Texto de la API.', codigo: motivo })
 
     const intento = crearApiEmbarque().embarcar('token-1', 12, '7:14')
 
     await expect(intento).rejects.toBeInstanceOf(EmbarqueRechazadoError)
-    await expect(intento).rejects.toThrow('Este boleto ya se us\u00f3.')
+    await expect(intento).rejects.toMatchObject({ motivo })
   })
 
-  it('falla con un error comun si el rechazo no trae mensaje', async () => {
+  it('falla con un error común si la API manda un motivo que la pantalla no conoce', async () => {
+    responderCon(409, { error: 'Algo nuevo.', codigo: 'algo-nuevo' })
+
+    const intento = crearApiEmbarque().embarcar('token-1', 12, '7:14')
+
+    await expect(intento).rejects.not.toBeInstanceOf(EmbarqueRechazadoError)
+    await expect(intento).rejects.toThrow('409')
+  })
+
+  it('falla con un error común si el rechazo no trae motivo', async () => {
     responderCon(400, {})
 
     const intento = crearApiEmbarque().embarcar('token-1', 12, '7:14')
@@ -45,7 +61,7 @@ describe('apiEmbarque.embarcar', () => {
     await expect(intento).rejects.toThrow('400')
   })
 
-  it('pide volver a entrar si la sesion vencio', async () => {
+  it('pide volver a entrar si la sesión venció', async () => {
     responderCon(401)
 
     await expect(crearApiEmbarque().embarcar('token-1', 12, '7:14')).rejects.toBeInstanceOf(SesionVencidaError)
