@@ -19,7 +19,7 @@ func TestViajesDelAnio(t *testing.T) {
 		t.Fatalf("Anular() = %v", err)
 	}
 
-	t.Run("trae los viajes que ya salieron, tambien los anulados, y ninguno ajeno", func(t *testing.T) {
+	t.Run("trae los viajes que ya salieron, también los anulados, y ninguno ajeno", func(t *testing.T) {
 		viajes, err := repositorio.ViajesDelAnio(t.Context(), cuenta, ahora.AddDate(0, 0, 3))
 		if err != nil {
 			t.Fatalf("ViajesDelAnio() = %v", err)
@@ -52,7 +52,7 @@ func TestViajesDelAnio(t *testing.T) {
 		}
 	})
 
-	t.Run("no trae lo de hace mas de 12 meses", func(t *testing.T) {
+	t.Run("no trae lo de hace más de 12 meses", func(t *testing.T) {
 		viajes, err := repositorio.ViajesDelAnio(t.Context(), cuenta, ahora.AddDate(1, 1, 0))
 		if err != nil {
 			t.Fatalf("ViajesDelAnio() = %v", err)

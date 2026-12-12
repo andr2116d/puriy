@@ -56,6 +56,15 @@ func (r *Repositorio) MisViajes(ctx context.Context, titular string, ahora time.
 	if err != nil {
 		return nil, fmt.Errorf("leer los viajes %s de la cuenta: %w", cuales, err)
 	}
+	viajes, err := leerViajes(filas)
+	if err != nil {
+		return nil, fmt.Errorf("leer los viajes %s de la cuenta: %w", cuales, err)
+	}
+	return viajes, nil
+}
+
+// leerViajes lee las filas de viajesDeCuenta, en el orden en que llegan.
+func leerViajes(filas pgx.Rows) ([]dominio.Viaje, error) {
 	defer filas.Close()
 	viajes := []dominio.Viaje{}
 	for filas.Next() {
@@ -64,13 +73,13 @@ func (r *Repositorio) MisViajes(ctx context.Context, titular string, ahora time.
 			estado string
 		)
 		if err := filas.Scan(&viaje.Codigo, &viaje.Origen, &viaje.Destino, &viaje.SaleEn, &viaje.Asientos, &viaje.TotalCentimos, &estado); err != nil {
-			return nil, fmt.Errorf("leer un viaje de la cuenta: %w", err)
+			return nil, err
 		}
 		viaje.Estado = dominio.EstadoDeViaje(estado)
 		viajes = append(viajes, viaje)
 	}
-	if err := filas.Err(); err != nil && err != pgx.ErrNoRows {
-		return nil, fmt.Errorf("leer los viajes de la cuenta: %w", err)
+	if err := filas.Err(); err != nil {
+		return nil, err
 	}
 	return viajes, nil
 }

@@ -65,14 +65,14 @@ func TestResumenDeViajes(t *testing.T) {
 			}},
 		{nombre: "sin viajes la ruta y el asiento salen null", token: "pasajera", codigo: 200, llamadas: 1,
 			quiere: map[string]any{"viajes": float64(0), "totalCentimos": float64(0), "rutaFrecuente": nil, "asientoMasUsado": nil}},
-		{nombre: "cualquier rol con sesion puede verlo", token: "embarque", resumen: conViajes, codigo: 200, llamadas: 1,
+		{nombre: "cualquier rol con sesión puede verlo", token: "embarque", resumen: conViajes, codigo: 200, llamadas: 1,
 			quiere: map[string]any{
 				"viajes":          float64(3),
 				"totalCentimos":   float64(13500),
 				"rutaFrecuente":   map[string]any{"origen": "Lima", "destino": "Trujillo", "veces": float64(2)},
 				"asientoMasUsado": float64(7),
 			}},
-		{nombre: "sin sesion no entra", codigo: 401},
+		{nombre: "sin sesión no entra", codigo: 401},
 		{nombre: "un error inesperado no cuenta detalles", token: "pasajera", err: errors.New("se cayo la base"), codigo: 500,
 			quiere: map[string]any{"error": "Internal Server Error"}, llamadas: 1},
 	}

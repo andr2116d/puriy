@@ -14,7 +14,7 @@ func TestResumirViajes(t *testing.T) {
 	t.Run("sin viajes el resumen queda en cero", func(t *testing.T) {
 		resumen := dominio.ResumirViajes(nil)
 		if resumen != (dominio.ResumenDeViajes{}) {
-			t.Fatalf("resumen = %+v, quiero uno vacio", resumen)
+			t.Fatalf("resumen = %+v, quiere uno vacío", resumen)
 		}
 	})
 
@@ -25,14 +25,14 @@ func TestResumirViajes(t *testing.T) {
 			viajeParaResumen("Lima", "Trujillo", 99900, dominio.ViajeAnulado, 3),
 		})
 		if resumen.Viajes != 2 {
-			t.Errorf("viajes = %d, quiero 2", resumen.Viajes)
+			t.Errorf("viajes = %d, quiere 2", resumen.Viajes)
 		}
 		if resumen.TotalCentimos != 35050 {
-			t.Errorf("total = %d, quiero 35050", resumen.TotalCentimos)
+			t.Errorf("total = %d, quiere 35050", resumen.TotalCentimos)
 		}
 	})
 
-	t.Run("la ruta frecuente es la que mas se repite en ese sentido y ignora los anulados", func(t *testing.T) {
+	t.Run("la ruta frecuente es la que más se repite en ese sentido y ignora los anulados", func(t *testing.T) {
 		resumen := dominio.ResumirViajes([]dominio.Viaje{
 			viajeParaResumen("Lima", "Trujillo", 100, dominio.ViajePagado, 1),
 			viajeParaResumen("Lima", "Trujillo", 100, dominio.ViajeEmbarcado, 1),
@@ -41,13 +41,13 @@ func TestResumirViajes(t *testing.T) {
 			viajeParaResumen("Lima", "Chiclayo", 100, dominio.ViajeAnulado, 1),
 			viajeParaResumen("Lima", "Chiclayo", 100, dominio.ViajeAnulado, 1),
 		})
-		quiero := dominio.RutaFrecuente{Origen: "Lima", Destino: "Trujillo", Veces: 2}
-		if resumen.RutaFrecuente != quiero {
-			t.Fatalf("ruta frecuente = %+v, quiero %+v", resumen.RutaFrecuente, quiero)
+		quiere := dominio.RutaFrecuente{Origen: "Lima", Destino: "Trujillo", Veces: 2}
+		if resumen.RutaFrecuente != quiere {
+			t.Fatalf("ruta frecuente = %+v, quiere %+v", resumen.RutaFrecuente, quiere)
 		}
 	})
 
-	t.Run("el asiento mas usado es el que mas se repite y ignora los anulados", func(t *testing.T) {
+	t.Run("el asiento más usado es el que más se repite y ignora los anulados", func(t *testing.T) {
 		resumen := dominio.ResumirViajes([]dominio.Viaje{
 			viajeParaResumen("Lima", "Trujillo", 100, dominio.ViajePagado, 5, 6),
 			viajeParaResumen("Lima", "Trujillo", 100, dominio.ViajeEmbarcado, 5),
@@ -56,7 +56,7 @@ func TestResumirViajes(t *testing.T) {
 			viajeParaResumen("Lima", "Trujillo", 100, dominio.ViajeAnulado, 9, 9, 9, 9),
 		})
 		if resumen.AsientoMasUsado != 5 {
-			t.Fatalf("asiento mas usado = %d, quiero 5", resumen.AsientoMasUsado)
+			t.Fatalf("asiento más usado = %d, quiere 5", resumen.AsientoMasUsado)
 		}
 	})
 
@@ -66,11 +66,11 @@ func TestResumirViajes(t *testing.T) {
 			viajeParaResumen("Lima", "Trujillo", 100, dominio.ViajePagado, 3),
 		})
 		if resumen.AsientoMasUsado != 3 {
-			t.Errorf("asiento mas usado = %d, quiero 3", resumen.AsientoMasUsado)
+			t.Errorf("asiento más usado = %d, quiere 3", resumen.AsientoMasUsado)
 		}
-		quiero := dominio.RutaFrecuente{Origen: "Lima", Destino: "Trujillo", Veces: 1}
-		if resumen.RutaFrecuente != quiero {
-			t.Errorf("ruta frecuente = %+v, quiero %+v", resumen.RutaFrecuente, quiero)
+		quiere := dominio.RutaFrecuente{Origen: "Lima", Destino: "Trujillo", Veces: 1}
+		if resumen.RutaFrecuente != quiere {
+			t.Errorf("ruta frecuente = %+v, quiere %+v", resumen.RutaFrecuente, quiere)
 		}
 	})
 }
