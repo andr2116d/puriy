@@ -44,6 +44,7 @@ type Servicios struct {
 	Consultas   Consultas
 	Viajes      Viajes
 	Descargas   Descargas
+	Resumen     Resumen
 }
 
 type manejador struct {
@@ -56,13 +57,14 @@ type manejador struct {
 	consultas   Consultas
 	viajes      Viajes
 	descargas   Descargas
+	resumen     Resumen
 	// proxies son los saltos de confianza de X-Forwarded-For, con los que «Mis compras» cuenta los
 	// intentos de cada conexión.
 	proxies int
 }
 
 func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servicios Servicios, proxiesConfiables int, ahora func() time.Time) {
-	m := manejador{apartados: servicios.Apartados, datos: servicios.Datos, pagos: servicios.Pagos, anulaciones: servicios.Anulaciones, escaneos: servicios.Escaneos, consultas: servicios.Consultas, viajes: servicios.Viajes, descargas: servicios.Descargas, proxies: proxiesConfiables, ahora: ahora}
+	m := manejador{apartados: servicios.Apartados, datos: servicios.Datos, pagos: servicios.Pagos, anulaciones: servicios.Anulaciones, escaneos: servicios.Escaneos, consultas: servicios.Consultas, viajes: servicios.Viajes, descargas: servicios.Descargas, resumen: servicios.Resumen, proxies: proxiesConfiables, ahora: ahora}
 	admitir := accesohttp.Admitir(autorizacion)
 	for ruta, funcion := range map[string]http.HandlerFunc{
 		"GET /api/salidas/{salida}/asientos":              m.mapa,
@@ -90,6 +92,9 @@ func Registrar(ruteador *http.ServeMux, autorizacion *acceso.Autorizacion, servi
 	ruteador.Handle("GET /api/mis-viajes/{codigo}", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.unViaje)))
 
 	ruteador.Handle("GET /api/mis-viajes/{codigo}/descarga", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.descargarDeCuenta)))
+
+	// El resumen va aparte del boleto: la ruta literal gana a /{codigo}.
+	ruteador.Handle("GET /api/mis-viajes/resumen", accesohttp.Exigir(autorizacion, accesodominio.TodosLosRoles()...)(http.HandlerFunc(m.miResumen)))
 }
 
 type asiento struct {
@@ -255,6 +260,7 @@ func rechazos() []rechazo {
 		{dominio.ErrOtraSalida, http.StatusConflict, "otra-salida", "Este boleto es de otra salida."},
 		{dominio.ErrBoletoAnulado, http.StatusConflict, "boleto-anulado", "Este boleto fue anulado."},
 		{dominio.ErrBoletoYaUsado, http.StatusConflict, "boleto-usado", "Este boleto ya se usó."},
+		{dominio.ErrEmbarqueCerrado, http.StatusConflict, "embarque-cerrado", "El embarque de esta salida ya se cerró."},
 		{dominio.ErrCompraNoEncontrada, http.StatusNotFound, "compra-no-encontrada", "No encontramos una compra con ese código y documento. Revisa los dos e inténtalo otra vez."},
 		{dominio.ErrConsultaInvalida, http.StatusBadRequest, "consulta-invalida", "Esa lista de viajes no existe."},
 	}

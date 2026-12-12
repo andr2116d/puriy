@@ -143,7 +143,7 @@ resource "aws_cloudwatch_log_metric_filter" "devolucion_pendiente" {
 # datos, y eso es lo normal: un dato que falta no cuenta como alarma.
 resource "aws_cloudwatch_metric_alarm" "devolucion_pendiente" {
   alarm_name          = "${local.nombre}-devolucion-pendiente"
-  alarm_description   = "Una anulación quedó con la devolución pendiente: la pasarela falló y hay que reintentar o devolver el dinero a mano."
+  alarm_description   = "Una anulación quedó con la devolución pendiente porque la pasarela falló. La conciliación la vuelve a pedir cada 5 minutos; si sus errores también suenan, el dinero se devuelve a mano."
   namespace           = aws_cloudwatch_log_metric_filter.devolucion_pendiente.metric_transformation[0].namespace
   metric_name         = aws_cloudwatch_log_metric_filter.devolucion_pendiente.metric_transformation[0].name
   statistic           = "Sum"

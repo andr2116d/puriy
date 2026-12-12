@@ -45,7 +45,7 @@ run "el_cierre_del_embarque_se_programa_desde_el_entorno" {
   command = plan
 
   assert {
-    condition     = module.embarque.grupo_horarios_name == "puriy-project-prod-embarque"
+    condition     = module.embarque.horario_name == "puriy-project-prod-cerrar-embarques"
     error_message = "El entorno debe conectar el módulo embarque con su propio nombre de entorno."
   }
 

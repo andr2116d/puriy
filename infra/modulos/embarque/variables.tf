@@ -17,7 +17,7 @@ variable "entorno" {
 
 variable "funcion_arn" {
   type        = string
-  description = "ARN de la Lambda generar-manifiesto, a la que el horario de cada salida invoca para cerrar el embarque."
+  description = "ARN de la Lambda generar-manifiesto, que el horario invoca cada 5 minutos para cerrar los embarques vencidos."
   nullable    = false
 
   validation {

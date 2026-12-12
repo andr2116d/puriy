@@ -156,6 +156,7 @@ Cada venta confirmada tiene su boleta o su factura, y cada venta anulada su nota
 - **Tipo**: con RUC sale factura en la serie `F001`; sin RUC, boleta en `B001` a nombre del primer pasajero, porque la compra no pide el documento de quien paga. La nota de crédito usa la serie del comprobante que anula. El pasaje va exonerado de IGV.
 - **Números**: la Lambda bloquea la venta y sube el contador de su serie en la misma transacción que deja el comprobante «en emisión», así varias Lambdas a la vez toman números seguidos y un evento repetido encuentra el comprobante que ya tiene.
 - **Archivos**: el PDF, el XML y la constancia de SUNAT quedan en el bucket privado de documentos, bajo `ventas/<venta>/`.
+- **Aviso**: al quedar emitido, la misma transacción guarda `ComprobanteEmitido` con la venta, el tipo y la ruta del PDF, en el grupo FIFO de la venta. Lo espera el correo, que sale cuando ya están los boletos y el comprobante; marcarlo emitido otra vez no repite el aviso.
 - **Reintentos**: lo que falla vuelve a la cola esperando 30 s, 1, 2 y 4 minutos. Al quinto intento pasa a la cola de errores, y su alarma suena con el primer mensaje.
 - **Proveedor**: es simulado y no sale a internet; la credencial igual se lee de Secrets Manager, como la de uno real. Para ver los reintentos en local, levanta la infra con el proveedor caído:
 
@@ -189,6 +190,7 @@ Cada pasajero de una venta confirmada recibe su boleto en PDF con un QR. La Lamb
 - **Embarque**: la API verifica la firma con KMS antes de buscar el boleto en la base. Un QR con un carácter cambiado, firmado para otro asiento o sin firma se rechaza con «El código del boleto no es válido.», y un boleto ya escaneado, con «Este boleto ya se usó.».
 - **Reintentos**: el PDF va en una ruta fija, así un reintento lo reescribe en lugar de duplicarlo, y si el evento llega dos veces solo se hacen los boletos que faltan. Tras cinco fallos, el mensaje pasa a la cola de errores, que tiene alarma.
 - **Venta anulada**: si se anula antes de que la Lambda llegue, ya no tiene asientos vendidos y no sale ningún boleto.
+- **Cierre del embarque**: un horario invoca `generar-manifiesto` cada 5 minutos. Cierra cada salida 10 minutos después de que el bus pasa por la última parada donde alguien sube, no al salir de la primera, así nadie de un tramo intermedio queda fuera. Desde ese momento un escaneo responde «El embarque de esta salida ya se cerró.», y el manifiesto con quienes subieron queda en `salidas/<salida>/manifiesto.pdf`. Si el PDF falla, la salida sigue cerrada y el manifiesto se vuelve a intentar en la siguiente vuelta. En local el horario dispara una sola vez, así que se invoca a mano con `awslocal lambda invoke --function-name puriy-project-local-generar-manifiesto`.
 
 En local, los boletos quedan en el S3 de LocalStack y se bajan con las credenciales de prueba:
 
@@ -288,6 +290,8 @@ docker run --rm -v "$PWD:/repo" -w /repo bridgecrew/checkov:3.4.14 \
 ## Desplegar
 
 Cada merge a `dev`, `qa` o `main` despliega su entorno: dev, qa o prod. Antes de aplicar, Checkov revisa también el plan, con los valores que se conocen recién ahí. Infracost compara el costo con el último commit que de verdad llegó al entorno: si el aumento pasa de 20 USD al mes en dev o de 50 en qa, el despliegue espera una aprobación, y prod siempre la pide. Volver a encender dev no es un aumento; lo mergeado de noche, sí. Una excepción con `#checkov:skip` vale también en el plan, pero solo para el recurso de su módulo.
+
+Los tres entornos usan los mismos módulos y cambian solo en tamaño. Dev es el más barato: una tarea Spot, logs de 30 días, la carga de rutas de ejemplo y se apaga de noche. QA queda en medio: dos tareas sin Spot, para ver antes de prod qué pasa cuando ECS reemplaza una, pero con la base y la caché en una sola zona para no pagar el doble; no tiene rutas de ejemplo, guarda los logs 90 días y su WAF deja pasar las pruebas de carga desde una sola máquina. Prod tiene la base Multi-AZ, Valkey con dos nodos, una NAT por zona, de 2 a 8 tareas, logs de un año y protección contra borrado.
 
 Dev no se usa de noche, por eso se destruye entero a la medianoche de Lima y se vuelve a crear a las 7 con lo último que se mergeó. Un merge a dev entre la medianoche y las 7 no se despliega en ese momento: queda para las 7. Cada mañana dev amanece sin datos, así que hay que volver a crear las cuentas de prueba y cargar las rutas de ejemplo desde administración. Para usarlo de noche se lanza «Despliegue» a mano sobre dev desde Actions, y «Apagado nocturno» lo vuelve a apagar. GitHub puede atrasar o saltarse un horario cuando tiene mucha carga; si a la mañana dev no está, se lanza el despliegue a mano.
 

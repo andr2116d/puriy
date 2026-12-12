@@ -46,6 +46,8 @@ type configuracionCuentas struct {
 	clientePasajeros string
 	// remitente es la única dirección desde la que el rol de la API puede mandar correos.
 	remitente string
+	// configuracion es el configuration set de SES que avisa los rebotes; en local no hay.
+	configuracion string
 }
 
 func leerConfiguracion(variable func(string) string) (configuracion, error) {
@@ -135,6 +137,7 @@ func leerCuentas(variable func(string) string) (configuracionCuentas, error) {
 	if cuentas.remitente, err = requerida(variable, "CORREO_REMITENTE"); err != nil {
 		return configuracionCuentas{}, err
 	}
+	cuentas.configuracion = variable("CORREO_CONFIGURACION")
 	return cuentas, nil
 }
 

@@ -37,3 +37,8 @@ output "permisos_generar_boleto_json" {
   description = "Política de la Lambda generar-boleto: escribir bajo boletos/ y firmar el QR."
   value       = data.aws_iam_policy_document.generar_boleto.json
 }
+
+output "permisos_generar_manifiesto_json" {
+  description = "Política de la Lambda generar-manifiesto: escribir bajo salidas/ y descifrar los datos de los pasajeros."
+  value       = data.aws_iam_policy_document.generar_manifiesto.json
+}

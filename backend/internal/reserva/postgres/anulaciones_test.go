@@ -5,6 +5,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/andr2116d/puriy/backend/internal/reserva/aplicacion"
@@ -12,7 +13,10 @@ import (
 	"github.com/andr2116d/puriy/backend/internal/reserva/postgres"
 )
 
-var _ aplicacion.Anulador = (*postgres.Repositorio)(nil)
+var (
+	_ aplicacion.Anulador     = (*postgres.Repositorio)(nil)
+	_ aplicacion.Devoluciones = (*postgres.Repositorio)(nil)
+)
 
 // conVenta deja una venta de un asiento, cobrada con el cargo dado (vacío si fue en efectivo), y
 // devuelve su id.
@@ -189,4 +193,34 @@ func TestAnularVenta(t *testing.T) {
 			t.Errorf("pago de una venta vigente = %q, quiere aprobado", estado)
 		}
 	})
+}
+
+func TestDevolucionesPendientes(t *testing.T) {
+	pool, repositorio, salida := conSalida(t)
+	anular := func(venta string) {
+		t.Helper()
+		if _, err := repositorio.Anular(t.Context(), venta, "no viaja", "supervisor-1", ahora); err != nil {
+			t.Fatalf("Anular() = %v", err)
+		}
+	}
+	primera := conVenta(t, pool, repositorio, salida, "ana", 1, "chr_1")
+	anular(primera)
+	segunda := conVenta(t, pool, repositorio, salida, "beto", 2, "chr_2")
+	anular(segunda)
+	conVenta(t, pool, repositorio, salida, "caro", 3, "chr_3")
+	anular(conVenta(t, pool, repositorio, salida, "dani", 4, ""))
+	devuelta := conVenta(t, pool, repositorio, salida, "eli", 5, "chr_5")
+	anular(devuelta)
+	if err := repositorio.Devuelta(t.Context(), devuelta); err != nil {
+		t.Fatalf("Devuelta() = %v", err)
+	}
+
+	pendientes, err := repositorio.DevolucionesPendientes(t.Context())
+	if err != nil {
+		t.Fatalf("DevolucionesPendientes() = %v", err)
+	}
+	quiere := []dominio.CobroPorDevolver{{VentaID: primera, CargoID: "chr_1"}, {VentaID: segunda, CargoID: "chr_2"}}
+	if diff := cmp.Diff(quiere, pendientes); diff != "" {
+		t.Errorf("DevolucionesPendientes() (-quiere +obtenido):\n%s", diff)
+	}
 }

@@ -835,3 +835,20 @@ run "el_grupo_de_logs_de_la_api_se_publica" {
     error_message = "La API debe publicar el nombre de su grupo de logs para que observacion vigile sus errores."
   }
 }
+run "pasar_de_spot_a_fargate_no_frena_el_despliegue" {
+  command = plan
+
+  assert {
+    condition     = aws_ecs_service.this.force_new_deployment == true
+    error_message = "Cambiar entre Spot y Fargate normal en un servicio que ya existe exige un despliegue nuevo, y sin él el plan falla."
+  }
+}
+
+run "pasar_el_trabajador_de_spot_a_fargate_no_frena_el_despliegue" {
+  command = plan
+
+  assert {
+    condition     = aws_ecs_service.trabajador.force_new_deployment == true
+    error_message = "El trabajador cambia de Spot igual que la API, y sin un despliegue nuevo el plan falla."
+  }
+}

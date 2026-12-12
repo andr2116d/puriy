@@ -27,7 +27,7 @@ describe('ViajeFotos', () => {
     }
   })
 
-  it('CP03: en un celular el navegador elige la versión de 800 px por el ancho que ocupa la foto', () => {
+  it('en un celular el navegador elige la versión de 800 px por el ancho que ocupa la foto', () => {
     const imagen = mount(ViajeFotos, { props: { fotos: [foto('a')] } }).get('img')
 
     // En un celular la foto ocupa el 85 % de la pantalla: 375 px a 2x piden 638 px y toca la de 800.

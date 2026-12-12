@@ -32,7 +32,7 @@ func TestComprobante(t *testing.T) {
 		}
 	})
 
-	// CP05: los tres archivos van bajo la venta.
+	// Los tres archivos van bajo la venta.
 	t.Run("sus archivos van bajo la venta", func(t *testing.T) {
 		quiere := dominio.Claves{
 			PDF:        "ventas/0190a1b2-0000-7000-8000-000000000001/B001-27.pdf",

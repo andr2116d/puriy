@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -111,7 +112,7 @@ func TestVenta(t *testing.T) {
 	})
 }
 
-// CP01: el mismo evento procesado dos veces, incluso a la vez, deja un solo comprobante.
+// El mismo evento procesado dos veces, incluso a la vez, deja un solo comprobante.
 func TestReservarDosVecesLaMismaVenta(t *testing.T) {
 	pool, repo, ventas := conVentas(t, 1)
 
@@ -140,7 +141,7 @@ func TestReservarDosVecesLaMismaVenta(t *testing.T) {
 	}
 }
 
-// CP02: veinte ventas a la vez usan los números 1 a 20 de la serie, sin repetir ni saltar.
+// Veinte ventas a la vez usan los números 1 a 20 de la serie, sin repetir ni saltar.
 func TestReservarVeinteVentasALaVez(t *testing.T) {
 	_, repo, ventas := conVentas(t, 20)
 
@@ -231,5 +232,61 @@ func TestMarcarEmitido(t *testing.T) {
 	otra, err := repo.Reservar(t.Context(), ventas[0], dominio.Boleta, "B001", ahora)
 	if err != nil || otra.Estado != dominio.Emitido || otra.Numero != 1 {
 		t.Errorf("Reservar() tras emitir = %s %s, %v; quiere el mismo B001-1 emitido", otra.Codigo(), otra.Estado, err)
+	}
+}
+
+func TestMarcarEmitidoAvisaUnaSolaVez(t *testing.T) {
+	pool, repo, ventas := conVentas(t, 1)
+	reservado, err := repo.Reservar(t.Context(), ventas[0], dominio.Boleta, "B001", ahora)
+	if err != nil {
+		t.Fatalf("Reservar() = %v", err)
+	}
+	avisos := func() (cuantos int, datos string) {
+		t.Helper()
+		err := pool.QueryRow(t.Context(), `SELECT count(*), coalesce(max(datos::text), '') FROM eventos
+			WHERE tema = 'ventas' AND tipo = 'ComprobanteEmitido' AND grupo = $1`, ventas[0]).Scan(&cuantos, &datos)
+		if err != nil {
+			t.Fatalf("leer los avisos: %v", err)
+		}
+		return cuantos, datos
+	}
+
+	for range 2 {
+		if err := repo.MarcarEmitido(t.Context(), reservado.ID, reservado.Claves(), ahora.Add(time.Minute)); err != nil {
+			t.Fatalf("MarcarEmitido() = %v", err)
+		}
+	}
+
+	cuantos, datos := avisos()
+	if cuantos != 1 {
+		t.Errorf("avisos = %d, quiere 1: emitir otra vez no avisa de nuevo", cuantos)
+	}
+	for _, parte := range []string{ventas[0], `"tipo": "boleta"`, reservado.Claves().PDF} {
+		if !strings.Contains(datos, parte) {
+			t.Errorf("datos del aviso = %s, quiere que lleven %s", datos, parte)
+		}
+	}
+}
+
+func TestMarcarEmitidaLaNotaDeCreditoAvisaConSuTipo(t *testing.T) {
+	pool, repo, ventas := conVentas(t, 1)
+	for _, tipo := range []dominio.Tipo{dominio.Boleta, dominio.NotaCredito} {
+		c, err := repo.Reservar(t.Context(), ventas[0], tipo, "B001", ahora)
+		if err != nil {
+			t.Fatalf("Reservar(%s) = %v", tipo, err)
+		}
+		if err := repo.MarcarEmitido(t.Context(), c.ID, c.Claves(), ahora.Add(time.Minute)); err != nil {
+			t.Fatalf("MarcarEmitido(%s) = %v", tipo, err)
+		}
+	}
+
+	var tipos []string
+	err := pool.QueryRow(t.Context(), `SELECT array_agg(datos->>'tipo' ORDER BY orden) FROM eventos
+		WHERE tipo = 'ComprobanteEmitido' AND grupo = $1`, ventas[0]).Scan(&tipos)
+	if err != nil {
+		t.Fatalf("leer los avisos: %v", err)
+	}
+	if diff := cmp.Diff([]string{"boleta", "nota_credito"}, tipos); diff != "" {
+		t.Errorf("tipos avisados (-quiere +obtenido):\n%s", diff)
 	}
 }

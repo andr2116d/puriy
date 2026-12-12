@@ -5,12 +5,15 @@ import { usePanel } from '@/acceso/presentacion/usePanel'
 import BasePortada from '@/ui/BasePortada.vue'
 import MisViajesDescargas from './MisViajesDescargas.vue'
 import MisViajesPestanas from './MisViajesPestanas.vue'
+import MisViajesResumen from './MisViajesResumen.vue'
 import MisViajesTarjeta from './MisViajesTarjeta.vue'
 import MisViajesVacio from './MisViajesVacio.vue'
+import { useMiResumen } from './useMiResumen'
 import { useMisViajes } from './useMisViajes'
 
 const panel = usePanel('mis-viajes')
 const { cuales, viajes, hayMas, cargando, cargandoMas, error, elegir, cargarMas } = useMisViajes()
+const { resumen, error: errorResumen } = useMiResumen()
 </script>
 
 <template>
@@ -33,6 +36,16 @@ const { cuales, viajes, hayMas, cargando, cargandoMas, error, elegir, cargarMas 
       :mensaje="panel.error.value"
     />
     <template v-else>
+      <MisViajesResumen
+        v-if="resumen"
+        :resumen="resumen"
+      />
+      <div
+        v-else-if="errorResumen"
+        data-test="resumen-error"
+      >
+        <MensajeError :mensaje="errorResumen" />
+      </div>
       <MisViajesPestanas
         :model-value="cuales"
         @update:model-value="elegir"

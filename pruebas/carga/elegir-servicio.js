@@ -1,11 +1,12 @@
-// HU04: elegir un servicio lee el precio y los asientos libres sin caché, así que cada pasajero que
-// entra a un viaje llega a la base. Este escenario repite el feriado de HU03 (1 800 personas), pero
-// cada una, después de buscar, entra a uno de los viajes. Pasa si el 95 % de las elecciones responde
-// en menos de 2 segundos y ninguna falla; mientras corre, en CloudWatch se mira que la CPU y las
-// conexiones de la base no lleguen a su tope.
+// Elegir un servicio lee el precio y los asientos libres sin caché, así que cada pasajero que
+// entra a un viaje llega a la base. Este escenario repite el feriado de la búsqueda (1 800
+// personas), pero cada una, después de buscar, entra a uno de los viajes. Pasa si el 95 % de las
+// elecciones responde en menos de 2 segundos y ninguna falla; mientras corre, en CloudWatch se mira
+// que la CPU y las conexiones de la base no lleguen a su tope.
 //
-// Corre en qa, con los tamaños de prod, porque LocalStack no simula el rendimiento de AWS:
-//   k6 run -e PURIY_URL=https://qa.puriy.example pruebas/carga/elegir-servicio.js
+// Corre en qa, que tiene la API en dos tareas como prod y un WAF que deja pasar a k6, porque
+// LocalStack no simula el rendimiento de AWS. Las rutas se crean antes desde administración:
+//   k6 run -e PURIY_URL=https://qa.puriy.andr2116d.online pruebas/carga/elegir-servicio.js
 // Para revisar el escenario contra la API local, con menos gente y menos tiempo:
 //   k6 run -e PURIY_URL=http://localhost:8080 -e PERSONAS=20 -e PICO=30s pruebas/carga/elegir-servicio.js
 import http from 'k6/http'

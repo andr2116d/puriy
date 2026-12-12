@@ -1,32 +1,73 @@
-// La Lambda generar-manifiesto cierra el embarque de una salida cuando EventBridge Scheduler la invoca.
+// La Lambda generar-manifiesto cierra cada 5 minutos el embarque de las salidas cuyo bus ya pasó por
+// la última parada donde se sube, arma el manifiesto de quienes subieron y lo guarda en PDF en el
+// bucket de documentos. EventBridge Scheduler la invoca.
 package main
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"log/slog"
 	"os"
-	"strings"
+	"time"
 
 	"github.com/aws/aws-lambda-go/lambda"
+	"github.com/aws/aws-sdk-go-v2/config"
+	awskms "github.com/aws/aws-sdk-go-v2/service/kms"
+	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
+
+	"github.com/andr2116d/puriy/backend/internal/basedatos"
+	"github.com/andr2116d/puriy/backend/internal/comprobante/s3"
+	"github.com/andr2116d/puriy/backend/internal/manifiesto/aplicacion"
+	"github.com/andr2116d/puriy/backend/internal/reserva/kms"
+	"github.com/andr2116d/puriy/backend/internal/reserva/postgres"
 )
 
-// Evento es lo que el horario de la salida envía al invocar la función.
-type Evento struct {
-	SalidaID string `json:"salida_id"`
+// Cierre cierra el embarque de las salidas que ya pasaron y guarda sus manifiestos.
+type Cierre interface {
+	CerrarVencidos(ctx context.Context) error
+}
+
+type manejador struct {
+	cierre Cierre
 }
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
-	lambda.Start(Manejar)
+
+	manejador, err := construir(context.Background(), os.Getenv)
+	if err != nil {
+		slog.Error("la función no pudo arrancar", "error", err)
+		os.Exit(1)
+	}
+	lambda.Start(manejador.Manejar)
 }
 
-// Manejar recibe el cierre programado de una salida. Por ahora solo valida el evento y lo deja en el
-// registro; generar el PDF del manifiesto llega cuando el núcleo exponga los embarcados.
-func Manejar(ctx context.Context, evento Evento) error {
-	if strings.TrimSpace(evento.SalidaID) == "" {
-		return errors.New("el evento no trae salida_id")
+// construir conecta todo una sola vez, antes de la primera invocación: el pool de la base y los
+// clientes de AWS se reutilizan entre invocaciones.
+func construir(ctx context.Context, variable func(string) string) (manejador, error) {
+	configuracion, err := leerConfiguracion(variable)
+	if err != nil {
+		return manejador{}, err
 	}
-	slog.InfoContext(ctx, "cierre de embarque recibido", "salidaID", evento.SalidaID)
-	return nil
+	nube, err := config.LoadDefaultConfig(ctx)
+	if err != nil {
+		return manejador{}, fmt.Errorf("configurar el cliente de AWS: %w", err)
+	}
+	pool, err := basedatos.ConectarComoTarea(ctx, configuracion.base)
+	if err != nil {
+		return manejador{}, err
+	}
+	// La llave de huellas no se usa aquí: el manifiesto solo descifra.
+	llaves := kms.NuevasLlaves(awskms.NewFromConfig(nube), configuracion.llaveDatos, "")
+	repositorio := postgres.NuevoRepositorio(pool)
+	armador := aplicacion.NuevoArmador(repositorio, llaves)
+	almacen := s3.NuevoAlmacen(awss3.NewFromConfig(nube), configuracion.bucket)
+	generador := aplicacion.NuevoGenerador(armador, almacen)
+	return manejador{cierre: aplicacion.NuevoCierre(repositorio, generador, time.Now)}, nil
+}
+
+// Manejar atiende el horario que la invoca cada 5 minutos. Si algo falla devuelve el error, para
+// la alarma de errores de la función; lo que quedó pendiente se intenta en la siguiente vuelta.
+func (m manejador) Manejar(ctx context.Context) error {
+	return m.cierre.CerrarVencidos(ctx)
 }

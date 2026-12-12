@@ -1830,6 +1830,14 @@ run "el_plan_solo_lee_el_correo" {
     ]))
     error_message = "La lectura del correo solo debe tener acciones Describe, Get o List, sin comodines."
   }
+
+  assert {
+    condition = anytrue([
+      for declaracion in data.aws_iam_policy_document.lectura_correo.statement :
+      contains(declaracion.actions, "ses:GetConfigurationSetEventDestinations") && contains(declaracion.resources, "arn:aws:ses:sa-east-1:123456789012:configuration-set/puriy-project-*")
+    ])
+    error_message = "El plan debe poder leer los configuration sets y sus avisos de rebotes."
+  }
 }
 
 run "cada_despliegue_solo_toca_el_correo_de_su_entorno" {
@@ -1839,11 +1847,21 @@ run "cada_despliegue_solo_toca_el_correo_de_su_entorno" {
     condition = alltrue([
       for entorno, dominio in { dev = "dev.puriy.andr2116d.online", qa = "qa.puriy.andr2116d.online", prod = "puriy.andr2116d.online" } : alltrue([
         for declaracion in data.aws_iam_policy_document.escritura_correo[entorno].statement :
-        declaracion.resources == toset(["arn:aws:ses:sa-east-1:123456789012:identity/${dominio}"])
+        declaracion.resources == toset(["arn:aws:ses:sa-east-1:123456789012:identity/${dominio}"]) || declaracion.resources == toset(["arn:aws:ses:sa-east-1:123456789012:configuration-set/puriy-project-${entorno}-correo"])
         if anytrue([for accion in declaracion.actions : startswith(accion, "ses:")])
       ])
     ])
-    error_message = "Cada despliegue solo debe tocar la identidad de SES de su propio dominio."
+    error_message = "Cada despliegue solo debe tocar la identidad de SES de su propio dominio y su propio configuration set."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno in ["dev", "qa", "prod"] : anytrue([
+        for declaracion in data.aws_iam_policy_document.escritura_correo[entorno].statement :
+        declaracion.resources == toset(["arn:aws:ses:sa-east-1:123456789012:configuration-set/puriy-project-${entorno}-correo"]) && contains(declaracion.actions, "ses:CreateConfigurationSetEventDestination")
+      ])
+    ])
+    error_message = "Cada despliegue debe poder crear su configuration set y el aviso de rebotes."
   }
 
   assert {

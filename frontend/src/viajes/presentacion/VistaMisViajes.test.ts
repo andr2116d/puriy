@@ -8,8 +8,10 @@ import type { Acceso } from '../../acceso/aplicacion/acceso'
 import { SinPermisoError } from '../../acceso/dominio/errores'
 import { llaveAcceso } from '../../acceso/presentacion/llaveAcceso'
 import { crearRuteador } from '../../router'
+import type { Resumen } from '../aplicacion/resumen'
 import type { Viajes } from '../aplicacion/viajes'
 import type { PaginaDeViajes, Viaje } from '../dominio/viaje'
+import { llaveResumen } from './llaveResumen'
 import { llaveViajes } from './llaveViajes'
 
 function viaje(codigo: string): Viaje {
@@ -27,9 +29,17 @@ function viaje(codigo: string): Viaje {
 
 const sinViajes = async (): Promise<PaginaDeViajes> => ({ viajes: [], hayMas: false })
 
+const sinResumen: Resumen['miResumen'] = async () => ({
+  viajes: 0,
+  totalCentimos: 0,
+  rutaFrecuente: null,
+  asientoMasUsado: null,
+})
+
 async function montar(
   abrirPanel: Acceso['abrirPanel'] = async () => 'Mis viajes',
   misViajes: Viajes['misViajes'] = sinViajes,
+  miResumen: Resumen['miResumen'] = sinResumen,
 ) {
   const acceso = {
     sesionVigente: vi.fn<Acceso['sesionVigente']>(async () => ({
@@ -42,12 +52,17 @@ async function montar(
     abrirPanel: vi.fn<Acceso['abrirPanel']>(abrirPanel),
   } as unknown as Acceso
   const servicio = { misViajes: vi.fn<Viajes['misViajes']>(misViajes) } as unknown as Viajes
+  const servicioResumen = { miResumen: vi.fn<Resumen['miResumen']>(miResumen) } as unknown as Resumen
   const ruteador = crearRuteador({ acceso, historial: createMemoryHistory() })
   await ruteador.push('/mis-viajes')
   const app = mount(App, {
     global: {
       plugins: [ruteador],
-      provide: { [llaveAcceso as symbol]: acceso, [llaveViajes as symbol]: servicio },
+      provide: {
+        [llaveAcceso as symbol]: acceso,
+        [llaveViajes as symbol]: servicio,
+        [llaveResumen as symbol]: servicioResumen,
+      },
     },
   })
   await flushPromises()
@@ -59,6 +74,29 @@ beforeEach(() => {
 })
 
 describe('VistaMisViajes', () => {
+  it('muestra el resumen de los ultimos 12 meses de la pasajera', async () => {
+    const { app } = await montar(undefined, undefined, async () => ({
+      viajes: 3,
+      totalCentimos: 13500,
+      rutaFrecuente: { origen: 'Lima', destino: 'Trujillo', veces: 2 },
+      asientoMasUsado: 7,
+    }))
+
+    expect(app.find('[data-test="resumen-viajes"]').text()).toBe('3')
+  })
+
+  it('avisa si el resumen no carga, sin tapar la lista de viajes', async () => {
+    const { app } = await montar(
+      undefined,
+      async () => ({ viajes: [viaje('A1')], hayMas: false }),
+      async () => {
+        throw new Error('caida')
+      },
+    )
+
+    expect(app.find('[data-test="resumen-error"]').exists()).toBe(true)
+    expect(app.find('[data-test="viaje"]').exists()).toBe(true)
+  })
   it('recibe a la pasajera con su historial', async () => {
     const { app } = await montar()
 

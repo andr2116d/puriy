@@ -107,6 +107,8 @@ resource "aws_ecs_service" "this" {
   enable_ecs_managed_tags            = true
   propagate_tags                     = "SERVICE"
   wait_for_steady_state              = true
+  # Cambiar entre Spot y Fargate normal en un servicio que ya existe exige un despliegue nuevo.
+  force_new_deployment = true
 
   capacity_provider_strategy {
     capacity_provider = var.spot_habilitado ? "FARGATE_SPOT" : "FARGATE"

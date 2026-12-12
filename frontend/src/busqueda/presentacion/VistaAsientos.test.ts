@@ -106,7 +106,7 @@ describe('VistaAsientos', () => {
     expect(sinEspacios(app.get('[data-test="total"]').text())).toContain('S/ 45.00')
   })
 
-  it('CP03: en ida y vuelta el total suma la ida de S/ 45.00 y la vuelta de S/ 50.00', async () => {
+  it('en ida y vuelta el total suma la ida de S/ 45.00 y la vuelta de S/ 50.00', async () => {
     const servicios = vi.fn<Busqueda['servicios']>(async (salidaId) => (salidaId === 7 ? normal : { ...vuelta, salidaId: 9 }))
 
     const { app } = await montar(

@@ -75,7 +75,7 @@ data "aws_iam_policy_document" "enviar" {
   statement {
     sid       = "MandarComoNoReply"
     actions   = ["ses:SendEmail"]
-    resources = [aws_sesv2_email_identity.this.arn]
+    resources = [aws_sesv2_email_identity.this.arn, aws_sesv2_configuration_set.this.arn]
 
     condition {
       test     = "StringEquals"

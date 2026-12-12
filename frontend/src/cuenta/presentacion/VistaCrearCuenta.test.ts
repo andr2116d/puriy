@@ -10,7 +10,9 @@ import { crearRuteador } from '../../router'
 import type { Cuentas } from '../aplicacion/cuentas'
 import { CuentaRechazadaError } from '../dominio/errores'
 import { llaveCuentas } from './llaveCuentas'
+import type { Resumen } from '../../viajes/aplicacion/resumen'
 import type { Viajes } from '../../viajes/aplicacion/viajes'
+import { llaveResumen } from '../../viajes/presentacion/llaveResumen'
 import { llaveViajes } from '../../viajes/presentacion/llaveViajes'
 
 const sesionDeAna = { acceso: 'a', renovacion: 'r', venceEn: 0, grupo: 'pasajeros', rol: 'pasajero' } as const
@@ -37,6 +39,9 @@ async function montar(ruta = '/crear-cuenta', conSesion = false) {
         [llaveAcceso as symbol]: acceso,
         [llaveCuentas as symbol]: cuentas,
         [llaveViajes as symbol]: { misViajes: async () => ({ viajes: [], hayMas: false }) } as unknown as Viajes,
+        [llaveResumen as symbol]: {
+          miResumen: async () => ({ viajes: 0, totalCentimos: 0, rutaFrecuente: null, asientoMasUsado: null }),
+        } as unknown as Resumen,
       },
     },
   })
