@@ -50,7 +50,7 @@ const error = (nombre: keyof Persona) => errores[`${campo}.${nombre}`] ?? ''
       <div
         role="group"
         :aria-labelledby="`frecuentes-${campo}-${asiento}`"
-        class="-mx-5 flex gap-2 overflow-x-auto px-5 py-1 sm:mx-0 sm:flex-wrap sm:px-0"
+        class="-mx-5 flex gap-2 overflow-x-auto px-5 pt-1 pb-3 [scrollbar-width:thin] sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-1"
       >
         <button
           v-for="frecuente in frecuentes"
