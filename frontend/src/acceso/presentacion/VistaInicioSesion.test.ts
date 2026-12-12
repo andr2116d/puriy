@@ -14,6 +14,8 @@ import { llaveCuentas } from '../../cuenta/presentacion/llaveCuentas'
 import { llaveAcceso } from './llaveAcceso'
 import type { Viajes } from '../../viajes/aplicacion/viajes'
 import { llaveViajes } from '../../viajes/presentacion/llaveViajes'
+import type { Resumen } from '../../viajes/aplicacion/resumen'
+import { llaveResumen } from '../../viajes/presentacion/llaveResumen'
 
 const desafio: DesafioPendiente = { grupo: 'personal', sesion: 's', usuario: 'u' }
 
@@ -59,6 +61,9 @@ async function montarEn(ruta: string) {
         [llaveAcceso as symbol]: acceso,
         [llaveCuentas as symbol]: cuentas,
         [llaveViajes as symbol]: { misViajes: async () => ({ viajes: [], hayMas: false }) } as unknown as Viajes,
+        [llaveResumen as symbol]: {
+          miResumen: async () => ({ viajes: 0, totalCentimos: 0, rutaFrecuente: null, asientoMasUsado: null }),
+        } as unknown as Resumen,
       },
     }, })
   await flushPromises()

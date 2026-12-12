@@ -132,6 +132,7 @@ module "api" {
     LLAVE_FIRMA_BOLETOS       = module.documentos.llave_firma_alias
     COGNITO_GRUPO_PASAJEROS   = module.identidad.user_pool_ids["pasajeros"]
     CORREO_REMITENTE          = module.correo.remitente
+    CORREO_CONFIGURACION      = module.correo.configuration_set_name
     # CloudFront y el balanceador agregan cada uno una IP al final de X-Forwarded-For; la de la
     # persona es la que queda antes de esas dos.
     PROXIES_CONFIABLES = "2"

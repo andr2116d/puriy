@@ -172,6 +172,8 @@ func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configur
 		Consultas: reservaaplicacion.NuevasConsultas(repositorio, llaves),
 		// «Mis viajes» lee de la misma base solo lo de quien tiene sesión.
 		Viajes: reservaaplicacion.NuevosMisViajes(repositorio, time.Now),
+		// El resumen de los ultimos 12 meses sale de la misma base y de los mismos viajes.
+		Resumen: reservaaplicacion.NuevoMiResumen(repositorio, time.Now),
 	}, nil
 }
 
@@ -188,7 +190,7 @@ func serviciosDeCuentas(ctx context.Context, pool *pgxpool.Pool, config configur
 		Registros: cuentapostgres.NuevoRepositorio(pool),
 		Llaves:    reservakms.NuevasLlaves(awskms.NewFromConfig(aws), config.llaveDatos, config.llaveHuella),
 		Codigos:   cuentavalkey.NuevosCodigos(valkeyConectado),
-		Cartero:   cuentases.NuevoCartero(sesv2.NewFromConfig(aws), cuentas.remitente),
+		Cartero:   cuentases.NuevoCartero(sesv2.NewFromConfig(aws), cuentas.remitente, cuentas.configuracion),
 	}
 	return rutasDeCuentas{
 		cuentas:           cuentaaplicacion.NuevasCuentas(puertos, rand.Reader, time.Now),
