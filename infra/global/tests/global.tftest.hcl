@@ -1893,3 +1893,12 @@ run "facturacion_separa_el_costo_por_proyecto_y_por_entorno" {
     error_message = "Una etiqueta de costo inactiva no aparece en Cost Explorer."
   }
 }
+
+run "global_dice_por_que_etiquetas_se_separa_el_costo" {
+  command = plan
+
+  assert {
+    condition     = output.etiquetas_de_costo == tolist(["Entorno", "Proyecto"])
+    error_message = "global debe entregar las etiquetas de costo activas."
+  }
+}
