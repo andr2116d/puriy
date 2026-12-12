@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	peru "github.com/andr2116d/puriy/backend/internal/peru/dominio"
 	"github.com/andr2116d/puriy/backend/internal/programacion/dominio"
 )
 
@@ -53,7 +54,7 @@ func (c *CargaInicial) Cargar(ctx context.Context, quien string) (ResumenCarga, 
 	if err != nil {
 		return ResumenCarga{}, fmt.Errorf("armar las rutas iniciales: %w", err)
 	}
-	lima := time.FixedZone("America/Lima", -5*60*60)
+	lima := peru.Lima()
 	hoy := c.ahora().In(lima)
 	primera := time.Date(hoy.Year(), hoy.Month(), hoy.Day()+1, horaDeSalidaInicial, 0, 0, 0, lima)
 

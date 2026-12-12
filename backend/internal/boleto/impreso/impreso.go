@@ -4,16 +4,15 @@ package impreso
 import (
 	"fmt"
 	"math"
-	"time"
 
 	"github.com/skip2/go-qrcode"
 
 	"github.com/andr2116d/puriy/backend/internal/boleto/dominio"
 	"github.com/andr2116d/puriy/backend/internal/pdf"
+	peru "github.com/andr2116d/puriy/backend/internal/peru/dominio"
 )
 
 // La hora del boleto es la de Lima, que no cambia en el año.
-var lima = time.FixedZone("PET", -5*60*60)
 
 const (
 	// ladoMaximoQR es lo más que mide el QR; con módulos de puntos enteros, suele medir algo menos.
@@ -47,8 +46,8 @@ func (Dibujante) Dibujar(b dominio.Boleto, qr string) ([]byte, error) {
 		linea(16, 10, false, b.TipoDocumento+" "+b.DocumentoVisible()),
 		linea(30, 10, false, "Viaje"),
 		linea(16, 12, true, b.Origen+" - "+b.Destino),
-		linea(16, 10, false, "Sale el "+b.Sale.In(lima).Format("02/01/2006 15:04")+" desde "+b.Terminal),
-		linea(16, 10, true, "Presentarse en la terminal a las "+b.Presentarse().In(lima).Format("15:04")),
+		linea(16, 10, false, "Sale el "+b.Sale.In(peru.Lima()).Format("02/01/2006 15:04")+" desde "+b.Terminal),
+		linea(16, 10, true, "Presentarse en la terminal a las "+b.Presentarse().In(peru.Lima()).Format("15:04")),
 		linea(30, 10, false, "Asiento"),
 		linea(16, 12, true, fmt.Sprintf("Asiento %d, piso %d", b.Asiento, b.Piso)),
 		linea(16, 10, false, "Servicio "+b.Servicio),
