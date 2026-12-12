@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useTemplateRef } from 'vue'
+
 import EncabezadoSitio from '@/acceso/presentacion/EncabezadoSitio.vue'
 import MensajeError from '@/acceso/presentacion/MensajeError.vue'
 import { usePanel } from '@/acceso/presentacion/usePanel'
@@ -6,8 +8,17 @@ import BaseBoton from '@/ui/BaseBoton.vue'
 import BaseCampo from '@/ui/BaseCampo.vue'
 import { useEmbarcar } from './useEmbarcar'
 
+// El QR lleva la venta, el asiento y una firma de curva elíptica: nunca pasa de 256 caracteres.
+const largoMaximoDelQR = 256
+
 const panel = usePanel('embarque')
 const { salida, codigo, enviando, error, resultado, embarcar } = useEmbarcar()
+const campoCodigo = useTemplateRef<InstanceType<typeof BaseCampo>>('campoCodigo')
+
+async function embarcarYSeguir() {
+  await embarcar()
+  campoCodigo.value?.enfocar()
+}
 </script>
 
 <template>
@@ -34,7 +45,7 @@ const { salida, codigo, enviando, error, resultado, embarcar } = useEmbarcar()
       <form
         class="grid gap-5"
         data-test="formulario-embarque"
-        @submit.prevent="embarcar"
+        @submit.prevent="embarcarYSeguir"
       >
         <BaseCampo
           v-model="salida"
@@ -44,11 +55,14 @@ const { salida, codigo, enviando, error, resultado, embarcar } = useEmbarcar()
           autocomplete="off"
         />
         <BaseCampo
+          ref="campoCodigo"
           v-model="codigo"
           etiqueta="Código del boleto"
-          ayuda="Por ahora el código es la venta y el asiento separados por dos puntos, por ejemplo 7:14."
+          ayuda="Escanea el QR del boleto con el lector: el código se escribe solo y se envía."
           data-test="codigo"
           autocomplete="off"
+          :maxlength="largoMaximoDelQR"
+          enterkeyhint="send"
         />
         <MensajeError :mensaje="error" />
         <p
