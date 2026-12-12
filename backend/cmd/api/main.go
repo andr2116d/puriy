@@ -172,6 +172,8 @@ func serviciosDeReserva(ctx context.Context, pool *pgxpool.Pool, config configur
 		Consultas: reservaaplicacion.NuevasConsultas(repositorio, llaves),
 		// «Mis viajes» lee de la misma base solo lo de quien tiene sesión.
 		Viajes: reservaaplicacion.NuevosMisViajes(repositorio, time.Now),
+		// El resumen de los ultimos 12 meses sale de la misma base y de los mismos viajes.
+		Resumen: reservaaplicacion.NuevoMiResumen(repositorio, time.Now),
 	}, nil
 }
 
